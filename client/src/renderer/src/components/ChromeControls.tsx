@@ -9,8 +9,9 @@
  *   → 恒禁用。搜索框同理恒在：绑定随激活域走（chromeSearchBus），无绑定的域 = 禁用 + 域占位。
  *   **阅读标签条（批1.10 顶栏形态）已退役（2026-11-03 用户定）**：标签迁入左侧栏（TagRail，
  *   功能组件之下、分界线之下），顶栏恢复仅窗控（TODO「标签条形态重设计」既定落点）。
- * - 右上 = 窗口控制键：最小化 / 最大化(还原) / 关闭。OS 全屏时保持可见（语义不变，
- *   原自绘标题栏"全屏收起"的布局逻辑随 TitleBar 退役）。
+ * - 右上 = 窗口控制键：全屏切换 / 最小化 / 最大化(还原) / 关闭。OS 全屏时保持可见（语义不变，
+ *   原自绘标题栏"全屏收起"的布局逻辑随 TitleBar 退役）。全屏键 = 窗口级动作的直达路径
+ *   （用户定：语义同 F11 的全屏意图，但不经阅读器语义/不切页面状态，点按即切换）。
  *
  * 主题兼容：颜色全走 token（无 hex）；控制键 hover = --panel-2，关闭 hover = --err 负片。
  * 桥的使用：`window.turead` 在此直接使用是**文档化的例外**（窗口镶边属于 Shell，
@@ -39,11 +40,20 @@ export function ChromeControls({
   searchInputRef: React.RefObject<HTMLInputElement | null>
 }): React.JSX.Element {
   const [maximized, setMaximized] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
 
   // 最大化状态跟随（main 在 maximize/unmaximize 时广播）
   useEffect(() => {
     const off = window.turead.subscribe(IPC.winMaximizedChanged, (payload) => {
       setMaximized(payload === true)
+    })
+    return off
+  }, [])
+
+  // 全屏状态跟随（main 在 enter/leave-full-screen 时广播）——窗控的全屏键据此切换与换图标
+  useEffect(() => {
+    const off = window.turead.subscribe(IPC.winFullScreenChanged, (payload) => {
+      setFullscreen(payload === true)
     })
     return off
   }, [])
@@ -96,12 +106,12 @@ export function ChromeControls({
   return (
     <>
       {/* 左上：后退/前进（恒在，职能按域分流）+ 全局搜索框（批1.12 定位：**左簇固定**，
-          紧跟导航键）。原右邻的阅读标签条已退役迁入侧栏（TagRail）；右缘让位窗控（3 × w-11）。
-          本条带 = 窗口拖拽区（chrome-topbar，逻辑顶条带独占拖拽身份——底板不拖、右键不弹
-          原生系统菜单，用户定）；按钮/输入 no-drag 豁免。 */}
+          紧跟导航键）。原右邻的阅读标签条已退役迁入侧栏（TagRail）；右缘让位窗控（4 × w-11，
+          含全屏切换键）。本条带 = 窗口拖拽区（chrome-topbar，逻辑顶条带独占拖拽身份——底板不拖、
+          右键不弹原生系统菜单，用户定）；按钮/输入 no-drag 豁免。 */}
       <div
         className="chrome-topbar absolute top-0 z-[var(--z-chrome)] flex items-stretch overflow-hidden"
-        style={{ left: 'var(--sidebar-w)', right: '132px', height: 'var(--inset-top)' }}
+        style={{ left: 'var(--sidebar-w)', right: '176px', height: 'var(--inset-top)' }}
       >
         {navButton(
           '後退',
@@ -140,11 +150,36 @@ export function ChromeControls({
         </div>
       </div>
 
-      {/* 右上：窗口控制键（同属逻辑顶条带，挂拖拽身份；按钮本身 no-drag） */}
+      {/* 右上：窗口控制键（同属逻辑顶条带，挂拖拽身份；按钮本身 no-drag）。
+          全屏键在最小化左侧（用户定）：切换 = winSetFullScreen(!当前)，与 F11 意图同一 IPC 面；
+          图标随状态换（四角外扩 = 进入 / 四角内收 = 退出），全屏中本条带仍可见 = 退出路径恒在。 */}
       <div
         className="chrome-topbar absolute top-0 right-0 z-[var(--z-chrome)] flex items-stretch"
         style={{ height: 'var(--inset-top)' }}
       >
+        {control(
+          fullscreen ? '退出全屏（F11）' : '全屏（F11）',
+          () => void window.turead.invoke(IPC.winSetFullScreen, !fullscreen),
+          fullscreen ? (
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+              <path
+                d="M3.5 0.5v3h-3M6.5 0.5v3h3M9.5 6.5h-3v3M0.5 6.5h3v3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+            </svg>
+          ) : (
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+              <path
+                d="M0.5 3.5V0.5h3M6.5 0.5h3v3M9.5 6.5v3h-3M3.5 9.5h-3v-3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+            </svg>
+          )
+        )}
         {control(
           '最小化',
           () => void window.turead.invoke(IPC.winMinimize),

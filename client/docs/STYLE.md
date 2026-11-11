@@ -38,7 +38,7 @@
 | **卡片**（card / surface） | 浮在底面上的功能界面（书库/阅读/笔记/房间/设置五张）。统一卡面 = `--radius-panel` + 1px 边；卡面分档：书库/笔记/房间/设置 = 桌色面 + `--shadow-panel`，**阅读双卡 = 底板本色、无阴影**（用户定：地位平等、平压底板，卡下不得有影线）；阅读器的"纸"由阅读器自持。 |
 | **elevation** | 卡与卡的上下关系。阅读态**无叠置**（下层书库存活但不可见，批1.15）；菜单/弹窗/命令面板走 [tokens](style/tokens.md) 页 §3.5 的浮层档位，不算卡片层。 |
 | **scrim** | 进出场瞬态的压暗遮罩（`--overlay-dim`，只活在"暗场浮现"的一瞬），同时挡住下层交互。 |
-| **卡片本地工具** | 卡片只持自己的语境工具；**搜索不住卡内**（搜索回底面顶条带，全局生命周期、按激活域分流，[`client/src/renderer/src/features/chromeSearchBus.ts`](../src/renderer/src/features/chromeSearchBus.ts)）；全局键盘路径 = 命令面板。底面全局件 = 窗控、**后退/前进**（恒在——职能按域分流，书库域 = 层级历史，未接历史机构的域恒禁用）、**全局搜索框**（无绑定域 = 禁用 + 域占位）。**阅读标签条住侧栏**（[`client/src/renderer/src/components/TagRail.tsx`](../src/renderer/src/components/TagRail.tsx)，用户定：功能组件之下、分界线之下，窄格首字 + 悬停揭示全题，见 [style/components-shell.md](style/components-shell.md) §5.2 ⑦），不住顶栏。 |
+| **卡片本地工具** | 卡片只持自己的语境工具；**搜索不住卡内**（搜索回底面顶条带，全局生命周期、按激活域分流，[`client/src/renderer/src/features/chromeSearchBus.ts`](../src/renderer/src/features/chromeSearchBus.ts)）；全局键盘路径 = 命令面板。底面全局件 = 窗控（含**全屏切换键**——窗口级动作直达，语义同 F11 意图但不经阅读器语义、点按即切换，图标随状态换）、**后退/前进**（恒在——职能按域分流，书库域 = 层级历史，未接历史机构的域恒禁用）、**全局搜索框**（无绑定域 = 禁用 + 域占位）。**阅读标签条住侧栏**（[`client/src/renderer/src/components/TagRail.tsx`](../src/renderer/src/components/TagRail.tsx)，用户定：功能组件之下、分界线之下，窄格首字 + 悬停揭示全题，见 [style/components-shell.md](style/components-shell.md) §5.2 ⑦），不住顶栏。 |
 
 ## 2. 五条原则（冲突时按序裁决）
 
