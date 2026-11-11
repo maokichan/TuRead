@@ -157,8 +157,9 @@ export default function AppShell(): React.JSX.Element {
           readerClosingRef.current = false
           setReaderClosing(false)
         }
-        // 标签页模型（批1.10）：一本书一个标签 —— 已开着 = 激活既有标签（书不重开、位置不丢），
-        // 没开过 = 新建标签。激活既有标签时 readerBookId 不变 → ReaderFeature 不重跑 open。
+        // 标签页模型（批1.10）：一本书一个标签 —— 已开着 = 激活既有标签，没开过 = 新建标签。
+        // 目标就是当前活跃书时 readerBookId 不变 → ReaderFeature 不重跑 open；跨标签切换
+        // readerBookId 变化 → 走完整重开链（位置靠 ReadingState 持久化找回；B1 现状，见 TODO「B2 真并行」）。
         activateTab(editionId)
         selectedBookIdRef.current = editionId
         readerBookIdRef.current = editionId
@@ -204,7 +205,7 @@ export default function AppShell(): React.JSX.Element {
         if (readerTabsRef.current.length <= 1 && beginReaderExit(finish)) return
         finish()
       },
-      /** 激活一个既有标签（顶栏标签条）：切活跃书 + 回阅读态。书本来就开着 → 不重跑 open */
+      /** 激活一个既有标签（顶栏标签条）：切活跃书 + 回阅读态。目标即当前活跃书时不重跑 open；跨标签切换走重开链（B1 现状，见 TODO「B2 真并行」） */
       activateReaderTab: (editionId) => {
         activateTab(editionId)
         selectedBookIdRef.current = editionId
