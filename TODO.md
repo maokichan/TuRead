@@ -164,7 +164,7 @@
 ## 产品与发行（非技术，不是代码待办）
 
 - [ ] **每版本发 GitHub Release（用户定，常驻纪律）**：滚版本打 tag 后以该 tag 发 release——asset = 本机打包的便携版 exe，说明 = 该版 tag 消息要点；`API` 走代理。流程已落[`client/docs/BUILD.md`](client/docs/BUILD.md)「滚版本」第 5 步。首个执行对象 = 下一版滚版本；**v0.2.8 是否补发由用户定**（产物已在本机）。
-- [ ] **[README](README.md) 效果动图（用户定，脚本化生成）**：[README](README.md) 加程序效果展示。三件已定：① 工具/方式 = **脚本生成**（不走人工录屏）——复用既有探针基建（`TUREAD_DEV_BOOK` 指定样书 + `TUREAD_DEV_CDP` 调试口），场景驱动脚本走 CDP 定时截帧（或 Page.startScreencast）→ 合成 GIF（ffmpeg 或 gifenc）；② 存放 = **不进仓库**（体积敏感）——GIF 走 GitHub Release asset，[README](README.md) 外链；③ 场景清单（初稿，随实现增删）= 聚焦舞台 / 沉浸阅读与卡片页开合 / 笔记与划线 / AI 对话（問：划选引用→流式回答→跳回原文）/ 房间跟读（需服务器，排最后）。落点候选 = [client/scripts](client/scripts) 新增场景脚本（「不信任·待收编」纪律照走）。
+- [ ] **[README](README.md) 效果动图（用户定，脚本化生成）**：[README](README.md) 加程序效果展示。三件已定：① 工具/方式 = **脚本生成**（不走人工录屏）——复用既有探针基建（`TUREAD_DEV_BOOK` 指定样书 + `TUREAD_DEV_CDP` 调试口），场景驱动脚本走 CDP 定时截帧（或 Page.startScreencast）→ 合成 GIF（ffmpeg 或 gifenc）；② 存放 = **不进仓库**（体积敏感）——GIF 走 GitHub Release asset，[README](README.md) 外链；③ 场景清单（**用户定稿，三片，其余不做**）= 聚焦舞台 / 沉浸式阅读（含卡片页开合）/ 书库的书籍笔记数展示框（用户定：笔记操作流现在做得差，不进动图——只展示一本书有几笔记的那个界面元素）。落点候选 = [client/scripts](client/scripts) 新增场景脚本（「不信任·待收编」纪律照走）。
 - [ ] **Pro 版 = 功能分层，不是订阅（用户定）**：不做订阅制；愿意支持的用户走捐赠。功能候选：**笔记迁移到更好的 edition**（建模成本 ≈ 0，靠现成 `TextAnchor` + `remeasureAnchor`）、**为没有目录的书做目录**（需 `edition_toc`，已留位）、**导出库包**。待定 = 边界与授权方式（会反向影响登录设计）。
 - [ ] **捐赠入口**：爱发电——把入口放进应用/仓库（形态待定）。
 - [ ] **服务器开源 + 可自建（用户定，成本策略）**：[`server/`](server) 本就随仓库开源，社区自建摊薄维护成本 → 不构成订阅收费理由；[`server/docs/OPS.md`](server/docs/OPS.md) 即面向自建者的指引；**不需要**官方托管的账号/计费体系。
