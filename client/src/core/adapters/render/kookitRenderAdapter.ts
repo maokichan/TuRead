@@ -963,6 +963,10 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     ;(window as unknown as { readerMode: string }).readerMode = values.readerMode
     r.isDarkMode = values.isDarkMode
     r.backgroundColor = values.backgroundColor
+    // `pdfScale` 是**渲染期 memo**（getPdfScale 首算后 `>0` 即直接返回旧值，钉死在实例上）。
+    // 缩放随容器宽走，复用实例的重开必须清掉让它现算——漏清 = resize/切主题/换纸宽的重开
+    // 全按首开缩放画页（「页面自动缩放失效」回归，真机实锤）。
+    r.pdfScale = undefined
   }
 
   /** 深色判定（open 选项 → kookit isDarkMode）：优先 theme，isDarkMode 为兼容兜底 */

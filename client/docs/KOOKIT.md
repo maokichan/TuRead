@@ -153,6 +153,9 @@ GeneralRender (GeneralRender.ts，事件基类)
     并写 `window.readerMode` / `window.convertChinese` 全局，`PdfRender` 构造器捕
     `this.backgroundColor` / `this.scale` 等——复用实例换主题/布局必须就地改写字段
     （适配器 `mutateRenderConfig`），否则烘焙判据/分页几何/页底色按旧值走；
+    另外 `PdfRender.getPdfScale` 是**渲染期 memo**（`this.pdfScale` 首算后 `>0` 即直接
+    返回旧值）——缩放随容器宽走，复用必须清零让重开现算（漏清 = 重开全按首开缩放
+    画页，「页面自动缩放失效」，真机实锤）；
     ③ `makePDF` 在 book 对象挂 `destroy = () => pdf.destroy()`（pdf.js 文档销毁句柄，
     **全包唯一** worker 侧回收口）——缓存淘汰据此正向销毁，文字类无此句柄断引用交 GC；
     ④ `EventEmitter.on` 无去重，同一实例反复 `on()` 会叠加监听（适配器 WeakSet 绑一次）。
