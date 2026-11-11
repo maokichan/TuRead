@@ -326,6 +326,19 @@ export function activate(api) {
         // 正文：按行渲染；『…』包裹的行 = 溯源引用（可点）。纯文本（不渲染 Markdown）。
         // 跳转三事：优先查**已引用过的原文**（未折叠原文 + 已知章号——折叠串搜不到跨段引文，
         // 且带章号搜不准也落在正确章节）；查不到才退"当前章 + 全书搜索"
+        const jumpQuote = (key) => {
+          if (!ctxRef.reader) {
+            api.log('當前沒有打開的書，無法跳回原文')
+            return
+          }
+          const known = quoteChapters.get(key)
+          const snap = ctxRef.reader.snapshot()
+          ctxRef.reader.jumpToQuote(
+            known ? known.raw : key,
+            known ? known.chapter : snap && snap.location.chapterDocIndex
+          )
+        }
+
         const appendBody = (body, text, clickable) => {
           body.textContent = ''
           for (const line of String(text).split('\n')) {
@@ -334,22 +347,26 @@ export function activate(api) {
               const q = h('span', 'ai-quote', line)
               const key = line.trim().slice(1, -1)
               q.setAttribute('data-quote', key)
-              q.addEventListener('click', () => {
-                if (!ctxRef.reader) {
-                  api.log('當前沒有打開的書，無法跳回原文')
-                  return
-                }
-                const known = quoteChapters.get(key)
-                const snap = ctxRef.reader.snapshot()
-                ctxRef.reader.jumpToQuote(
-                  known ? known.raw : key,
-                  known ? known.chapter : snap && snap.location.chapterDocIndex
-                )
-              })
+              q.addEventListener('click', () => jumpQuote(key))
               body.appendChild(q)
             } else {
               body.appendChild(h('div', null, line))
             }
+          }
+        }
+
+        // 流式收尾：正文已增量写完——只把『…』整行**换装**成可点引文，不做整段重建
+        //（长回答的全量 reflow 正是"送出后卡手"的另一半来源）
+        const finalizeBody = (bodyEl, full) => {
+          const lines = full.split('\n')
+          const kids = bodyEl.children
+          for (let i = 0; i < kids.length && i < lines.length; i++) {
+            const t = lines[i].trim()
+            if (!/^『.+』$/.test(t)) continue
+            const span = h('span', 'ai-quote', lines[i])
+            span.setAttribute('data-quote', t.slice(1, -1))
+            span.addEventListener('click', () => jumpQuote(span.getAttribute('data-quote')))
+            kids[i].replaceChildren(span)
           }
         }
 
@@ -414,25 +431,26 @@ export function activate(api) {
           log.appendChild(row)
           try {
             const snap = ctxRef.reader ? ctxRef.reader.snapshot() : null
-            const { answer, reasoning } = await complete(text, snap, s, {
-              onReasoning: (piece) => {
-                if (!think) {
-                  think = makeThink('')
-                  row.insertBefore(think.wrap, body)
-                }
-                think.startStreaming()
-                think.block.textContent += piece
-                if (nearBottom()) stick()
-              },
-              onDelta: (piece) => {
-                if (think) think.fold() // 正文开始 = 收起思维链（Copilot 语义）
-                // 增量落字：行内追加、换行建行——不做整段重建（卡死教训）
+            // 渲染节流（卡手修复）：分片按 rAF 批量落字——每帧一次写入 + 一次滚动判读；
+            // 逐分片直写会以每秒几十次的频率触发重排（textContent 写 + nearBottom 布局读）。
+            // fold 只在内容首片做一次。
+            let pendingThink = ''
+            let pendingText = ''
+            let contentStarted = false
+            let rafId = 0
+            const flushStream = () => {
+              rafId = 0
+              if (pendingThink && think) {
+                think.block.textContent += pendingThink
+                pendingThink = ''
+              }
+              if (pendingText) {
                 let last = body.lastElementChild
                 if (!last) {
                   last = h('div')
                   body.appendChild(last)
                 }
-                const parts = piece.split('\n')
+                const parts = pendingText.split('\n')
                 for (let i = 0; i < parts.length; i++) {
                   if (i > 0) {
                     last = h('div')
@@ -440,10 +458,38 @@ export function activate(api) {
                   }
                   last.textContent += parts[i]
                 }
-                if (nearBottom()) stick()
+                pendingText = ''
+              }
+              if (nearBottom()) stick()
+            }
+            const schedule = () => {
+              if (!rafId) rafId = window.requestAnimationFrame(flushStream)
+            }
+            const { answer, reasoning } = await complete(text, snap, s, {
+              onReasoning: (piece) => {
+                if (!think) {
+                  think = makeThink('')
+                  row.insertBefore(think.wrap, body)
+                }
+                think.startStreaming()
+                pendingThink += piece
+                schedule()
+              },
+              onDelta: (piece) => {
+                if (!contentStarted) {
+                  contentStarted = true
+                  if (think) think.fold() // 正文开始 = 收起思维链（Copilot 语义）
+                }
+                pendingText += piece
+                schedule()
               }
             })
-            appendBody(body, answer, true) // 完整渲染一次（『』引文此时才可点）
+            if (rafId) {
+              window.cancelAnimationFrame(rafId)
+              rafId = 0
+            }
+            flushStream()
+            finalizeBody(body, answer) // 只把『…』整行换装成可点引文——不做整段重建
             row.appendChild(h('div', 'plugin-ai__stamp', formatTime(Date.now())))
             s.messages.push({
               role: 'assistant',
@@ -556,7 +602,8 @@ export function activate(api) {
           }
           quoteBar.style.display = ''
           // chip = 出处行 + 原文（多行钳制到 3 行，不再单行省略号挤爆）
-          quoteBar.appendChild(h('span', 'plugin-ai__quote-src', `引用 · 第 ${quote.chapterIndex + 1} 章`))
+          // chip = 原文本体 + 移除键（用户定：出处行"引用 · 第N章"是占地方的废话，删——
+          // 章号信息在跳转时由出处账内部使用，不必展示）
           const brief = quote.exact.length > 240 ? `${quote.exact.slice(0, 240)}…` : quote.exact
           quoteBar.appendChild(h('span', 'plugin-ai__quote-text', brief))
           const remove = iconBtn('移除引用', icon(8, ...ICONS.close))
@@ -604,9 +651,13 @@ export function activate(api) {
             composerSubmit()
           }
         })
+        // 引用键置于发送键上方（用户定，竖排右栏）。手动引用补两个自动附着盖不住的场景：
+        // 面板打开**之前**就划好的选区（自动附着只认挂载后的手势）、被拒签后想重新引用同段
+        const composerCol = h('div', 'plugin-ai__actions-col')
+        composerCol.appendChild(quoteBtn)
+        composerCol.appendChild(send)
         composer.appendChild(textarea)
-        composer.appendChild(quoteBtn)
-        composer.appendChild(send)
+        composer.appendChild(composerCol)
 
         foot.appendChild(quoteBar)
         foot.appendChild(meta)

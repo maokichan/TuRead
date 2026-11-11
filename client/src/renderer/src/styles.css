@@ -2725,22 +2725,15 @@ textarea {
 }
 
 /* ai 插件的引用挂载条（chip）：选区自动附着，挂在输入框上方——引用不进输入框。
-   出处行 + 原文多行钳制（3 行封顶）：长引文不挤爆、也看得见引的是什么 */
+   原文多行钳制（3 行封顶）占满宽度（用户定：出处行"引用 · 第N章"是废话，删） */
 .plugin-ai__quote-bar {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-item);
   color: var(--muted);
-}
-
-.plugin-ai__quote-src {
-  flex: none;
-  font-size: 11px;
-  color: var(--muted);
-  padding-top: 1px;
 }
 
 .plugin-ai__quote-text {
@@ -2752,6 +2745,15 @@ textarea {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
+}
+
+/* composer 右栏按钮列（用户定：引用键在发送键上方竖排） */
+.plugin-ai__actions-col {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 
 .plugin-ai__quote-bar .plugin-ai__icon-btn {
