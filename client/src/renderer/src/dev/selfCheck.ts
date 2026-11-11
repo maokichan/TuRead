@@ -410,6 +410,36 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
         }
       })()
 
+      /**
+       * 「重开缩放」回归断言（开书缓存批配套）：上面的 `restoreLine` 走 关阅读器 → 重开
+       * 同书 = **缓存命中路径**（复用已解析 kookit 实例）。kookit `PdfRender.getPdfScale`
+       * 是渲染期 memo（首算后钉在实例上），复用路径必须清掉它让重开按当前容器宽现算——
+       * 漏清 = 重开全按首开缩放画页（真机实锤的回归，且是现行探针的盲区）。
+       * 判据 = 首个可见 canvas 宽 ≈ stage 宽：scroll 口径下 canvas = 容器宽 −10px
+       * （kookit getPdfScale 的 scroll 分支），容差给到 max(16, 4%)；单页/双页按高度
+       * 适配不适用（自检默认档即 scroll）。耦合面 = KOOKIT.md §5 #16。
+       */
+      const scaleLine = await (async (): Promise<string> => {
+        try {
+          if (edition.format !== 'PDF') return '重開縮放=跳过(非PDF)'
+          await wait(800) // restoreLine 轮询到 canvas 出现即返回，可能还在首绘
+          const st = stage()
+          const topDoc = st?.querySelector('iframe')?.contentDocument ?? null
+          const subIframe = topDoc?.querySelector(
+            'iframe[id^="pdf-iframe-"]'
+          ) as HTMLIFrameElement | null
+          const firstCanvas = (subIframe?.contentDocument?.querySelector('canvas') ??
+            null) as HTMLCanvasElement | null
+          if (!st || !firstCanvas) return '重開縮放=可疑(stage或canvas缺失)'
+          const stageW = st.clientWidth
+          const canvasW = Math.round(firstCanvas.getBoundingClientRect().width)
+          const okScale = Math.abs(canvasW - stageW) <= Math.max(16, stageW * 0.04)
+          return `重開縮放=${okScale ? 'ok' : '可疑'}(canvas=${canvasW}/宿主=${stageW})`
+        } catch (err) {
+          return `重開縮放=异常(${(err as Error).message})`
+        }
+      })()
+
       const pos1 = container.render.getPosition()
       const ch = container.render.getChapter().length
       const themeAttr = document.documentElement.getAttribute('data-theme') ?? 'dark'
@@ -420,7 +450,7 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
       const sbLine = `滚动条=${sbHidden ? '隐藏' : '显示'}(溢出${overflowPx})`
       const line =
         `[dev] ${ok ? '渲染OK' : '渲染可疑'} 主题=${themeAttr} 格式=${edition.format} 章节数=${ch} ` +
-        `正文textContent=${contentLen} 正文innerText=${innerLen} 可滚动=${s2.scrollH} iframeH=${s2.iframeH} docScrollH=${s2.docScrollH} ${sbLine} ${subInfo} ${nightLine} ${coverLine} ${fontLine} ${fittedLine} ${restoreLine} 位置=第${pos1.page}页/${pos1.percentage}`
+        `正文textContent=${contentLen} 正文innerText=${innerLen} 可滚动=${s2.scrollH} iframeH=${s2.iframeH} docScrollH=${s2.docScrollH} ${sbLine} ${subInfo} ${nightLine} ${coverLine} ${fontLine} ${fittedLine} ${restoreLine} ${scaleLine} 位置=第${pos1.page}页/${pos1.percentage}`
       pushLog(line)
       console.log(ok ? '[TUREAD-TEST-OK]' + line : '[TUREAD-TEST-FAIL]' + line)
     } catch (err) {
