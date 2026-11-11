@@ -65,6 +65,9 @@ export function activate(api) {
       //（书里的选区往往还活着，正文里任何一次 mouseup 都会把手势重放一遍——没有这道闸，
       //  "取消引用"根本取消不掉，chip 会原地复活）
       let dismissed = null
+      // 已引用原文的出处账：key = 折叠后的『』串，值 = {chapter 已知章号, raw 未折叠原文}。
+      // 点引文跳回时用 raw 做全书搜索（折叠串匹配不到跨段引文）、带已知章号兜底落点
+      const quoteChapters = new Map()
 
       const loadState = async () => {
         const [endpoint, model, rawSessions, rawActive, usage, legacy] = await Promise.all([
@@ -258,34 +261,51 @@ export function activate(api) {
         send.appendChild(icon(13, ...ICONS.send))
         const quoteBtn = iconBtn('引用選區', icon(14, ...ICONS.quote))
 
-        // — 行渲染：role → 抬头（你 / 問）；引文行（『…』）渲染成可点 → 跳回原文 —
+        // — 滚动权归读者：只有本就贴底时才自动跟随（用户上翻了不拽回）—
+        const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 48
+        const stick = () => {
+          log.scrollTop = log.scrollHeight
+        }
+
+        // — 行渲染（插件私有行，无衬线 13px）：role → 抬头（你 / 問）；引文行（『…』）可点跳回 —
         const appendRow = (role, text, at) => {
-          const row = h('div', 'chat-row')
-          const headRow = h('div', 'chat-row__head')
-          headRow.appendChild(h('span', 'chat-row__nick', role === 'user' ? '你' : '問'))
-          headRow.appendChild(h('span', 'chat-row__time', formatTime(at)))
+          const row = h('div', 'plugin-ai__row')
+          const headRow = h('div', 'plugin-ai__row-head')
+          const nick = h('span', 'plugin-ai__nick', role === 'user' ? '你' : '問')
+          nick.setAttribute('data-role', role)
+          headRow.appendChild(nick)
+          headRow.appendChild(h('span', 'plugin-ai__time', formatTime(at)))
           row.appendChild(headRow)
-          const body = h('div', 'chat-row__text')
+          const body = h('div', 'plugin-ai__text')
           appendBody(body, text, role === 'user') // 用户消息里的『』引文行同样可点跳回
           row.appendChild(body)
           log.appendChild(row)
-          log.scrollTop = log.scrollHeight
+          if (nearBottom()) stick()
           return body
         }
 
-        // 正文：按行渲染；『…』包裹的行 = 溯源引用（可点）。纯文本（不渲染 Markdown）
+        // 正文：按行渲染；『…』包裹的行 = 溯源引用（可点）。纯文本（不渲染 Markdown）。
+        // 跳转三事：优先查**已引用过的原文**（未折叠原文 + 已知章号——折叠串搜不到跨段引文，
+        // 且带章号搜不准也落在正确章节）；查不到才退"当前章 + 全书搜索"
         const appendBody = (body, text, clickable) => {
           body.textContent = ''
           for (const line of String(text).split('\n')) {
             const m = clickable && /^『.+』$/.test(line.trim())
             if (m) {
               const q = h('span', 'ai-quote', line)
-              q.setAttribute('data-quote', line.trim().slice(1, -1))
+              const key = line.trim().slice(1, -1)
+              q.setAttribute('data-quote', key)
               q.addEventListener('click', () => {
-                const snap = ctxRef.reader && ctxRef.reader.snapshot()
-                ctxRef.reader
-                  ? ctxRef.reader.jumpToQuote(q.getAttribute('data-quote'), snap && snap.location.chapterDocIndex)
-                  : api.log('當前沒有打開的書，無法跳回原文')
+                if (!ctxRef.reader) {
+                  api.log('當前沒有打開的書，無法跳回原文')
+                  return
+                }
+                const known = quoteChapters.get(key)
+                const snap = ctxRef.reader.snapshot()
+                ctxRef.reader.jumpToQuote(
+                  known ? known.raw : key,
+                  known ? known.chapter : snap && snap.location.chapterDocIndex
+                )
               })
               body.appendChild(q)
             } else {
@@ -294,20 +314,38 @@ export function activate(api) {
           }
         }
 
-        // 打字机呈现（用户定）：响应已拿全，前端逐字蹦。pending 中断 = 立即补完
+        // 打字机呈现（用户定）：响应已拿全，前端逐字蹦。
+        // ⚠ **增量追加**，不做整段重建——v0.2.x 每 tick appendBody 全量重建（O(n²) DOM 扰动），
+        // 长回答直接卡死渲染线程；且滚动只在"本就贴底"时跟随（滚动权归读者）。
         const typeOut = (body, full) =>
           new Promise((resolveType) => {
+            const total = full.length
             let i = 0
+            let done = 0 // 已完成的行数
+            let cur = null
+            const newLine = () => {
+              cur = h('div', null, '')
+              body.appendChild(cur)
+            }
+            newLine()
             const timer = window.setInterval(() => {
-              i = Math.min(full.length, i + 4)
-              appendBody(body, full.slice(0, i), false)
-              log.scrollTop = log.scrollHeight
-              if (i >= full.length) {
+              if (i >= total) return
+              // 长文自适应步长：全程 ~2.5s 封顶，短文仍逐字
+              i = Math.min(total, i + Math.max(8, Math.round(total / 140)))
+              const lines = full.slice(0, i).split('\n')
+              while (done < lines.length - 1) {
+                cur.textContent = lines[done]
+                done++
+                newLine()
+              }
+              cur.textContent = lines[lines.length - 1]
+              if (nearBottom()) stick()
+              if (i >= total) {
                 window.clearInterval(timer)
                 appendBody(body, full, true) // 完整渲染一次（引文此时才可点）
                 resolveType()
               }
-            }, 12)
+            }, 16)
             ctx.signal.addEventListener('abort', () => {
               window.clearInterval(timer)
               appendBody(body, full, true)
@@ -358,6 +396,7 @@ export function activate(api) {
             syncTitle()
           }
           touch(s)
+          log.querySelector('.plugin-ai__empty')?.remove() // 启动器是一次性的：开口即让位
           appendRow('user', display, at)
           // 引用已消费：同一段选区不再自动附着（书里的选区可能还活着，mouseup 会重放）
           dismissed = quote ? quote.exact : null
@@ -442,14 +481,16 @@ export function activate(api) {
           })
           quoteBar.appendChild(remove)
         }
-        // 附着（归一化共用）：换行折叠成空格（『』单行语汇 + 重锚按相似度匹配，折叠不影响跳回）；
+        // 附着（归一化共用）：换行折叠成空格（『』单行语汇），原文另存（跳回搜索用）；
         // 超长截断护上下文。auto = 推式自动附着（受 dismissed 拒签约束）；手动引用不受限
         const attachQuote = (sel, auto) => {
-          let exact = String(sel.exact).trim().replace(/\s+/g, ' ')
+          const raw = String(sel.exact).trim()
+          let exact = raw.replace(/\s+/g, ' ')
           if (exact.length > QUOTE_MAX) exact = `${exact.slice(0, QUOTE_MAX)}…（截斷）`
           if (auto && dismissed === exact) return
           dismissed = null
           quote = { exact, chapterIndex: sel.chapterIndex }
+          quoteChapters.set(exact, { chapter: sel.chapterIndex, raw: raw.slice(0, QUOTE_MAX * 2) })
           renderQuoteBar()
         }
         quoteBtn.addEventListener('click', () => {

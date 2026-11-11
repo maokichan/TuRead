@@ -1392,6 +1392,8 @@ textarea {
 
 /* 内容平填卡片：四个内容家族（參數/筆記/聊天/插件格）原先各自绝对定位贴线，
    进卡片后一律 static 占满 —— 组件标记不改，只在这里收口（几何归卡片外壳）。
+   flex:1 = 家族容器吃满卡片高（此前是内容高度，聊天/插件这类"要满格"的面板
+   height:100% 解析不出来，整个面板塌在顶部——composer 顶着头部放的根因）。
    卡片自己 overflow:hidden，内容家族的 body 滚动口径不变。 */
 .rail-card .reader-controls,
 .rail-card .toc-list {
@@ -1400,6 +1402,8 @@ textarea {
   max-height: none;
   background: none;
   z-index: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 /* 卡片底部页签（复用 .rail-tabs）：不随内容滚动，钉在卡片底缘（margin-top:auto 下沉，
@@ -2312,17 +2316,22 @@ textarea {
 /* ---------- 插件面板格（契约 = client/plugins/PLUGINS.md）----------
    渲染权在宿主：外壳几何 token 与参数面板同款（--rail-panel-w / --rail-panel-h），
    这里只补"内容区"与官方插件的公共样式层。
+   height:100% = 面板格**吃满卡片高**——填不填、怎么排归插件（对话类满格布局，
+   时钟等文字型插件 margin:auto 居中）；此前内容高度 + align-items:center 是为时钟
+   设的，却把对话类面板压成了塌缩容器（插件内容 height:100% 解析不出来）。
    插件内容不自创视觉语汇：颜色走 token、字号在字号白名单内（style/tokens.md）。 */
 .plugin-panel__content {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  height: 100%;
+  min-height: 0;
   gap: 6px;
-  padding: 14px 0;
 }
 
-/* 時鐘（首个官方插件）等"文字型插件"的呈现：字号在白名单（19），色随主题 */
+/* 時鐘（首个官方插件）等"文字型插件"的呈现：字号在白名单（19），色随主题；
+   margin:auto = 在满格容器里两轴居中（原由面板容器的 align-items 代管，现归自己） */
 .plugin-clock {
+  margin: auto;
   font-size: 19px;
   font-weight: 700;
   color: var(--text);
@@ -2391,6 +2400,41 @@ textarea {
 
 .plugin-ai__icon-btn:active {
   transform: scale(0.97);
+}
+
+/* 消息行（插件私有，不再借 .chat-row——那是房间聊天在"纸"上的衬引用语汇；
+   插件是内容界面：无衬线、13px、紧排） */
+.plugin-ai__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plugin-ai__row-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.plugin-ai__nick {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.plugin-ai__nick[data-role='user'] {
+  color: var(--text);
+}
+
+.plugin-ai__time {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-ai__text {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
 }
 
 /* 消息列：flex:1 占满富余；空会话时由 __empty 居中，composer 恒在底部 */
