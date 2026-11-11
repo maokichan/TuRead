@@ -61,6 +61,10 @@ export function activate(api) {
     hideWhenInRoom: true, // 进房间时让位给房间聊天（用户定的互斥）
     mount(el, ctx) {
       let quote = null // 待发送的选区引用（{exact, chapterIndex}）；随消息发出即清——引用不进输入框
+      // 被拒的选区签名：手动移除 / 已消费后，同一段选区不再被自动附着
+      //（书里的选区往往还活着，正文里任何一次 mouseup 都会把手势重放一遍——没有这道闸，
+      //  "取消引用"根本取消不掉，chip 会原地复活）
+      let dismissed = null
 
       const loadState = async () => {
         const [endpoint, model, rawSessions, rawActive, usage, legacy] = await Promise.all([
@@ -216,7 +220,10 @@ export function activate(api) {
         const head = h('div', 'plugin-ai__head')
         const title = h('div', 'plugin-ai__title', s0.title || '新對話')
         const syncTitle = () => {
-          title.textContent = session().title || '新對話'
+          const s = session()
+          title.textContent = s.title || '新對話'
+          // 计数不占版面（状态行只留给"正在思考"）：悬停标题可见——诚实但不打扰
+          title.title = `${s.messages.length} 條 · 累計 ${usageTokens} tokens`
         }
         const iconBtn = (label, glyph) => {
           const b = h('button', 'plugin-ai__icon-btn')
@@ -237,17 +244,13 @@ export function activate(api) {
         // — 消息列：flex:1 占满；空会话时 composer 钉底（不顶起）—
         const log = h('div', 'plugin-ai__log')
         const meta = h('div', 'plugin-ai__meta')
+        meta.style.display = 'none' // 状态行只在有话可说时出现（思考中/瞬时提示）——平时 composer 触底
         const textarea = document.createElement('textarea')
-        textarea.className = 'chat-composer__input'
-        textarea.rows = 1
+        textarea.className = 'plugin-ai__composer-input'
         textarea.placeholder = '問點什麼…'
-        // 自动长高：1 行起，随内容长到 ~5 行封顶（引用 chip 承担"多行内容"，输入框只装用户的话）
-        const grow = () => {
-          textarea.style.height = 'auto'
-          textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`
-        }
-        textarea.addEventListener('input', grow)
-        const composer = h('div', 'chat-composer')
+        // 高度交给 CSS field-sizing（同批注输入栏技术：两行起、五行封顶转滚动），不做 JS 量高——
+        // 量高循环正是"chip 与输入框尺寸互相牵连"观感的根源
+        const composer = h('div', 'plugin-ai__composer')
         const send = h('button', 'plugin-ai__send')
         send.type = 'button'
         send.title = '送出（Enter）'
@@ -312,11 +315,24 @@ export function activate(api) {
             }, { once: true })
           })
 
+        // 状态行：只在有话可说时现身（思考中 / 瞬时提示），平时隐藏——composer 恒触底
+        let flashTimer = null
+        const flash = (text) => {
+          meta.textContent = text
+          meta.style.display = ''
+          window.clearTimeout(flashTimer)
+          flashTimer = window.setTimeout(() => {
+            if (!pending) meta.style.display = 'none'
+          }, 1800)
+        }
         const metaText = () => {
           send.disabled = pending // 思考中 = 发送键禁用（状态行同报）
-          meta.textContent = pending
-            ? '正在思考…'
-            : `${session().messages.length} 條 · 累計 ${usageTokens} tokens`
+          if (pending) {
+            meta.textContent = '正在思考…'
+            meta.style.display = ''
+          } else {
+            meta.style.display = 'none'
+          }
         }
 
         // — 发送：上下文两段式注入 + OpenAI 兼容 chat/completions（非流式） —
@@ -324,7 +340,6 @@ export function activate(api) {
           const text = textarea.value.trim()
           if ((!text && !quote) || pending) return
           textarea.value = ''
-          grow()
           const at = Date.now()
           // 发送时刻的会话（若期间切走，回答落回提问时的会话——对象捕获，不随 activeId 漂移）
           const s = session()
@@ -344,6 +359,8 @@ export function activate(api) {
           }
           touch(s)
           appendRow('user', display, at)
+          // 引用已消费：同一段选区不再自动附着（书里的选区可能还活着，mouseup 会重放）
+          dismissed = quote ? quote.exact : null
           quote = null
           renderQuoteBar()
           persist()
@@ -401,7 +418,7 @@ export function activate(api) {
           return answer
         }
 
-        // — 底部：引用 chip → 状态行 → composer（composer 恒在底部，Copilot 手感）—
+        // — 底部：引用 chip → 状态行 → composer（composer 恒触底，Copilot 手感）—
         const foot = h('div', 'plugin-ai__foot')
         const quoteBar = h('div', 'plugin-ai__quote-bar')
         quoteBar.style.display = 'none'
@@ -412,20 +429,26 @@ export function activate(api) {
             return
           }
           quoteBar.style.display = ''
-          const brief = quote.exact.length > 48 ? `${quote.exact.slice(0, 48)}…` : quote.exact
-          quoteBar.appendChild(h('span', 'plugin-ai__quote-text', `引用：第 ${quote.chapterIndex + 1} 章『${brief}』`))
+          // chip = 出处行 + 原文（多行钳制到 3 行，不再单行省略号挤爆）
+          quoteBar.appendChild(h('span', 'plugin-ai__quote-src', `引用 · 第 ${quote.chapterIndex + 1} 章`))
+          const brief = quote.exact.length > 240 ? `${quote.exact.slice(0, 240)}…` : quote.exact
+          quoteBar.appendChild(h('span', 'plugin-ai__quote-text', brief))
           const remove = iconBtn('移除引用', icon(8, ...ICONS.close))
           remove.addEventListener('click', () => {
+            // 手动移除 = 拒绝这段选区：书里的选区往往还活着，记住签名防 mouseup 重放复活 chip
+            dismissed = quote ? quote.exact : null
             quote = null
             renderQuoteBar()
           })
           quoteBar.appendChild(remove)
         }
         // 附着（归一化共用）：换行折叠成空格（『』单行语汇 + 重锚按相似度匹配，折叠不影响跳回）；
-        // 超长截断护上下文
-        const attachQuote = (sel) => {
+        // 超长截断护上下文。auto = 推式自动附着（受 dismissed 拒签约束）；手动引用不受限
+        const attachQuote = (sel, auto) => {
           let exact = String(sel.exact).trim().replace(/\s+/g, ' ')
           if (exact.length > QUOTE_MAX) exact = `${exact.slice(0, QUOTE_MAX)}…（截斷）`
+          if (auto && dismissed === exact) return
+          dismissed = null
           quote = { exact, chapterIndex: sel.chapterIndex }
           renderQuoteBar()
         }
@@ -436,13 +459,10 @@ export function activate(api) {
           }
           void Promise.resolve(ctxRef.reader.getSelection()).then((sel) => {
             if (!sel || !sel.exact) {
-              meta.textContent = '當前沒有選區——先在正文划選一段文字'
-              window.setTimeout(() => {
-                if (!pending) metaText()
-              }, 1800)
+              flash('當前沒有選區——先在正文划選一段文字')
               return
             }
-            attachQuote(sel)
+            attachQuote(sel, false)
             textarea.focus()
           })
         })
@@ -551,7 +571,6 @@ export function activate(api) {
               st.type = 'button'
               st.addEventListener('click', () => {
                 textarea.value = t
-                grow()
                 textarea.focus()
               })
               empty.appendChild(st)
@@ -567,7 +586,7 @@ export function activate(api) {
         // 塌陷（null）不清 chip——引用驻留到用户移除或被新选区替换。退订挂 ctx.signal 自清。
         if (ctxRef.reader && typeof ctxRef.reader.onSelectionChanged === 'function') {
           const off = ctxRef.reader.onSelectionChanged((sel) => {
-            if (sel && sel.exact) attachQuote(sel)
+            if (sel && sel.exact) attachQuote(sel, true)
           })
           ctx.signal.addEventListener('abort', off, { once: true })
         }

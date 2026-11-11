@@ -1,7 +1,7 @@
 {
   "id": "ai",
   "name": "問",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "entry": "main.mjs",
   "description": "AI 共读助手：阅读器右欄卡片页的「問」格——带着当前位置与全书目录对话，划选可一键引用，引用原文可点击跳回。自带 key（OpenAI 兼容接口）。"
 }
