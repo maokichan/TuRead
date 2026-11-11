@@ -59,9 +59,22 @@ export interface PluginReaderSnapshot {
   location: { chapterDocIndex: number; chapterTitle?: string; visibleText: string }
 }
 
+/** 当前选区快照：`ctx.reader.getSelection()` 返回"用户此刻划选了什么"（无非塌陷选区 = null） */
+export interface PluginSelectionSnapshot {
+  /** 选区原文（quote.exact） */
+  exact: string
+  /** 选区所在渲染节号（章；PDF = 页码） */
+  chapterIndex: number
+}
+
 /** 阅读上下文句柄（宿主实现；插件经 mount 的 ctx.reader 拿到） */
 export interface PluginReaderContext {
   snapshot(): PluginReaderSnapshot
+  /**
+   * 当前正文选区（拉取式，同 snapshot 口径——调用瞬间解算）。
+   * 无非塌陷选区返回 null；换章/文档销毁瞬间引擎解算可能抛，宿主按"无选区"兜底不外抛。
+   */
+  getSelection(): Promise<PluginSelectionSnapshot | null>
   /** 溯源：按引文重锚并跳回（弱锚点，落点章级尽力——同笔记面板路径） */
   jumpToQuote(exact: string, chapterIndex?: number): Promise<void>
 }

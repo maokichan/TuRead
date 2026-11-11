@@ -241,6 +241,19 @@ export function ReaderFeature({
           }
         }
       },
+      getSelection: async () => {
+        // 拉取式（同 snapshot）：调用瞬间解算当前正文选区。无非塌陷选区 = null；
+        // 换章/文档销毁瞬间引擎解算会抛——按「无选区」兜底，不让插件吃异常
+        //（同适配器 emitSelectionAnchor 的守卫口径）。
+        try {
+          const anchor = await container.render.getSelectionAnchor()
+          const exact = anchor?.norm.quote.exact ?? ''
+          if (!anchor || !exact) return null
+          return { exact, chapterIndex: anchor.norm.chapterIndex }
+        } catch {
+          return null
+        }
+      },
       jumpToQuote: async (exact, chapterIndex) => {
         // 弱锚点路径（同笔记面板）：按引文重锚，失败退回章级直接跳
         const base = container.render.getPosition()

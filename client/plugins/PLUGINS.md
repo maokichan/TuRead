@@ -82,8 +82,10 @@
   读侧按空对象兜底，不让 null 击穿。
 - **ctx.reader**（书未打开时缺省）：`snapshot()` = 拉取式快照（editionId / 标题 / 格式 / 章数 /
   目录对照[目录 label 可能是印刷页码等非真实位置] / 当前位置[章号 + 可见文本前 200 字]）——
-  **请求发出前调用**；`jumpToQuote(exact, chapterIndex?)` = 溯源跳回（重锚成弱锚点 → 章级尽力，
-  同笔记面板路径）。宿主实现 = ReaderFeature（快照）+ 适配器 `remeasureAnchor` / `resolveAnchor`。
+  **请求发出前调用**；`getSelection()` = 拉取式选区快照（`{exact 原文, chapterIndex 所在章}`；
+  无非塌陷选区或解算失败 = **null 不抛**）；`jumpToQuote(exact, chapterIndex?)` = 溯源跳回
+  （重锚成弱锚点 → 章级尽力，同笔记面板路径）。宿主实现 = ReaderFeature（快照/选区）+
+  适配器 `getSelectionAnchor` / `remeasureAnchor` / `resolveAnchor`。
 - **IPC 清单**（[`src/shared/ipc.ts`](../src/shared/ipc.ts)）：`plugins:list`（扫描 + 校验）、`plugins:read-entry`、
   `plugins:install-zip`（对话框收在主进程，渲染层零参数零路径；取消回 null）、
   `plugins:net-fetch`、`plugins:secret-{set,get,delete}`、`plugins:uninstall`（目录围栏后删

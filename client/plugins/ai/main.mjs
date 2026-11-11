@@ -1,4 +1,6 @@
 // 問 —— AI 共读插件 v0.1.0（契约 = client/docs/CONTRACTS.md §9 + v1.1；功能 = TODO「插件系统与 AI 共读」组）。
+// v0.1.1：引用選區——ctx.reader.getSelection()（拉取式），正文划选一键进输入框（『』语汇，与
+// 模型输出引文同款——用户发出后模型自然把它当"正在讨论的原文"，回引仍可点跳回）。
 //
 // v0.1.0 范围（用户定）：只做「能对话 + 上下文注入」——没有工具循环（harness 随搜索器进）。
 // - 上下文两段式：新建对话灌书目（标题/格式/章数/目录对照）；每次请求附当前位置标注（拉取式快照）；
@@ -134,6 +136,7 @@ export function activate(api) {
         textarea.rows = 1
         const composer = h('div', 'chat-composer')
         const send = h('button', 'text-action text-action--primary', '送出')
+        const quoteBtn = h('button', 'text-action', '引用選區')
 
         // — 行渲染：role → 抬头（你 / 問）；引文行（『…』）渲染成可点 → 跳回原文 —
         const appendRow = (role, text, at) => {
@@ -277,6 +280,25 @@ export function activate(api) {
 
         const composerSubmit = () => void doSend()
         send.addEventListener('click', composerSubmit)
+        // 引用選區：把正文当前划选插进输入框（『』整段引文独立一行）。无选区 = meta 行短暂提示。
+        quoteBtn.addEventListener('click', () => {
+          if (!ctxRef.reader || typeof ctxRef.reader.getSelection !== 'function') {
+            api.log('當前沒有打開的書，無法引用選區')
+            return
+          }
+          void Promise.resolve(ctxRef.reader.getSelection()).then((sel) => {
+            if (!sel || !sel.exact) {
+              meta.textContent = '當前沒有選區——先在正文划選一段文字'
+              window.setTimeout(() => {
+                if (!pending) metaText()
+              }, 1800)
+              return
+            }
+            const cur = textarea.value.trimEnd()
+            textarea.value = cur ? `${cur}\n『${sel.exact.trim()}』\n` : `『${sel.exact.trim()}』\n`
+            textarea.focus()
+          })
+        })
         textarea.addEventListener('keydown', (e) => {
           if (e.isComposing) return // IME 组合中的 Enter = 确认候选词（审计 B-5 同款守卫）
           if (e.key === 'Enter' && !e.shiftKey) {
@@ -285,6 +307,7 @@ export function activate(api) {
           }
         })
         composer.appendChild(textarea)
+        composer.appendChild(quoteBtn)
         composer.appendChild(send)
 
         wrap.appendChild(actions)
