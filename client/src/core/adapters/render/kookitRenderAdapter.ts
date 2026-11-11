@@ -29,6 +29,7 @@ import type {
   TextAnchor
 } from '@core/domain/types'
 import { loadKookit, buildNamespace, buildKookitConfig } from './kookitLoader'
+import { RenderOpenCache } from './renderOpenCache'
 import { ensurePdfjs } from './pdfjsSetup'
 import { detectTextCharset } from './charset'
 import { normalizeAnchor } from '@core/domain/anchor'
@@ -42,6 +43,29 @@ export type ReadBookFile = (path: string) => Promise<ArrayBuffer>
 /** 正文溢出的"真伪阈值"（px）：kookit 给文字类 iframe 的 height 留了 +300px 余量，
  *  ≤ 这个量级不算真的需要滚动，滚动条宽度归零（见 refreshScrollAffordance）。 */
 const SCROLL_SLACK_PX = 320
+
+/**
+ * 性能打点开关（验收尺：缓存 hit/miss 的 open 读文件与 renderTo 解析+建页耗时对比）。
+ * 不用 import.meta.env.DEV 门控——core 的 node 侧 tsconfig 无 vite/client 类型，且 dev
+ * 机器的数据不是「量化埋点」要的真实分布；改为 localStorage 显式开关
+ * （`localStorage.setItem('turead:perf','1')` 开，删掉即关），开发与打包版都可开——
+ * 真机取样正是埋点立项要的东西。默认关，零开销（一次 try 的字符串比较）。
+ */
+function perfOn(): boolean {
+  try {
+    return localStorage.getItem('turead:perf') === '1'
+  } catch {
+    return false
+  }
+}
+
+function perfNow(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
+
+function perfLog(message: string): void {
+  if (perfOn()) console.info(`[render][perf] ${message}`)
+}
 
 /** 锚点 id 的 %-编码兜底：EPUB 允许非 ASCII id——href 里是百分号编码，DOM id 是原文 */
 function tryDecodeId(id: string, lookup: (decoded: string) => Element | null): Element | null {
@@ -59,6 +83,18 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   private element: HTMLElement | null = null
   /** open 的并发代次：close()/后一次 open() 推进它，让仍在读文件/解析的旧 open 作废 */
   private openToken = 0
+  /**
+   * 同书重开缓存（键 = 路径+指纹体积 → 已解析实例 + buffer）：resize / 切主题 / 切标签
+   * 回来这类重开跳过「整书 IPC 重读 + 全文档解析」两大成本段——解析懒在 kookit 各渲染类
+   * renderTo 的 `if (!this.book)` 守卫里，复用已解析实例即跳过。容量按本数计
+   * （2 = 当前在读 + 上一次在读），PDF 吃内存是显式接受的代价；淘汰经 disposeRender
+   * 正向销毁（`book.destroy()`；耦合点 = KOOKIT.md §5 #16）。
+   */
+  private readonly openCache = new RenderOpenCache<KookitRendition>(2, (e) =>
+    this.disposeRender(e.render)
+  )
+  /** 已挂 rendered/page-changed/scroll-text 监听的实例：缓存复用同一实例反复 open，绑一次防叠加 */
+  private readonly boundRenders = new WeakSet<KookitRendition>()
   /** 笔记 id → 所属渲染节号（removeNote 需要章节号，不能拿"当前章节"顶替） */
   private noteChapters = new Map<string, number>()
   /**
@@ -113,34 +149,66 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     this.theme = options?.theme ?? null
     this.readerMode = options?.readerMode ?? 'scroll'
     this.lastLocation = options?.lastLocation ?? null
-    const [Kookit, buffer] = await Promise.all([loadKookit(), this.readFile(record.filePath)])
+    const t0 = perfNow()
+    const key = KookitRenderAdapter.cacheKey(record)
+    const cached = this.openCache.get(key)
+    let render: KookitRendition
+    let readMs: number | null = null
+    if (cached) {
+      // 缓存命中：跳过整书 IPC 重读与解析。构造期捕获的 config 字段就地追平——
+      // 主题/布局自上次打开可能已变（切主题重开、改布局档重开），见 mutateRenderConfig。
+      render = cached.render
+      KookitRenderAdapter.mutateRenderConfig(render, {
+        readerMode: this.readerMode,
+        isDarkMode: KookitRenderAdapter.resolveIsDark(options) ? 'yes' : 'no',
+        backgroundColor: options?.backgroundColor || readCssVar('--page-bg')
+      })
+    } else {
+      const tRead = perfNow()
+      const [Kookit, buffer] = await Promise.all([loadKookit(), this.readFile(record.filePath)])
+      readMs = perfNow() - tRead
+      if (token !== this.openToken) {
+        // 代次守卫命中：这次 open 已被更晚的 open/close 作废。**reject 而非静默 resolve**——
+        // 静默返回让调用方无法区分"成功 / 什么都没发生"，也是"重开书偶发空白"难定位的根源。
+        // 错误消息带固定前缀 `[render] open superseded`，调用方可识别并按"预期取消"处理。
+        throw new Error(`[render] open superseded（已被更新的 open/close 作废）：${record.filePath}`)
+      }
+      const config = this.toKookitConfig(record.format, options)
+      // TXT 的渲染路径要求调用方提供编码（kookit TxtRender `new TextDecoder(config.charset)`，
+      // 传 '' 直接 RangeError）；MD 固定按 UTF-8 读，不在此列
+      if (record.format === 'TXT') {
+        config.charset = detectTextCharset(buffer)
+      }
+      render = Kookit.BookHelper.getRendition(buffer, config, buildNamespace(Kookit))
+      // 入缓存：解析本体尚未发生（懒在 renderTo 里），本次 renderTo 补解析后条目即成"已解析"
+      this.openCache.put(key, { render, buffer })
+    }
     if (token !== this.openToken) {
-      // 代次守卫命中：这次 open 已被更晚的 open/close 作废。**reject 而非静默 resolve**——
-      // 静默返回让调用方无法区分"成功 / 什么都没发生"，也是"重开书偶发空白"难定位的根源。
-      // 错误消息带固定前缀 `[render] open superseded`，调用方可识别并按"预期取消"处理。
+      // 缓存命中路径的统一兜底检查（命中路径几乎无 await 窗口，保守对齐 miss 语义）
       throw new Error(`[render] open superseded（已被更新的 open/close 作废）：${record.filePath}`)
     }
-    const config = this.toKookitConfig(record.format, options)
-    // TXT 的渲染路径要求调用方提供编码（kookit TxtRender `new TextDecoder(config.charset)`，
-    // 传 '' 直接 RangeError）；MD 固定按 UTF-8 读，不在此列
-    if (record.format === 'TXT') {
-      config.charset = detectTextCharset(buffer)
-    }
-    const rendition = Kookit.BookHelper.getRendition(buffer, config, buildNamespace(Kookit))
+    perfLog(
+      `open(${cached ? 'hit' : 'miss'}${readMs !== null ? ` read=${readMs.toFixed(0)}ms` : ''} total=${(perfNow() - t0).toFixed(0)}ms）：${record.filePath}`
+    )
     this.record = record
-    this.rendition = rendition
-    rendition.on('rendered', (chapterDocIndex?: number) => {
-      this.renderedChapter = this.resolveRenderedChapter(chapterDocIndex)
-      this.attachSelectionWatch()
-      this.attachLinkWatch()
-      // 几何捕获武装中 → 跟随全部已加载子页（新页加载后拖曳也有效）
-      if (this.geom.isArmed()) this.geom.bindDocs(this.selectionDocs())
-      this.emit('rendered', this.renderedChapter)
-      this.refreshScrollAffordance()
-      this.emitLocationChanged()
-    })
-    rendition.on('page-changed', () => this.emitLocationChanged())
-    rendition.on('scroll-text', () => this.emitLocationChanged())
+    this.rendition = render
+    // 事件绑定一次性：缓存复用同一实例反复 open，重复 on() 会叠加监听
+    // （location-changed 翻倍、attachSelectionWatch 重入）。实例亡随缓存条目淘汰。
+    if (!this.boundRenders.has(render)) {
+      this.boundRenders.add(render)
+      render.on('rendered', (chapterDocIndex?: number) => {
+        this.renderedChapter = this.resolveRenderedChapter(chapterDocIndex)
+        this.attachSelectionWatch()
+        this.attachLinkWatch()
+        // 几何捕获武装中 → 跟随全部已加载子页（新页加载后拖曳也有效）
+        if (this.geom.isArmed()) this.geom.bindDocs(this.selectionDocs())
+        this.emit('rendered', this.renderedChapter)
+        this.refreshScrollAffordance()
+        this.emitLocationChanged()
+      })
+      render.on('page-changed', () => this.emitLocationChanged())
+      render.on('scroll-text', () => this.emitLocationChanged())
+    }
   }
 
   async close(): Promise<void> {
@@ -204,11 +272,19 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     const rendition = this.rendition
     this.element = element
     element.innerHTML = ''
+    const tRender = perfNow()
     await rendition.renderTo(element)
+    const renderMs = perfNow() - tRender
     if (token !== this.openToken) {
       console.warn('[render] renderTo 作废（代次守卫）：本次打开已被更新的 open/close 取代')
       return
     }
+    // 解析跳过与否 = 实例是否已带解析结果（缓存命中/二次 renderTo）。缓存收益的直接
+    // 观测量：hit 时本行耗时（只建页）应显著小于 miss（解析 + 建页）。
+    const parseSkipped = Boolean((rendition as unknown as { book?: unknown }).book)
+    perfLog(
+      `renderTo=${renderMs.toFixed(0)}ms parse=${parseSkipped ? 'skip' : 'full'}：${this.record?.filePath ?? ''}`
+    )
     // PDF scroll 模式：kookit 的 handleIframeHeight（把 iframe 拉到正文高度）只被文字类渲染调用，
     // PDF 的页面容器全在外层 iframe 里（每页一个固定 paddingTop 的 div，懒渲染 canvas），
     // 无人拉高 iframe → 宿主（scroll 模式的滚动发生地，KOOKIT.md §5.10）永远不可滚。
@@ -860,11 +936,57 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     this.element?.removeEventListener('scroll', this.onHostScroll)
   }
 
+  /**
+   * 缓存键 = 路径 + 指纹体积：同路径文件被覆盖重导入时 size 变 → 旧条目自然失配
+   * （与导入指纹"同路径同体积视为同版"的采样语义一致；换内容保体积的极端情况不设防，
+   * 与 fingerprint 本身同级）。
+   */
+  private static cacheKey(record: BookRecord): string {
+    return `${record.filePath}#${record.fingerprint.size}`
+  }
+
+  /**
+   * 复用已解析实例时的 config 追平：kookit 在**构造期**把部分 config 捕进实例字段
+   * （GeneralRender 构造器 `this.readerMode` / `this.isDarkMode`；PdfRender 构造器
+   * `this.backgroundColor`），此后渲染路径读字段而非 config。缓存复用不重建实例 →
+   * 主题/布局自上次打开已变时必须就地改写，否则烘焙判据（PdfRender 读
+   * `this.isDarkMode`）、分页几何（读 `this.readerMode`）、页底色全按旧值走。
+   * `window.readerMode` 全局随改（构造器同款行为；本环境无消费者，防将来踩）。
+   * 耦合点登记 = KOOKIT.md §5 #16。
+   */
+  private static mutateRenderConfig(
+    render: KookitRendition,
+    values: { readerMode: string; isDarkMode: string; backgroundColor: string }
+  ): void {
+    const r = render as unknown as Record<string, unknown>
+    r.readerMode = values.readerMode
+    ;(window as unknown as { readerMode: string }).readerMode = values.readerMode
+    r.isDarkMode = values.isDarkMode
+    r.backgroundColor = values.backgroundColor
+  }
+
+  /** 深色判定（open 选项 → kookit isDarkMode）：优先 theme，isDarkMode 为兼容兜底 */
+  private static resolveIsDark(options?: RenderOptions): boolean {
+    return options?.theme ? isDarkResolvedTheme(options.theme) : (options?.isDarkMode ?? false)
+  }
+
+  /**
+   * 缓存淘汰的销毁：PDF 的 `makePDF` 在 book 对象上挂了 `destroy = () => pdf.destroy()`
+   * （pdf.js 文档销毁句柄，worker 侧资源真正回收）；文字类无此句柄 → 断引用交 GC。
+   * 不调它只会回到"遗弃实例等 GC"的现行行为——调了是把淘汰做得比现状（每次重开遗弃
+   * 一个已解析实例且从不销毁）更好。耦合点 = KOOKIT.md §5 #16。
+   */
+  private disposeRender(render: KookitRendition): void {
+    try {
+      ;(render as unknown as { book?: { destroy?: () => void } }).book?.destroy?.()
+    } catch (err) {
+      console.warn('[render] 缓存淘汰销毁失败（断引用交 GC 兜底）：', err)
+    }
+  }
+
   private toKookitConfig(format: BookRecord['format'], options?: RenderOptions): KookitConfig {
     // 深色判定优先走 theme：纯色·深 / 羊皮纸·深 = 深色；isDarkMode 为兼容兜底
-    const isDark = options?.theme
-      ? isDarkResolvedTheme(options.theme)
-      : (options?.isDarkMode ?? false)
+    const isDark = KookitRenderAdapter.resolveIsDark(options)
     // 字段全集与缺省收敛在 buildKookitConfig（kookitLoader）；这里只解析宿主关注点
     return buildKookitConfig(format, {
       readerMode: options?.readerMode,

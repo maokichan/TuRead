@@ -145,6 +145,18 @@ GeneralRender (GeneralRender.ts，事件基类)
     **结论：桌面端书文档上没有任何 kookit 右键处理，右键槽位可自由使用**
     （Electron 默认也不弹原生菜单）。我们因此把"新建标记/批注"的主入口放在右键。
 
+16. **解析懒在 renderTo、复用已解析实例的依赖面**（逆向）：开书缓存的四条依赖——
+    ① 十个渲染类的 `renderTo` 全有 `if (!this.book) await this.parse()` 守卫：已解析实例
+    二次 `renderTo` 跳过解析（PDF 重建页容器，无可见状态累积；kookit 给宿主容器挂的匿名
+    scroll 监听逐次累积是现状即有行为，复用不改变其速率）；② config **构造期捕获**：
+    `GeneralRender` 构造器捕 `this.readerMode` / `this.isDarkMode` / `this.convertChinese`
+    并写 `window.readerMode` / `window.convertChinese` 全局，`PdfRender` 构造器捕
+    `this.backgroundColor` / `this.scale` 等——复用实例换主题/布局必须就地改写字段
+    （适配器 `mutateRenderConfig`），否则烘焙判据/分页几何/页底色按旧值走；
+    ③ `makePDF` 在 book 对象挂 `destroy = () => pdf.destroy()`（pdf.js 文档销毁句柄，
+    **全包唯一** worker 侧回收口）——缓存淘汰据此正向销毁，文字类无此句柄断引用交 GC；
+    ④ `EventEmitter.on` 无去重，同一实例反复 `on()` 会叠加监听（适配器 WeakSet 绑一次）。
+
 ## 6. 位置 / 进度语义（kookit 侧）
 
 - `tempLocation`（`getPosition()` 返回，handleRecord 写，navigationUtil.ts:703-770）：
@@ -164,6 +176,10 @@ GeneralRender (GeneralRender.ts，事件基类)
 - **renderTo**：`rendition.renderTo(el)` → PDF 时补拉高外层 iframe（坑 §5.9）→
   `record()` 先算一次位置 → 有 `lastLocation` 走 `goToPosition`，否则 `goToChapterIndex(0)`
   （坑 §5.2）。
+- **开书缓存**：同书重开（resize / 切主题 / 切标签回来）走适配器自持 LRU（容量 2 本，
+  键 = 路径+指纹体积）复用已解析实例——跳过整书 IPC 重读与解析（依赖坑 §5 #16 ①②④）；
+  淘汰调 `book.destroy()` 正向销毁（依赖 ③）。性能打点 =
+  `localStorage.setItem('turead:perf','1')` 开、删掉即关（打包版同样可采样）。
 - **目录（v0.2.3）**：`getChapter()` 返回 TOC 树，适配器把每项的 `index` 透传为
   `Chapter.chapterDocIndex`（= 起始渲染节号，与 `tempLocation.chapterDocIndex` 同标尺）；
   `goToChapter(idx)` = 透传 `goToChapterDocIndex(idx)`（直接按渲染节跳转，不依赖 flatten 顺序）。
