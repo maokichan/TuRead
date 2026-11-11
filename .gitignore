@@ -43,3 +43,4 @@ logs/
 # trash/（删除物本地留档，见 trash/README.md；被移走的入库文件仍可从 git 历史找回）
 trash/
 
+scripts/demo/out/

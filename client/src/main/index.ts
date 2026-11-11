@@ -23,6 +23,12 @@ if (process.env['TUREAD_USER_DATA']) {
 if (process.env['TUREAD_DEV_CDP']) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env['TUREAD_DEV_CDP'])
 }
+// dev-only：动图编排器的屏外拍摄（TUREAD_DEV_OFFSCREEN=1，demo/run.mjs 专用）——
+// 窗口挪出屏幕 + 关掉遮蔽节流，compositor 照常出帧，桌面与真实光标零打扰。
+// 与 TUREAD_DEV_CDP 同族 env 门控；不设即产品行为分毫不动。
+if (process.env['TUREAD_DEV_OFFSCREEN'] === '1') {
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+}
 
 // —— 离屏解析窗口（封面/元数据提取专用，2026-09-12）——
 // 为什么：kookit getMetadata 全书解析（EPUB zip / PDF pdfjs）在主窗口渲染进程跑会把
@@ -153,7 +159,13 @@ function createWindow(): void {
   win.on('enter-full-screen', () => broadcastFullScreen(true))
   win.on('leave-full-screen', () => broadcastFullScreen(false))
 
-  win.on('ready-to-show', () => win.show())
+  win.on('ready-to-show', () => {
+    win.show()
+    // 动图屏外拍摄（同上 TUREAD_DEV_OFFSCREEN 门控）：显示即挪出屏幕，桌面零打扰
+    if (process.env['TUREAD_DEV_OFFSCREEN'] === '1') {
+      win.setPosition(-3400, 40)
+    }
+  })
   // 主窗口关闭 = 应用退出（离屏解析窗口不计数，否则关掉主窗口后应用挂着不退）
   win.on('closed', () => {
     if (parseWindow && !parseWindow.isDestroyed()) parseWindow.destroy()

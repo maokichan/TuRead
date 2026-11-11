@@ -34,6 +34,7 @@ import { runPagedInteractProbe } from './dev/pagedInteractProbe'
 import { runLibraryProbe } from './dev/libraryProbe'
 import { runNoteProbe } from './dev/noteProbe'
 import { runLinkProbe } from './dev/linkProbe'
+import { runDemoProbe } from './dev/demoProbe'
 import { runPdfNoteProbe } from './dev/pdfNoteProbe'
 import { runRoomProbe } from './dev/roomProbe'
 import { runRoomPeer } from './dev/roomPeer'
@@ -282,6 +283,10 @@ export default function AppShell(): React.JSX.Element {
     }
     if (window.turead.devProbe === 'room-peer') {
       runRoomPeer(container, host)
+      return
+    }
+    if (window.turead.devProbe === 'demo') {
+      runDemoProbe(container, host)
       return
     }
     return runDevSelfCheck(container, host)
