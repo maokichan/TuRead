@@ -2330,17 +2330,70 @@ textarea {
 }
 
 
-/* ---------- AI 共读插件「問」（v0.1.0；官方插件，契约 = CONTRACTS §9 + v1.1）----------
-   界面语汇全部复用既有家族：消息行 = .chat-row（与房间聊天同一对类）、输入 = .chat-composer__input
-   （发丝描边 + field-sizing 自增长）、动作 = .text-action。这里只补插件内容区的布局层。 */
+/* ---------- AI 共读插件「問」（v0.2.0；官方插件，契约 = client/plugins/PLUGINS.md）----------
+   布局 = 头部（会话标题 + 图标动作）/ 消息列（flex:1，空会话占满、composer 钉底不顶起）/
+   底部（引用 chip → 状态行 → composer）。消息行复用 .chat-row（与房间聊天同族）、输入复用
+   .chat-composer__input；图标键/行键/发送键 = 本插件私有层——hover 底色显影、按压 scale 0.97
+   （Emil 设计工学：只过渡 opacity·transform·色、入场 @starting-style 从 0.98 起、收场比入场快）。 */
 .plugin-ai {
+  position: relative; /* 历史浮层的定位宿主 */
   display: flex;
   flex-direction: column;
-  gap: 8px;
   height: 100%;
   min-height: 0;
+  padding: 0 12px 10px; /* 水平内衬：内容不贴卡缘 */
+  overflow: hidden;
 }
 
+/* 头部：会话标题（截断省略）+ 图标动作（歷史/新對話/設置） */
+.plugin-ai__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0 6px;
+}
+
+.plugin-ai__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 图标键（头部动作 / 引用移除 / 历史行删除共用）：静息 muted，hover 底色显影，按压回缩 */
+.plugin-ai__icon-btn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-hover) ease,
+    background-color var(--dur-hover) ease,
+    transform 160ms var(--ease-out);
+}
+
+.plugin-ai__icon-btn:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.plugin-ai__icon-btn:active {
+  transform: scale(0.97);
+}
+
+/* 消息列：flex:1 占满富余；空会话时由 __empty 居中，composer 恒在底部 */
 .plugin-ai__log {
   flex: 1;
   min-height: 0;
@@ -2348,20 +2401,200 @@ textarea {
   scrollbar-width: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 4px 0;
+  gap: 12px;
+  padding: 10px 2px;
 }
 
-.plugin-ai__actions {
+/* 空会话态：居中提示 + 启动器（点击填入输入框，不自动发送） */
+.plugin-ai__empty {
+  flex: 1;
   display: flex;
-  justify-content: flex-end;
-  gap: 12px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.plugin-ai__empty-title {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.plugin-ai__starter {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  font-size: 12.5px;
+  color: var(--muted);
+  transition:
+    color var(--dur-hover) ease,
+    background-color var(--dur-hover) ease,
+    transform 160ms var(--ease-out);
+}
+
+.plugin-ai__starter:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.plugin-ai__starter:active {
+  transform: scale(0.97);
+}
+
+/* 底部：引用 chip → 状态行 → composer（chat-composer 自带发丝分隔与上边距） */
+.plugin-ai__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .plugin-ai__meta {
   font-size: 11px;
   color: var(--muted);
   text-align: center;
+}
+
+/* 发送键：accent 图标键（accent-soft 底、hover 加深、按压回缩）；pending 禁用 */
+.plugin-ai__send {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) ease,
+    transform 160ms var(--ease-out),
+    opacity var(--dur-hover) ease;
+}
+
+.plugin-ai__send:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.plugin-ai__send:active {
+  transform: scale(0.97);
+}
+
+.plugin-ai__send:disabled {
+  opacity: var(--disabled-opacity);
+  pointer-events: none;
+}
+
+/* 历史浮层（面板内覆盖层）：会话切换/删除；transform-origin 右上（锚在呼出键上），
+   入场 @starting-style（0.98 + 透明起），收场更快（80ms） */
+.plugin-ai__history {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 0;
+  background: var(--bg);
+  transform-origin: top right;
+  transition:
+    opacity var(--dur-hover) ease,
+    transform var(--dur-hover) var(--ease-out);
+}
+
+@starting-style {
+  .plugin-ai__history:not([data-closing]) {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.plugin-ai__history[data-closing] {
+  opacity: 0;
+  transform: scale(0.98);
+  transition-duration: 80ms;
+  pointer-events: none;
+}
+
+.plugin-ai__hist-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0 6px;
+}
+
+.plugin-ai__hist-caption {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.plugin-ai__hist-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+
+.plugin-ai__hist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--dur-hover) ease;
+}
+
+.plugin-ai__hist-row:hover {
+  background: var(--panel-2);
+}
+
+.plugin-ai__hist-row[data-active='true'] {
+  background: var(--accent-soft);
+}
+
+.plugin-ai__hist-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plugin-ai__hist-time {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 删除键：hover 才显形（笔记行「編輯」同款纪律） */
+.plugin-ai__hist-del {
+  opacity: 0;
+  transition: opacity var(--dur-hover) ease;
+}
+
+.plugin-ai__hist-row:hover .plugin-ai__hist-del {
+  opacity: 1;
 }
 
 /* 溯源引用行（模型被约定『…』单独成行）：可点，hover 升 accent——对齐"引文可跳回原文" */
@@ -2388,8 +2621,17 @@ textarea {
   color: var(--muted);
 }
 
-.plugin-ai__quote-bar .text-action {
-  flex: none;
+.plugin-ai__quote-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plugin-ai__quote-bar .plugin-ai__icon-btn {
+  width: 18px;
+  height: 18px;
 }
 
 .ai-quote:hover {
