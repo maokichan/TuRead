@@ -254,6 +254,23 @@ export function ReaderFeature({
           return null
         }
       },
+      onSelectionChanged: (cb) => {
+        // 推式选区（契约 v1.1 增补）：适配器的选区手势事件直通插件——非塌陷 = 快照、
+        // 塌陷/无选区 = null。插件回调抛错按「该次不回调」兜底，不击穿渲染窗口
+        //（信任模型"防误用"：插件异常宿主侧收口）。
+        return container.render.on('selection-changed', (selection) => {
+          const exact = selection?.anchor.norm.quote.exact ?? ''
+          const snap =
+            selection && exact
+              ? { exact, chapterIndex: selection.anchor.norm.chapterIndex }
+              : null
+          try {
+            cb(snap)
+          } catch (err) {
+            console.warn('[plugins] 插件选区回调抛错（已兜底）：', err)
+          }
+        })
+      },
       jumpToQuote: async (exact, chapterIndex) => {
         // 弱锚点路径（同笔记面板）：按引文重锚，失败退回章级直接跳
         const base = container.render.getPosition()

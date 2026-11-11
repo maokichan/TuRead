@@ -111,6 +111,10 @@
      --toc-veil-rest = 静息遮罩不透明度（越大越淡、越"退场"；参数面/聊天行的遮罩按距离仍用）。 */
   --rail-panel-w: 280px;
   --rail-panel-h: 62vh;
+  /* 卡片页「卡」按钮的内容保护带（.rail-card 顶部内衬）：用户定"卡片页不应让自己的
+     按钮放在任何其放行的插件可以触及到的地方"——按钮区是卡片页的专属领地，
+     四个内容家族（參數/筆記/聊天/插件格）一律从带下起排（插件面板冲突实锤后的结构修正）。 */
+  --card-reserve-top: 44px;
   /* 两挂件与纸之间必须留的缝隙 —— **纸宽会被它夹住**（见 .reader-stage）：
      **纸给两挂件让位**——纸太宽会盖住两侧挂件的内容。 */
   --rail-gap: 16px;
@@ -1327,6 +1331,9 @@ textarea {
      桌色会比底板深一档、浅色下读作影）。1px 边承担边缘定义。 */
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
+  /* 内容保护带（--card-reserve-top）：「卡」按钮 absolute 悬在带内，内容家族 static 平填的
+     是内衬后的内容盒——内容从带下起排、滚动也进不了带内，按钮不可触及由构造保证。 */
+  padding-top: var(--card-reserve-top, 44px);
   opacity: 1;
   transform: translateX(0);
   transition:
@@ -2367,6 +2374,22 @@ textarea {
   padding: 4px 0;
   margin: 2px 0;
   transition: color var(--dur-hover) ease;
+}
+
+/* ai 插件的引用挂载条（chip，v0.1.3）：选区自动附着，挂在输入框上方——引用不进输入框 */
+.plugin-ai__quote-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-item);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.plugin-ai__quote-bar .text-action {
+  flex: none;
 }
 
 .ai-quote:hover {

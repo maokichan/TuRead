@@ -75,6 +75,12 @@ export interface PluginReaderContext {
    * 无非塌陷选区返回 null；换章/文档销毁瞬间引擎解算可能抛，宿主按"无选区"兜底不外抛。
    */
   getSelection(): Promise<PluginSelectionSnapshot | null>
+  /**
+   * 订阅选区变化（推式，与 getSelection 的拉取式互补）：选区手势（mouseup/keyup）即发——
+   * 非塌陷选区发快照、塌陷发 null。返回退订函数（调用方须挂 `ctx.signal` 自清）；
+   * 宿主已兜底插件回调的异常（回调抛错不影响宿主）。
+   */
+  onSelectionChanged(cb: (selection: PluginSelectionSnapshot | null) => void): () => void
   /** 溯源：按引文重锚并跳回（弱锚点，落点章级尽力——同笔记面板路径） */
   jumpToQuote(exact: string, chapterIndex?: number): Promise<void>
 }

@@ -5,6 +5,9 @@
 //   与【用戶說】区块分离，模型不再把引文当用户的话；系统提示声明可用能力（『』回引可跳转）
 //   与消息格式约定。② 引用不进输入框（可编辑文本会被误改/误发）：选区挂载条（可移除），
 //   发出时才组装信封；展示文本与线格式双层存储（重放给 API 保持结构）。③ 输入框自动长高。
+// v0.1.3：引用自动附着（Copilot 手感，用户定）——ctx.reader.onSelectionChanged（推式订阅）：
+//   面板开着时在正文划选 → 引用 chip 自动挂在输入框上方（无须点按钮）；塌陷不清 chip，
+//   新选区替换旧引用；「引用選區」按钮保留（覆盖"先划选后开面板"的场景）。
 //
 // v0.1.0 范围（用户定）：只做「能对话 + 上下文注入」——没有工具循环（harness 随搜索器进）。
 // - 上下文两段式：新建对话灌书目（标题/格式/章数/目录对照）；每次请求附当前位置标注（拉取式快照）；
@@ -303,8 +306,8 @@ export function activate(api) {
 
         const composerSubmit = () => void doSend()
         send.addEventListener('click', composerSubmit)
-        // — 引用挂载条：选区引用挂在输入框上方（可移除），发出时才组装进消息信封 —
-        const quoteBar = h('div', 'plugin-ai__hint')
+        // — 引用挂载条（chip）：选区引用挂在输入框上方（可移除），发出时才组装进消息信封 —
+        const quoteBar = h('div', 'plugin-ai__quote-bar')
         quoteBar.style.display = 'none'
         const renderQuoteBar = () => {
           quoteBar.textContent = ''
@@ -314,13 +317,21 @@ export function activate(api) {
           }
           quoteBar.style.display = ''
           const brief = quote.exact.length > 48 ? `${quote.exact.slice(0, 48)}…` : quote.exact
-          quoteBar.textContent = `引用：第 ${quote.chapterIndex + 1} 章『${brief}』`
+          quoteBar.appendChild(h('span', null, `引用：第 ${quote.chapterIndex + 1} 章『${brief}』`))
           const remove = h('button', 'text-action', '移除')
           remove.addEventListener('click', () => {
             quote = null
             renderQuoteBar()
           })
           quoteBar.appendChild(remove)
+        }
+        // 附着（归一化共用）：换行折叠成空格（『』单行语汇 + 重锚按相似度匹配，折叠不影响跳回）；
+        // 超长截断护上下文
+        const attachQuote = (sel) => {
+          let exact = String(sel.exact).trim().replace(/\s+/g, ' ')
+          if (exact.length > 1500) exact = `${exact.slice(0, 1500)}…（截斷）`
+          quote = { exact, chapterIndex: sel.chapterIndex }
+          renderQuoteBar()
         }
         quoteBtn.addEventListener('click', () => {
           if (!ctxRef.reader || typeof ctxRef.reader.getSelection !== 'function') {
@@ -335,11 +346,7 @@ export function activate(api) {
               }, 1800)
               return
             }
-            // 归一化：换行折叠成空格（『』单行语汇 + 重锚按相似度匹配，折叠不影响跳回）；超长截断护上下文
-            let exact = sel.exact.trim().replace(/\s+/g, ' ')
-            if (exact.length > 1500) exact = `${exact.slice(0, 1500)}…（截斷）`
-            quote = { exact, chapterIndex: sel.chapterIndex }
-            renderQuoteBar()
+            attachQuote(sel)
             textarea.focus()
           })
         })
@@ -356,9 +363,18 @@ export function activate(api) {
 
         wrap.appendChild(actions)
         wrap.appendChild(log)
-        wrap.appendChild(quoteBar)
         wrap.appendChild(meta)
+        wrap.appendChild(quoteBar)
         wrap.appendChild(composer)
+
+        // 选区自动附着（推式订阅，契约 v1.1 增补）：面板开着时在正文划选 → chip 自动挂上；
+        // 塌陷（null）不清 chip——引用驻留到用户移除或被新选区替换。退订挂 ctx.signal 自清。
+        if (ctxRef.reader && typeof ctxRef.reader.onSelectionChanged === 'function') {
+          const off = ctxRef.reader.onSelectionChanged((sel) => {
+            if (sel && sel.exact) attachQuote(sel)
+          })
+          ctx.signal.addEventListener('abort', off, { once: true })
+        }
         root.appendChild(wrap)
 
         // 回放历史会话（跨书籍持久）
