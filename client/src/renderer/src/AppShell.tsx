@@ -390,9 +390,12 @@ export default function AppShell(): React.JSX.Element {
      阅读态不再覆盖/隐藏，「書」保持点亮（书库是阅读卡的来处，下层活着）。
      原"覆盖式侧边栏 + 贴缘召回 + 手动钉住"随全屏阅读窗方向一起退役（机制完整存于 git 历史）。 */
 
-  // 拖拽导入（2026-09-13 用户定）：外部文件拖进窗口 → 导入**当前书库**（进 ImportQueue，
-  // 指纹去重/进度/失败上报全部走既有链路）。非电子书扩展名直接忽略并日志说明。
-  // ⚠ Electron 必须全局 preventDefault dragover/drop，否则系统会用窗口导航打开文件。
+  // 拖拽导入（2026-09-13 用户定"拖进窗口导入当前书库"；2026-11-12 收窄：**导入驻留书库域**——
+  // 此前全窗口生效，阅读器里拖任何文件都悬"鬆開以導入"遮罩，阅读态下拖入电子书还会被静默
+  // 投进当前书库（真机实锤）。现在遮罩与导入只在书库域发生；其余域 = 平静无视（不遮罩不导入）。
+  // ⚠ Electron 必须全局 preventDefault dragover/drop，否则系统会用窗口导航打开文件——
+  //   这条拦导航的守卫仍全域挂着，收窄的只是"导入"这个动作与它的提示面。
+  // 可导入文件 = 电子书扩展名（其余直接忽略并日志说明）；指纹去重/进度/失败上报走 ImportQueue。
   const [dragOver, setDragOver] = useState(false)
   const dragDepth = useRef(0)
   useEffect(() => {
@@ -402,7 +405,8 @@ export default function AppShell(): React.JSX.Element {
       if (!hasFiles(e)) return
       e.preventDefault()
       dragDepth.current += 1
-      setDragOver(true)
+      // 遮罩只属于书库域（导入的家的提示面）；别的域拖文件不宣告任何意图
+      if (activeFeature === 'library') setDragOver(true)
     }
     const onDragOver = (e: DragEvent): void => {
       if (hasFiles(e)) e.preventDefault()
@@ -414,9 +418,10 @@ export default function AppShell(): React.JSX.Element {
     }
     const onDrop = (e: DragEvent): void => {
       if (!hasFiles(e)) return
-      e.preventDefault()
+      e.preventDefault() // 拦导航全域生效（Electron 硬要求）；导入动作仅书库域
       dragDepth.current = 0
       setDragOver(false)
+      if (activeFeature !== 'library') return
       const files = Array.from(e.dataTransfer?.files ?? [])
       const paths = files
         .map((f) => window.turead.getPathForFile(f))
@@ -447,7 +452,7 @@ export default function AppShell(): React.JSX.Element {
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onDrop)
     }
-  }, [container])
+  }, [container, activeFeature])
 
   return (
     /* chrome 底面（批1.7，docs/DIRECTION.md §2 / STYLE.md §1.1）：背景 = 连续一整面，
