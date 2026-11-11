@@ -45,6 +45,18 @@ const P3 = [
   '最後一章沒有結論。書還在讀，介面還在改，紙與光的故事也還沒有寫完。'
 ]
 
+/** 封面（SVG——纯文本即可生成，Chromium <img> 直渲染）：米白底 + 双线框 + 竖排主标 + 落款 */
+const COVER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800" viewBox="0 0 1200 1800">
+  <rect width="1200" height="1800" fill="#f3ead8"/>
+  <rect x="60" y="60" width="1080" height="1680" fill="none" stroke="#8a7a5c" stroke-width="3"/>
+  <rect x="84" y="84" width="1032" height="1632" fill="none" stroke="#8a7a5c" stroke-width="1"/>
+  <text x="600" y="470" text-anchor="middle" font-family="'GenRyuMin TW','Source Han Serif SC','Noto Serif CJK SC',serif" font-size="210" fill="#2b2117" letter-spacing="36">紙與光</text>
+  <text x="600" y="600" text-anchor="middle" font-family="'GenRyuMin TW','Source Han Serif SC','Noto Serif CJK SC',serif" font-size="60" fill="#6b5a3e" letter-spacing="20">閱讀介面隨筆</text>
+  <line x1="380" y1="1320" x2="820" y2="1320" stroke="#8a7a5c" stroke-width="2"/>
+  <text x="600" y="1420" text-anchor="middle" font-family="'GenRyuMin TW','Source Han Serif SC','Noto Serif CJK SC',serif" font-size="46" fill="#6b5a3e">TuRead 樣本</text>
+</svg>
+`
+
 export function buildSampleBook(outFile) {
   const xhtml = (id, title, ps) => chapter(title, ps)
   const chapters = [
@@ -66,16 +78,19 @@ export function buildSampleBook(outFile) {
     <dc:title>紙與光：閱讀介面隨筆</dc:title>
     <dc:language>zh-CN</dc:language>
     <dc:creator>TuRead 動圖樣本</dc:creator>
+    <meta name="cover" content="cover-image"/>
     <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
   </metadata>
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="cover-image" href="cover.svg" media-type="image/svg+xml" properties="cover-image"/>
     ${chapters.map(([id]) => `<item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml"/>`).join('\n    ')}
   </manifest>
   <spine>
     ${chapters.map(([id]) => `<itemref idref="${id}"/>`).join('\n    ')}
   </spine>
 </package>`),
+    'OEBPS/cover.svg': strToU8(COVER_SVG),
     'OEBPS/nav.xhtml': strToU8(`<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh-CN">
