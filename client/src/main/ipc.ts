@@ -126,6 +126,10 @@ export function registerIpc(
   ipcMain.handle(IPC.pluginsUninstall, (_e, p: { id?: string }) => plugins.uninstall(p?.id ?? ''))
   // 插件通用能力（契约 v1.1）：https 代理 + 密钥保险库（safeStorage，落库是密文）
   ipcMain.handle(IPC.pluginsNetFetch, (_e, p: Parameters<PluginManager['netFetch']>[0]) => plugins.netFetch(p))
+  // 流式联网（v1.1）：invoke 仅发起，分片经 Chunk 通道回推（netFetchStream 内部 sender.send）
+  ipcMain.handle(IPC.pluginsNetFetchStream, (e, p: Parameters<PluginManager['netFetchStream']>[0]) =>
+    plugins.netFetchStream(p, e.sender)
+  )
   ipcMain.handle(IPC.pluginsSecretSet, (_e, p: Parameters<PluginManager['secretSet']>[0]) => plugins.secretSet(p))
   ipcMain.handle(IPC.pluginsSecretGet, (_e, p: Parameters<PluginManager['secretGet']>[0]) => plugins.secretGet(p))
   ipcMain.handle(IPC.pluginsSecretDelete, (_e, p: Parameters<PluginManager['secretDelete']>[0]) =>

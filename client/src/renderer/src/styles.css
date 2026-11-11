@@ -2402,36 +2402,74 @@ textarea {
   transform: scale(0.97);
 }
 
-/* 消息行（插件私有，不再借 .chat-row——那是房间聊天在"纸"上的衬引用语汇；
-   插件是内容界面：无衬线、13px、紧排） */
+/* 消息行（插件私有，Copilot 语义——用户 = 气泡、助手 = 直排；无用户名抬头，时间戳在末尾） */
 .plugin-ai__row {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.plugin-ai__row-head {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.plugin-ai__nick {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.plugin-ai__nick[data-role='user'] {
+/* 用户气泡：accent-soft 底；助手无泡直排（同 Copilot） */
+.plugin-ai__bubble {
+  align-self: flex-start;
+  max-width: 96%;
+  padding: 7px 10px;
+  border-radius: var(--radius-item);
+  background: var(--accent-soft);
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--text);
 }
 
-.plugin-ai__time {
+/* 时间戳：每条消息末尾（用户定），11px 弱化 */
+.plugin-ai__stamp {
   font-size: 11px;
   color: var(--muted);
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* 思维链块（可折叠，v0.4.0）：流式期展开、正文开始收起；弱化声部 + 左缘细线标示引用层 */
+.plugin-ai__think-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plugin-ai__think-toggle {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--muted);
+  transition: color var(--dur-hover) ease;
+}
+
+.plugin-ai__think-toggle:hover {
+  color: var(--text);
+}
+
+.plugin-ai__think {
+  max-height: 180px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px 0 4px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 正文文字：**回复字体 = 阅读正文字体**（用户定，关键）——UI 全员是 --font-ui（源流明體，
+   美观取向牺牲可读性），但阅读正文在 kookit iframe 内不受宿主字体影响 = UA 默认栈；
+   font-family:initial 正是回到同一默认（书籍自带字体仍随书，此处对齐"无字体书的阅读观感"）。
+   等阅读参数的「字体」项落地后换真 token。 */
 .plugin-ai__text {
+  font-family: initial;
   font-size: 13px;
   line-height: 1.65;
   color: var(--text);
@@ -2725,7 +2763,7 @@ textarea {
   color: var(--accent);
 }
 
-.ai-row--err .chat-row__text {
+.ai-row--err .plugin-ai__text {
   color: var(--err);
 }
 

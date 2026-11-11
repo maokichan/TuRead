@@ -108,6 +108,54 @@ function makeApi(manifest: PluginManifest, container: ServiceContainer, panels: 
           contentType: string
           body: string
         }
+      },
+      /**
+       * 流式请求（v1.1 增补；AI 对话/搜索类）：分片经 Chunk 通道回推，按 reqId 认领。
+       * onChunk 收 UTF-8 文本增量；resolve 在 'end'（头部信息 = start 分片），'error' 分片
+       * 与发起失败都 reject。onChunk 抛错按"该分片丢弃"兜底——插件回调不击穿宿主流。
+       */
+      async stream(
+        url: string,
+        init: { method?: string; headers?: Record<string, string>; body?: string },
+        onChunk: (text: string) => void
+      ): Promise<{ status: number; ok: boolean; contentType: string }> {
+        const reqId = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        return await new Promise((resolve, reject) => {
+          let head: { status: number; ok: boolean; contentType: string } | null = null
+          const off = window.turead.subscribe(IPC.pluginsNetFetchChunk, (payload) => {
+            const p = payload as {
+              reqId?: string
+              type?: string
+              status?: number
+              ok?: boolean
+              contentType?: string
+              text?: string
+              message?: string
+            }
+            if (p?.reqId !== reqId) return
+            if (p.type === 'start') {
+              head = { status: p.status ?? 0, ok: p.ok === true, contentType: p.contentType ?? '' }
+            } else if (p.type === 'chunk') {
+              try {
+                onChunk(p.text ?? '')
+              } catch (err) {
+                console.warn('[plugins] 插件流式回调抛错（分片丢弃）：', err)
+              }
+            } else if (p.type === 'end') {
+              off()
+              resolve(head ?? { status: 0, ok: false, contentType: '' })
+            } else if (p.type === 'error') {
+              off()
+              reject(new Error(p.message || '插件流式请求失败'))
+            }
+          })
+          window.turead
+            .invoke(IPC.pluginsNetFetchStream, { url, init, reqId })
+            .catch((err: unknown) => {
+              off()
+              reject(err as Error)
+            })
+        })
       }
     },
     /** 密钥保险库（safeStorage 系统级加密；落库是密文，明文只在取用瞬间回到插件手里） */

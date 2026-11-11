@@ -1,5 +1,13 @@
 // 問 —— AI 共读插件（契约 = client/plugins/PLUGINS.md；功能 = TODO「插件系统与 AI 共读」组）。
 //
+// v0.4.0（用户定三件）：① **流式传输 + 思维链显示**——api.net.stream（宿主 v1.1 增补）走
+//   OpenAI 兼容 SSE，delta.reasoning_content 进可折叠「思考過程」块（流式期展开、正文开始
+//   收起，重放按已存折叠），delta.content 增量落字；宿主过旧无 stream 退非流式（体验降级
+//   不炸）。② **消息语义对齐 Copilot**——用户 = 气泡、助手 = 直排；去掉用户名抬头，时间戳
+//   在每条**末尾**。③ **回复字体 = 阅读正文字体**——正文在 kookit iframe 内不受宿主
+//   --font-ui（源流明體，美观取向）影响，消息文字 font-family:initial 回到同一 UA 默认栈。
+//
+// v0.3.0：布局根因（宿主面板格 flex:1）+ 渲染循环重写（增量追加/贴底才跟随）+ 跳转出处账。
 // v0.2.0（用户实锤 v0.1.x 面板不可用后的整体重做，设计参照 VSCode Copilot 侧栏手感 + LLM 对话
 // 界面通行模式：会话历史列表 / composer 恒在底部 / 空态给能力提示与启动器）：
 // - **多会话**：sessions 持久化（标题 = 首条用户消息截断；上限 30 条按更新时间裁），
@@ -267,21 +275,52 @@ export function activate(api) {
           log.scrollTop = log.scrollHeight
         }
 
-        // — 行渲染（插件私有行，无衬线 13px）：role → 抬头（你 / 問）；引文行（『…』）可点跳回 —
-        const appendRow = (role, text, at) => {
+        // — 思维链块（可折叠，v0.4.0）：流式期展开（"思考中…"），正文开始后收起；重放按已存折叠 —
+        const makeThink = (initial) => {
+          const wrap = h('div', 'plugin-ai__think-wrap')
+          const toggle = h('button', 'plugin-ai__think-toggle', '思考過程')
+          toggle.type = 'button'
+          const block = h('div', 'plugin-ai__think')
+          block.textContent = initial ?? ''
+          let open = false
+          const sync = () => {
+            block.style.display = open ? '' : 'none'
+            toggle.textContent = open ? '收起思考' : '思考過程'
+          }
+          toggle.addEventListener('click', () => {
+            open = !open
+            sync()
+          })
+          sync()
+          wrap.appendChild(toggle)
+          wrap.appendChild(block)
+          return {
+            wrap,
+            block,
+            startStreaming: () => {
+              open = true
+              toggle.textContent = '思考中…'
+              block.style.display = ''
+            },
+            fold: () => {
+              open = false
+              sync()
+            }
+          }
+        }
+
+        // — 行渲染（Copilot 语义，用户定）：用户 = 气泡、助手 = 直排；**无用户名抬头**，
+        //   时间戳在每条末尾；引文行（『…』）可点跳回 —
+        const appendRow = (role, text, at, reasoning) => {
           const row = h('div', 'plugin-ai__row')
-          const headRow = h('div', 'plugin-ai__row-head')
-          const nick = h('span', 'plugin-ai__nick', role === 'user' ? '你' : '問')
-          nick.setAttribute('data-role', role)
-          headRow.appendChild(nick)
-          headRow.appendChild(h('span', 'plugin-ai__time', formatTime(at)))
-          row.appendChild(headRow)
-          const body = h('div', 'plugin-ai__text')
-          appendBody(body, text, role === 'user') // 用户消息里的『』引文行同样可点跳回
+          if (role === 'assistant' && reasoning) row.appendChild(makeThink(reasoning).wrap)
+          const body = h('div', role === 'user' ? 'plugin-ai__bubble' : 'plugin-ai__text')
+          appendBody(body, text, true) // 两侧的『』引文行都可点跳回
           row.appendChild(body)
+          row.appendChild(h('div', 'plugin-ai__stamp', formatTime(at)))
           log.appendChild(row)
           if (nearBottom()) stick()
-          return body
+          return row
         }
 
         // 正文：按行渲染；『…』包裹的行 = 溯源引用（可点）。纯文本（不渲染 Markdown）。
@@ -314,44 +353,6 @@ export function activate(api) {
           }
         }
 
-        // 打字机呈现（用户定）：响应已拿全，前端逐字蹦。
-        // ⚠ **增量追加**，不做整段重建——v0.2.x 每 tick appendBody 全量重建（O(n²) DOM 扰动），
-        // 长回答直接卡死渲染线程；且滚动只在"本就贴底"时跟随（滚动权归读者）。
-        const typeOut = (body, full) =>
-          new Promise((resolveType) => {
-            const total = full.length
-            let i = 0
-            let done = 0 // 已完成的行数
-            let cur = null
-            const newLine = () => {
-              cur = h('div', null, '')
-              body.appendChild(cur)
-            }
-            newLine()
-            const timer = window.setInterval(() => {
-              if (i >= total) return
-              // 长文自适应步长：全程 ~2.5s 封顶，短文仍逐字
-              i = Math.min(total, i + Math.max(8, Math.round(total / 140)))
-              const lines = full.slice(0, i).split('\n')
-              while (done < lines.length - 1) {
-                cur.textContent = lines[done]
-                done++
-                newLine()
-              }
-              cur.textContent = lines[lines.length - 1]
-              if (nearBottom()) stick()
-              if (i >= total) {
-                window.clearInterval(timer)
-                appendBody(body, full, true) // 完整渲染一次（引文此时才可点）
-                resolveType()
-              }
-            }, 16)
-            ctx.signal.addEventListener('abort', () => {
-              window.clearInterval(timer)
-              appendBody(body, full, true)
-              resolveType()
-            }, { once: true })
-          })
 
         // 状态行：只在有话可说时现身（思考中 / 瞬时提示），平时隐藏——composer 恒触底
         let flashTimer = null
@@ -405,18 +406,58 @@ export function activate(api) {
           persist()
           pending = true
           metaText()
+
+          // 助手行（流式挂载，v0.4.0）：思维链块按需出现、正文增量落字、时间戳在流末尾补
+          const row = h('div', 'plugin-ai__row')
+          const body = h('div', 'plugin-ai__text')
+          let think = null
+          log.appendChild(row)
           try {
             const snap = ctxRef.reader ? ctxRef.reader.snapshot() : null
-            const answer = await complete(text, snap, s)
-            const row = appendRow('assistant', '', at)
-            await typeOut(row, answer)
-            s.messages.push({ role: 'assistant', content: answer, at: Date.now() })
+            const { answer, reasoning } = await complete(text, snap, s, {
+              onReasoning: (piece) => {
+                if (!think) {
+                  think = makeThink('')
+                  row.insertBefore(think.wrap, body)
+                }
+                think.startStreaming()
+                think.block.textContent += piece
+                if (nearBottom()) stick()
+              },
+              onDelta: (piece) => {
+                if (think) think.fold() // 正文开始 = 收起思维链（Copilot 语义）
+                // 增量落字：行内追加、换行建行——不做整段重建（卡死教训）
+                let last = body.lastElementChild
+                if (!last) {
+                  last = h('div')
+                  body.appendChild(last)
+                }
+                const parts = piece.split('\n')
+                for (let i = 0; i < parts.length; i++) {
+                  if (i > 0) {
+                    last = h('div')
+                    body.appendChild(last)
+                  }
+                  last.textContent += parts[i]
+                }
+                if (nearBottom()) stick()
+              }
+            })
+            appendBody(body, answer, true) // 完整渲染一次（『』引文此时才可点）
+            row.appendChild(h('div', 'plugin-ai__stamp', formatTime(Date.now())))
+            s.messages.push({
+              role: 'assistant',
+              content: answer,
+              ...(reasoning ? { reasoning } : {}),
+              at: Date.now()
+            })
             s.messages = s.messages.slice(-MAX_HISTORY)
             touch(s)
             persist()
           } catch (e) {
-            const row = appendRow('assistant', `（出錯：${e.message}）`, Date.now())
-            row.parentElement.classList.add('ai-row--err')
+            row.appendChild(h('div', 'plugin-ai__stamp', formatTime(Date.now())))
+            const errRow = appendRow('assistant', `（出錯：${e.message}）`, Date.now())
+            errRow.classList.add('ai-row--err')
             api.log(`請求失敗：${e.message}`)
           } finally {
             pending = false
@@ -424,7 +465,10 @@ export function activate(api) {
           }
         }
 
-        const complete = async (userText, snap, s) => {
+        // OpenAI 兼容 chat/completions（**流式 + 思维链**，v0.4.0）：SSE 按 \n 切行，
+        // delta.reasoning_content → 思维链块、delta.content → 增量落字；usage 取末块
+        //（stream_options.include_usage）。宿主过旧无 net.stream → 退非流式（体验降级不炸）。
+        const complete = async (userText, snap, s, handlers) => {
           const endpoint = (await api.storage.get('endpoint', DEFAULT_ENDPOINT)).replace(/\/+$/, '')
           const model = await api.storage.get('model', DEFAULT_MODEL)
           const key = await api.secrets.get('api-key')
@@ -435,9 +479,52 @@ export function activate(api) {
             ...s.messages.map((m) => ({ role: m.role, content: m.wire ?? m.content })),
             { role: 'system', content: locationLine(snap) }
           ]
-          const res = await api.net.fetch(`${endpoint}/chat/completions`, {
+          const base = {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }
+          }
+          if (typeof api.net?.stream === 'function') {
+            let buf = ''
+            let answer = ''
+            let reasoning = ''
+            const handleChunk = (text) => {
+              buf += text
+              let idx
+              while ((idx = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, idx).trim()
+                buf = buf.slice(idx + 1)
+                if (!line.startsWith('data:')) continue
+                const data = line.slice(5).trim()
+                if (!data || data === '[DONE]') continue
+                try {
+                  const j = JSON.parse(data)
+                  const delta = j.choices?.[0]?.delta ?? {}
+                  if (delta.reasoning_content) {
+                    reasoning += delta.reasoning_content
+                    handlers.onReasoning(delta.reasoning_content)
+                  }
+                  if (delta.content) {
+                    answer += delta.content
+                    handlers.onDelta(delta.content)
+                  }
+                  if (j.usage?.total_tokens) {
+                    usageTokens += j.usage.total_tokens
+                    void api.storage.set('usageTokens', usageTokens)
+                  }
+                } catch { /* 坏行忽略（SSE 按行切，JSON 不全=分片边界外） */ }
+              }
+            }
+            const head = await api.net.stream(
+              `${endpoint}/chat/completions`,
+              { ...base, body: JSON.stringify({ model, messages, stream: true, stream_options: { include_usage: true } }) },
+              handleChunk
+            )
+            if (!head.ok) throw new Error(`接口 ${head.status}：${(answer || '流式响应失败').slice(0, 200)}`)
+            if (!answer) throw new Error('接口没有返回回答')
+            return { answer, reasoning }
+          }
+          const res = await api.net.fetch(`${endpoint}/chat/completions`, {
+            ...base,
             body: JSON.stringify({ model, messages })
           })
           if (!res.ok) {
@@ -454,7 +541,7 @@ export function activate(api) {
             usageTokens += data.usage.total_tokens
             void api.storage.set('usageTokens', usageTokens)
           }
-          return answer
+          return { answer, reasoning: '' }
         }
 
         // — 底部：引用 chip → 状态行 → composer（composer 恒触底，Copilot 手感）—
@@ -619,7 +706,7 @@ export function activate(api) {
           }
           log.appendChild(empty)
         } else {
-          for (const m of s0.messages) appendRow(m.role, m.content, m.at)
+          for (const m of s0.messages) appendRow(m.role, m.content, m.at, m.reasoning)
         }
         metaText()
 
@@ -685,7 +772,7 @@ export function activate(api) {
       }
 
       void render()
-      // 卸载/收起/禁用：ctx.signal abort → 打字机计时器自清（见 typeOut）；DOM 随宿主清空
+      // 卸载/收起/禁用：ctx.signal abort → 流式订阅与瞬时计时器自清；DOM 随宿主清空
     }
   })
   api.log('插件「問」已載入')

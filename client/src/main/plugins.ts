@@ -14,6 +14,8 @@ import type { Dirent } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { unzip } from 'fflate'
 import { safeStorage } from 'electron'
+import type { WebContents } from 'electron'
+import { IPC } from '@shared/ipc'
 import {
   assertFetchableUrl,
   assertSecretName,
@@ -255,6 +257,67 @@ export class PluginManager {
     const text = await res.text()
     if (text.length > 20 * 1024 * 1024) throw new Error('插件网络请求的响应超过 20MB 上限')
     return { status: res.status, ok: res.ok, contentType, body: text }
+  }
+
+  /**
+   * 流式 https 代理：`api.net.stream` 的实现（v1.1 增补）。invoke 只作发起，分片经
+   * `pluginsNetFetchChunk` 回推（按 reqId 认领；渲染层 subscribe 过滤）。校验与上限同
+   * netFetch（assertFetchableUrl / 累计 20MB / 文本体），只多两件事：UTF-8 流式解码、
+   * 总时长上限放宽到 10 分钟（LLM 长回答 + 思维链需要）。错误经 error 分片送达，
+   * 不走 invoke reject——发起方已 resolve，流内错误必须走流。
+   */
+  async netFetchStream(
+    p: {
+      url: unknown
+      reqId: unknown
+      init?: { method?: string; headers?: Record<string, string>; body?: string }
+    },
+    sender: WebContents
+  ): Promise<void> {
+    const reqId = typeof p?.reqId === 'string' ? p.reqId.slice(0, 64) : ''
+    if (!reqId) throw new Error('流式请求缺少 reqId')
+    const send = (payload: Record<string, unknown>): void => {
+      if (!sender.isDestroyed()) sender.send(IPC.pluginsNetFetchChunk, payload)
+    }
+    try {
+      const url = assertFetchableUrl(p?.url)
+      const method = p?.init?.method ?? 'GET'
+      if (!/^[A-Z]+$/.test(method)) throw new Error(`非法 HTTP 方法：${method.slice(0, 16)}`)
+      const res = await fetch(url, {
+        method,
+        headers: p?.init?.headers,
+        body: method === 'GET' || method === 'HEAD' ? undefined : p?.init?.body,
+        signal: AbortSignal.timeout(600_000)
+      })
+      send({
+        reqId,
+        type: 'start',
+        status: res.status,
+        ok: res.ok,
+        contentType: res.headers.get('content-type') ?? ''
+      })
+      if (!res.body) {
+        send({ reqId, type: 'end' })
+        return
+      }
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let total = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        total += value.length
+        if (total > 20 * 1024 * 1024) {
+          await reader.cancel()
+          throw new Error('插件流式响应超过 20MB 上限')
+        }
+        send({ reqId, type: 'chunk', text: decoder.decode(value, { stream: true }) })
+      }
+      send({ reqId, type: 'chunk', text: decoder.decode() }) // 冲洗多字节尾巴
+      send({ reqId, type: 'end' })
+    } catch (err) {
+      send({ reqId, type: 'error', message: (err as Error).message })
+    }
   }
 
   // 密钥落库的 settings 键（密文；明文永不落盘、永不回传给非请求方）

@@ -121,6 +121,11 @@ export const IPC = {
   // net-fetch = https 代理（主进程校验 + 超时 + 体积上限，CSP 不动）；
   // secret* = safeStorage 保险库（落库是密文；明文只在取用瞬间存在）
   pluginsNetFetch: 'plugins:net-fetch',
+  // 流式联网（v1.1 增补；AI 对话/搜索类用）：invoke 发起，主进程经 pluginsNetFetchChunk
+  // 回推分片（载荷 = { reqId, type: 'start'|'chunk'|'end'|'error', ... }，渲染层按 reqId 认领）。
+  // 信任模型同 net-fetch（assertFetchableUrl / 累计 20MB 上限照走；CSP 不动）。
+  pluginsNetFetchStream: 'plugins:net-fetch-stream',
+  pluginsNetFetchChunk: 'plugins:net-fetch-chunk',
   pluginsSecretSet: 'plugins:secret-set',
   pluginsSecretGet: 'plugins:secret-get',
   pluginsSecretDelete: 'plugins:secret-delete'

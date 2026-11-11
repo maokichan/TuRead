@@ -75,6 +75,9 @@
   忽略并进日志，不静默。页签序归宿主（插件格追加在宿主页签之后）。
 - **net.fetch**：联网代理，**只许 https**（主进程校验 + 120s 超时 + 20MB 上限）。走主进程
   而非渲染层直连——CSP 不为此开口；URL 判据 = `assertFetchableUrl`（长度 ≤2048）。
+  `net.stream(url, init, onChunk)` = 流式版（v1.1 增补；AI 对话/搜索类）：分片经
+  `plugins:net-fetch-chunk` 回推（按 reqId 认领），resolve 于流末（头部信息），流内错误
+  reject；校验/上限同 fetch，总时长放宽 10 分钟。
 - **secrets**：safeStorage 系统级加密（Windows = DPAPI），**落库是密文**（[settings](../docs/features/settings.md) 表
   `plugin-secret:<id>:<name>` 键）；明文只在取用瞬间回到插件手里，不落盘、不进日志。
 - **storage**：私有键值持久化于 [settings](../docs/features/settings.md) 表 `plugin:<id>` 键（patchSetting 原子合并；设置
