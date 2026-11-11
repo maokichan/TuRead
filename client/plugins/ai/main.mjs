@@ -1,6 +1,10 @@
 // 問 —— AI 共读插件 v0.1.0（契约 = client/docs/CONTRACTS.md §9 + v1.1；功能 = TODO「插件系统与 AI 共读」组）。
 // v0.1.1：引用選區——ctx.reader.getSelection()（拉取式），正文划选一键进输入框（『』语汇，与
 // 模型输出引文同款——用户发出后模型自然把它当"正在讨论的原文"，回引仍可点跳回）。
+// v0.1.2：提示词工程 + 交互重构——① 用户消息改**结构化信封**：【引用】区块（第N章『原文』）
+//   与【用戶說】区块分离，模型不再把引文当用户的话；系统提示声明可用能力（『』回引可跳转）
+//   与消息格式约定。② 引用不进输入框（可编辑文本会被误改/误发）：选区挂载条（可移除），
+//   发出时才组装信封；展示文本与线格式双层存储（重放给 API 保持结构）。③ 输入框自动长高。
 //
 // v0.1.0 范围（用户定）：只做「能对话 + 上下文注入」——没有工具循环（harness 随搜索器进）。
 // - 上下文两段式：新建对话灌书目（标题/格式/章数/目录对照）；每次请求附当前位置标注（拉取式快照）；
@@ -29,6 +33,7 @@ export function activate(api) {
     hideWhenInRoom: true, // 进房间时让位给房间聊天（用户定的互斥）
     mount(el, ctx) {
       let view = null // 当前渲染根（setup / chat 两态）
+      let quote = null // 待发送的选区引用（{exact, chapterIndex}）；随消息发出即清——引用不进输入框
 
       const loadState = async () => {
         const [endpoint, model, convo, usage] = await Promise.all([
@@ -134,6 +139,12 @@ export function activate(api) {
         const textarea = document.createElement('textarea')
         textarea.className = 'chat-composer__input'
         textarea.rows = 1
+        // 自动长高：1 行起，随内容长到 ~5 行封顶（引文挂载条承担"多行内容"，输入框只装用户的话）
+        const grow = () => {
+          textarea.style.height = 'auto'
+          textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`
+        }
+        textarea.addEventListener('input', grow)
         const composer = h('div', 'chat-composer')
         const send = h('button', 'text-action text-action--primary', '送出')
         const quoteBtn = h('button', 'text-action', '引用選區')
@@ -146,7 +157,7 @@ export function activate(api) {
           head.appendChild(h('span', 'chat-row__time', formatTime(at)))
           row.appendChild(head)
           const body = h('div', 'chat-row__text')
-          appendBody(body, text)
+          appendBody(body, text, role === 'user') // 用户消息里的『』引文行同样可点跳回
           row.appendChild(body)
           log.appendChild(row)
           log.scrollTop = log.scrollHeight
@@ -204,11 +215,22 @@ export function activate(api) {
         // — 发送：上下文两段式注入 + OpenAI 兼容 chat/completions（非流式） —
         const doSend = async () => {
           const text = textarea.value.trim()
-          if (!text || pending) return
+          if ((!text && !quote) || pending) return
           textarea.value = ''
+          grow()
           const at = Date.now()
-          conversation.push({ role: 'user', content: text, at })
-          appendRow('user', text, at)
+          // 展示与线格式**双层**：content 给人看（引文行可点），wire 给模型（结构化信封，见下）——
+          // 会话重放给 API 时按 wire 还原结构，模型不会把引文当用户的话
+          const display = quote ? `『${quote.exact}』\n${text}` : text
+          const wire = quote
+            ? `【引用】\n第 ${quote.chapterIndex + 1} 章（chapterDocIndex=${quote.chapterIndex}）『${quote.exact}』${
+                text ? `\n\n【用戶說】\n${text}` : ''
+              }`
+            : null
+          conversation.push({ role: 'user', content: display, ...(wire ? { wire } : {}), at })
+          appendRow('user', display, at)
+          quote = null
+          renderQuoteBar()
           pending = true
           metaText()
           try {
@@ -235,7 +257,8 @@ export function activate(api) {
           const key = await api.secrets.get('api-key')
           const messages = [
             { role: 'system', content: systemPrompt(snap) },
-            ...conversation.map((m) => ({ role: m.role, content: m.content })),
+            // 线格式优先：带 wire 的消息按结构化信封重放；老消息（无 wire）按原文
+            ...conversation.map((m) => ({ role: m.role, content: m.wire ?? m.content })),
             { role: 'system', content: locationLine(snap) }
           ]
           const res = await api.net.fetch(`${endpoint}/chat/completions`, {
@@ -280,7 +303,25 @@ export function activate(api) {
 
         const composerSubmit = () => void doSend()
         send.addEventListener('click', composerSubmit)
-        // 引用選區：把正文当前划选插进输入框（『』整段引文独立一行）。无选区 = meta 行短暂提示。
+        // — 引用挂载条：选区引用挂在输入框上方（可移除），发出时才组装进消息信封 —
+        const quoteBar = h('div', 'plugin-ai__hint')
+        quoteBar.style.display = 'none'
+        const renderQuoteBar = () => {
+          quoteBar.textContent = ''
+          if (!quote) {
+            quoteBar.style.display = 'none'
+            return
+          }
+          quoteBar.style.display = ''
+          const brief = quote.exact.length > 48 ? `${quote.exact.slice(0, 48)}…` : quote.exact
+          quoteBar.textContent = `引用：第 ${quote.chapterIndex + 1} 章『${brief}』`
+          const remove = h('button', 'text-action', '移除')
+          remove.addEventListener('click', () => {
+            quote = null
+            renderQuoteBar()
+          })
+          quoteBar.appendChild(remove)
+        }
         quoteBtn.addEventListener('click', () => {
           if (!ctxRef.reader || typeof ctxRef.reader.getSelection !== 'function') {
             api.log('當前沒有打開的書，無法引用選區')
@@ -294,8 +335,11 @@ export function activate(api) {
               }, 1800)
               return
             }
-            const cur = textarea.value.trimEnd()
-            textarea.value = cur ? `${cur}\n『${sel.exact.trim()}』\n` : `『${sel.exact.trim()}』\n`
+            // 归一化：换行折叠成空格（『』单行语汇 + 重锚按相似度匹配，折叠不影响跳回）；超长截断护上下文
+            let exact = sel.exact.trim().replace(/\s+/g, ' ')
+            if (exact.length > 1500) exact = `${exact.slice(0, 1500)}…（截斷）`
+            quote = { exact, chapterIndex: sel.chapterIndex }
+            renderQuoteBar()
             textarea.focus()
           })
         })
@@ -312,6 +356,7 @@ export function activate(api) {
 
         wrap.appendChild(actions)
         wrap.appendChild(log)
+        wrap.appendChild(quoteBar)
         wrap.appendChild(meta)
         wrap.appendChild(composer)
         root.appendChild(wrap)
@@ -331,7 +376,10 @@ export function activate(api) {
         const lines = [
           '你是用户的共读助手：陪用户读一本书、讨论内容、解释概念、提供别的观点。',
           '回答规则：用纯文本（不要用 Markdown 标记，如 **、#、`），用空行分段；',
-          '引用书中原文时，单独成行并用『』包裹整段引文——用户点击它会跳回原文位置。'
+          '引用书中原文时，单独成行并用『』包裹整段引文——用户点击它会跳回原文位置。',
+          '你可用的能力只有上面这一条引用机制，没有别的工具；不知道的事就说不知道，不要编造书里的内容。',
+          '用户消息格式：【引用】区块 = 用户从书中划选的原文（每行形如 第N章（chapterDocIndex=N）『原文』），【用戶說】区块 = 用户的话；',
+          '只有【引用】 = 请就这段原文发表讨论；只有【用戶說】或两者皆无 = 普通对话。不要把引用的原文当成用户自己写的话。'
         ]
         if (snap) {
           lines.push(`当前书：《${snap.title}》（${snap.format}，共 ${snap.chapterCount} 章）。`)
