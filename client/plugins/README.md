@@ -14,7 +14,7 @@
 | 插件 | 能力 | 说明 |
 |---|---|---|
 | [`clock/`](clock) | —（零能力） | 時鐘 v0.2.0——右欄「時鐘」格，纯文字走时。**插件系统的第一个验证插件**：验收发现/校验/激活/占格/启停全链路；v2 起兼**沙箱验收件**（零能力插件在沙箱帧内的全链路） |
-| [`ai/`](ai) | `net` `storage` `secrets` `reader` `notes.read` | 問 v0.5.0——AI 共读助手：右欄「問」格（`hideWhenInRoom`，进房让位聊天）。带当前位置与全书目录对话，流式输出 + 思维链折叠（`net.stream`）；划选自动挂引用 chip、引用『…』可点跳回；OpenAI 兼容接口、key 走 safeStorage 保险库；多会话历史。**全能力参照实现**（`notes.read` 的首个用户 = AI 解析注释，随下一批接入） |
+| [`ai/`](ai) | `net` `storage` `secrets` `reader` `notes.read` | 問 v0.6.0——AI 共读助手：右欄「問」格（`hideWhenInRoom`，进房让位聊天）。带当前位置与全书目录对话，流式输出 + 思维链折叠（`net.stream`）；划选自动挂引用 chip、引用『…』可点跳回；「解析本書筆記」= AI 解析注释最小闭环（本书笔记 → 【筆記】信封 → 流式解析落会话，换书不换对话）；OpenAI 兼容接口、key 走 safeStorage 保险库；多会话历史。**全能力参照实现** |
 
 新插件 = 本目录加一个文件夹（布局与标准见 [PLUGINS.md](PLUGINS.md) §2；发布 = 打 zip 走安装
 管道或随 GitHub Release）；启停/重载/卸载语义见 [PLUGINS.md](PLUGINS.md) §4。

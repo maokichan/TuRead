@@ -6,6 +6,11 @@
 //   由宿主注入帧内，随主题推送）；运行容器从宿主同源改为沙箱 iframe（api 经宿主信关，
 //   能力门强制——插件代码视角零变化：activate(api) / mount(el, ctx) 形状不变）。
 //
+// v0.6.0（AI 解析注释最小闭环，用户裁定并入問）：头部「解析本書筆記」——api.notes.list
+//   （notes.read，当前书）→ 【筆記】结构化信封（序号/章号/『原文』/批註，条数与字段截断护上下文）
+//   → 流式解析落当前会话（对话跨书持久=换书不换对话；笔记上下文随发送时的书）。发送主链路
+//   sendMessage 抽出共用（composer 与解析同一条流式/持久化路径）；系统提示声明【筆記】区块。
+//
 // v0.4.1：流式渲染节流（rAF 批量落字）+ 引用键上移竖排 + chip 瘦身。
 // v0.4.0（用户定三件）：① **流式传输 + 思维链显示**——api.net.stream（契约 v1.1 增补）走
 //   OpenAI 兼容 SSE，delta.reasoning_content 进可折叠「思考過程」块（流式期展开、正文开始
@@ -33,6 +38,9 @@ const MAX_HISTORY = 400 // 单会话消息条数上限（超出丢最旧，防 s
 const MAX_SESSIONS = 30 // 会话条数上限（按 updatedAt 裁最旧）
 const MAX_TOC_LINES = 300
 const QUOTE_MAX = 1500 // 引用原文截断（护上下文）
+const NOTES_MAX = 80 // 解析筆記的条数上限（防 storage 无界膨胀拖垮上下文）
+const NOTE_EXCERPT_MAX = 200 // 单条划线原文截断
+const NOTE_BODY_MAX = 600 // 单条批注正文截断
 const TITLE_MAX = 18 // 会话标题 = 首条用户消息截断
 
 /** 空会话的启动器（书打开时；NN/g"让用户知道能问什么"——点击填入输入框，不自动发送） */
@@ -151,7 +159,8 @@ export function activate(api) {
         settings: ['M2.2 4.6h9.6', 'M2.2 9.4h9.6'],
         send: ['M7 11.2V3', 'M3.6 6.4 7 3l3.4 3.4'],
         quote: ['M5.5 2.5H3a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h2.5v-4Z', 'M11.5 7.5H9a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h2.5v-4Z'],
-        close: ['M3.2 3.2l7.6 7.6', 'M10.8 3.2 3.2 10.8']
+        close: ['M3.2 3.2l7.6 7.6', 'M10.8 3.2 3.2 10.8'],
+        notes: ['M3.5 3.5h7', 'M3.5 7h7', 'M3.5 10.5h4.5']
       }
 
       const render = async () => {
@@ -252,6 +261,12 @@ export function activate(api) {
         head.appendChild(title)
         head.appendChild(histBtn)
         head.appendChild(newBtn)
+        // 解析筆記（AI 解析注释最小闭环；notes.read 能力已授予才出现——能力裁剪的帧内 api 面）
+        if (typeof api.notes?.list === 'function') {
+          const notesBtn = iconBtn('解析本書筆記', icon(14, ...ICONS.notes))
+          notesBtn.addEventListener('click', () => void analyzeNotes())
+          head.appendChild(notesBtn)
+        }
         head.appendChild(cfgBtn)
 
         // — 消息列：flex:1 占满；空会话时 composer 钉底（不顶起）—
@@ -393,35 +408,22 @@ export function activate(api) {
           }
         }
 
-        // — 发送：上下文两段式注入 + OpenAI 兼容 chat/completions（非流式） —
-        const doSend = async () => {
-          const text = textarea.value.trim()
-          if ((!text && !quote) || pending) return
-          textarea.value = ''
+        // — 发送主链路（composer 与「解析筆記」共用）：落消息 → 流式回答 → 持久化 —
+        const sendMessage = async (display, wire, titleSeed) => {
           const at = Date.now()
           // 发送时刻的会话（若期间切走，回答落回提问时的会话——对象捕获，不随 activeId 漂移）
           const s = session()
           // 展示与线格式**双层**：content 给人看（引文行可点），wire 给模型（结构化信封）——
-          // 会话重放给 API 时按 wire 还原结构，模型不会把引文当用户的话
-          const display = quote ? `『${quote.exact}』\n${text}` : text
-          const wire = quote
-            ? `【引用】\n第 ${quote.chapterIndex + 1} 章（chapterDocIndex=${quote.chapterIndex}）『${quote.exact}』${
-                text ? `\n\n【用戶說】\n${text}` : ''
-              }`
-            : null
+          // 会话重放给 API 时按 wire 还原结构，模型不会把引文/筆記当用户的话
           s.messages.push({ role: 'user', content: display, ...(wire ? { wire } : {}), at })
           // 会话标题 = 首条用户消息截断（新對話占位一旦有实内容即替换）
           if (s.title === '新對話' || s.title === '') {
-            s.title = (text || quote.exact).slice(0, TITLE_MAX) || '新對話'
+            s.title = (titleSeed || display).slice(0, TITLE_MAX) || '新對話'
             syncTitle()
           }
           touch(s)
           log.querySelector('.plugin-ai__empty')?.remove() // 启动器是一次性的：开口即让位
           appendRow('user', display, at)
-          // 引用已消费：同一段选区不再自动附着（书里的选区可能还活着，mouseup 会重放）
-          dismissed = quote ? quote.exact : null
-          quote = null
-          renderQuoteBar()
           persist()
           pending = true
           metaText()
@@ -467,7 +469,7 @@ export function activate(api) {
             const schedule = () => {
               if (!rafId) rafId = window.requestAnimationFrame(flushStream)
             }
-            const { answer, reasoning } = await complete(text, snap, s, {
+            const { answer, reasoning } = await complete(display, snap, s, {
               onReasoning: (piece) => {
                 if (!think) {
                   think = makeThink('')
@@ -511,6 +513,54 @@ export function activate(api) {
             pending = false
             metaText()
           }
+        }
+
+        // composer 发送：引用 chip 组装进信封后走主链路（引用不进输入框）
+        const doSend = async () => {
+          const text = textarea.value.trim()
+          if ((!text && !quote) || pending) return
+          textarea.value = ''
+          const display = quote ? `『${quote.exact}』\n${text}` : text
+          const wire = quote
+            ? `【引用】\n第 ${quote.chapterIndex + 1} 章（chapterDocIndex=${quote.chapterIndex}）『${quote.exact}』${
+                text ? `\n\n【用戶說】\n${text}` : ''
+              }`
+            : null
+          const consumed = quote
+          // 引用已消费：同一段选区不再自动附着（书里的选区可能还活着，mouseup 会重放）
+          dismissed = quote ? quote.exact : null
+          quote = null
+          renderQuoteBar()
+          await sendMessage(display, wire, text || consumed.exact)
+        }
+
+        // 解析筆記（AI 解析注释最小闭环，notes.read）：本书笔记 → 【筆記】信封 → 流式解析。
+        // 对话落当前会话（经 api.storage 跨书持久——换书不换对话，用户裁定）；
+        // 笔记上下文随发送时打开的书走（换书后再点 = 解析新书笔记）。
+        const analyzeNotes = async () => {
+          if (pending || !api.notes?.list) return
+          let res
+          try {
+            res = await api.notes.list()
+          } catch (e) {
+            flash(e.message || '讀取筆記失敗')
+            return
+          }
+          const notes = Array.isArray(res.notes) ? res.notes : []
+          if (notes.length === 0) {
+            flash('本書還沒有筆記——先在正文劃幾筆再來解析')
+            return
+          }
+          const rows = notes.slice(0, NOTES_MAX).map((n, i) => {
+            const ex = String(n.excerpt || '').trim().slice(0, NOTE_EXCERPT_MAX)
+            const body = String(n.body || '').trim().slice(0, NOTE_BODY_MAX)
+            const head = `${i + 1}. 第 ${(n.chapterIndex ?? 0) + 1} 章${ex ? `『${ex}』` : ''}`
+            return body ? `${head}批註：${body}` : head
+          })
+          const wire =
+            `【筆記】（本書共 ${notes.length} 條，已列 ${rows.length} 條）\n${rows.join('\n')}\n\n` +
+            `【用戶說】請解析上面這些筆記：它們共同在關注什麼、彼此的關聯、以及我可能忽略了什麼。`
+          void sendMessage(`解析本書筆記（${rows.length} 條）`, wire, '解析筆記')
         }
 
         // OpenAI 兼容 chat/completions（**流式 + 思维链**，v0.4.0）：SSE 按 \n 切行，
@@ -781,7 +831,9 @@ export function activate(api) {
           '回答规则：用纯文本（不要用 Markdown 标记，如 **、#、`），用空行分段；',
           '引用书中原文时，单独成行并用『』包裹整段引文——用户点击它会跳回原文位置。',
           '你可用的能力只有上面这一条引用机制，没有别的工具；不知道的事就说不知道，不要编造书里的内容。',
-          '用户消息格式：【引用】区块 = 用户从书中划选的原文（每行形如 第N章（chapterDocIndex=N）『原文』），【用戶說】区块 = 用户的话；',
+          '用户消息格式：【引用】区块 = 用户从书中划选的原文（每行形如 第N章（chapterDocIndex=N）『原文』）；',
+          '【筆記】区块 = 解析请求附带的本书用户笔记清单（每行形如 序号. 第N章『原文』批註：正文，无批注 = 纯划线）——请基于它做解析；',
+          '【用戶說】区块 = 用户的话；',
           '只有【引用】 = 请就这段原文发表讨论；只有【用戶說】或两者皆无 = 普通对话。不要把引用的原文当成用户自己写的话。'
         ]
         if (snap) {
