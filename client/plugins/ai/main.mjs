@@ -1,6 +1,13 @@
 // 問 —— AI 共读插件（契约 = client/plugins/PLUGINS.md；功能 = TODO「插件系统与 AI 共读」组）。
 //
-// v0.4.0（用户定三件）：① **流式传输 + 思维链显示**——api.net.stream（宿主 v1.1 增补）走
+// v0.5.0（插件系统 v2 沙箱迁移，决策笔记 2026-11-12-plugin-system-v2）：manifest 升
+//   contract 2 + 能力声明 [net, storage, secrets, reader, notes.read]；**样式通道归插件**——
+//   .plugin-ai-* 层从宿主 styles.css 原样搬入本插件 styles.css（token 与 .text-action 公共层
+//   由宿主注入帧内，随主题推送）；运行容器从宿主同源改为沙箱 iframe（api 经宿主信关，
+//   能力门强制——插件代码视角零变化：activate(api) / mount(el, ctx) 形状不变）。
+//
+// v0.4.1：流式渲染节流（rAF 批量落字）+ 引用键上移竖排 + chip 瘦身。
+// v0.4.0（用户定三件）：① **流式传输 + 思维链显示**——api.net.stream（契约 v1.1 增补）走
 //   OpenAI 兼容 SSE，delta.reasoning_content 进可折叠「思考過程」块（流式期展开、正文开始
 //   收起，重放按已存折叠），delta.content 增量落字；宿主过旧无 stream 退非流式（体验降级
 //   不炸）。② **消息语义对齐 Copilot**——用户 = 气泡、助手 = 直排；去掉用户名抬头，时间戳
@@ -13,17 +20,12 @@
 // - **多会话**：sessions 持久化（标题 = 首条用户消息截断；上限 30 条按更新时间裁），
 //   「新對話」不再清空当前——旧会话自动进历史，**历史浮层**可切换/删除（本会话高亮）；
 //   旧版单会话键 `conversation` 自动迁移为首个会话。
-// - **布局**：头部（会话标题 + 图标动作）/ 消息列（flex:1，空会话时占满、composer 钉底不顶起）/
-//   底部（引用 chip → 状态行 → composer）。内容区有水平内衬，不再贴边。
-// - **视觉层级**（去 text-action 满屏）：头部与历史 = 图标键（hover 显影 + 按压 scale），
-//   发送 = accent 图标键，启动器/历史行 = 行键（hover 底色显影）；消息行仍复用 .chat-row 家族
-//   （与房间聊天同一语汇）。入场动效 @starting-style（scale 0.98 + 透明，收场更快）。
 // v0.1.3：引用自动附着（Copilot 手感）——ctx.reader.onSelectionChanged 推式订阅，
 //   塌陷不清 chip，新选区替换旧引用；「引用」图标键保留（覆盖先划选后开面板）。
 // v0.1.2：提示词工程——用户消息结构化信封（【引用】/【用戶說】分离）、系统提示声明能力与格式。
 // v0.1.0：能对话 + 上下文注入（书目两段式 + 每次请求附位置标注）+『』回引跳转。
 //
-// 纪律：零自创视觉语汇——颜色字号全部走宿主 styles.css（.plugin-ai-* 公共层），代码里不写样式。
+// 纪律：零自创视觉语汇——颜色字号全部走本插件 styles.css（token 注入），代码里不写样式。
 
 const DEFAULT_ENDPOINT = 'https://api.openai.com/v1'
 const DEFAULT_MODEL = 'gpt-4o-mini'
@@ -62,7 +64,7 @@ export function activate(api) {
     }
   }
 
-  api.registerPanel({
+  api.register('panel', {
     id: 'chat',
     label: '問',
     title: 'AI 共讀',

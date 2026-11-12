@@ -1,0 +1,11 @@
+/* 時鐘 —— 插件自有样式（v2 沙箱：样式通道归插件文档自带）。字号在白名单（19），
+   色随主题 token；margin:auto = 在满格容器里两轴居中。 */
+/* 時鐘（首个官方插件）等"文字型插件"的呈现：字号在白名单（19），色随主题；
+   margin:auto = 在满格容器里两轴居中（原由面板容器的 align-items 代管，现归自己） */
+.plugin-clock {
+  margin: auto;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}

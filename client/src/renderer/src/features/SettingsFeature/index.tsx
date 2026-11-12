@@ -33,7 +33,7 @@ import {
 } from '@core/domain/theme'
 import type { FeatureProps } from '../types'
 import { applyDataThemeResolved } from '../../components/themeTransition'
-import { getPluginState, installPlugin, setPluginEnabled, subscribePlugins, uninstallPlugin } from '../../plugins/runtime'
+import { getPluginState, installPlugin, reloadPlugin, setPluginEnabled, subscribePlugins, uninstallPlugin } from '../../plugins/runtime'
 
 const TONES: { value: ThemeTone; label: string }[] = [
   { value: 'solid', label: '純色' },
@@ -251,25 +251,31 @@ export function SettingsFeature({ container }: FeatureProps): React.JSX.Element 
         ) : (
           <div className="flex flex-col gap-3">
             {plugins.installed.map((p) => (
-              <div key={p.id} className="flex items-center gap-4">
-                <span className="text-[17px]">{p.name}</span>
-                <OptionRow
-                  label=""
-                  options={[
-                    { value: true, label: '啟' },
-                    { value: false, label: '停' }
-                  ]}
-                  value={p.enabled}
-                  onPick={() => void setPluginEnabled(container, p.id, !p.enabled)}
-                />
-                {/* 卸載（PLUGINS.md §3）：无图标、无二次确认——启停可逆兜底（不想要可停用，不必卸） */}
-                <button className="text-action text-action--danger" onClick={() => void uninstallPlugin(container, p.id)}>
-                  卸載
-                </button>
-                <span className="text-[12.5px] text-[var(--muted)]">
-                  v{p.version}
-                  {p.error ? `（加載失敗：${p.error}）` : ''}
-                </span>
+              <div key={p.id} className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-4">
+                  <span className="text-[17px]">{p.name}</span>
+                  <OptionRow
+                    label=""
+                    options={[
+                      { value: true, label: '啟' },
+                      { value: false, label: '停' }
+                    ]}
+                    value={p.enabled}
+                    onPick={() => void setPluginEnabled(container, p.id, !p.enabled)}
+                  />
+                  {/* 卸載（PLUGINS.md §4）：无图标、无二次确认——启停可逆兜底（不想要可停用，不必卸） */}
+                  <button className="text-action text-action--danger" onClick={() => void uninstallPlugin(container, p.id)}>
+                    卸載
+                  </button>
+                  {/* 逐插件重載（v2 沙箱：帧销毁 = 模块图逐出，不再需要重启窗口） */}
+                  <button className="text-action" onClick={() => void reloadPlugin(container, p.id)}>
+                    重新載入
+                  </button>
+                </div>
+                <div className="pl-5 text-[12.5px] text-[var(--muted)]">
+                  v{p.version} · 能力：{p.capabilities.length > 0 ? p.capabilities.join('、') : '—（零能力）'}
+                  {p.error ? ` · 加載失敗：${p.error}` : ''}
+                </div>
               </div>
             ))}
           </div>

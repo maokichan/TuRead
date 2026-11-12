@@ -1,7 +1,10 @@
 {
   "id": "clock",
   "name": "時鐘",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "contract": 2,
+  "capabilities": [],
   "entry": "main.mjs",
-  "description": "阅读器右段的纯文字时钟——插件系统的第一个验证插件。"
+  "styles": "styles.css",
+  "description": "阅读器右欄的纯文字时钟——插件系统的第一个验证插件（v2 起兼沙箱验收件：零能力插件在沙箱帧内的全链路）。"
 }

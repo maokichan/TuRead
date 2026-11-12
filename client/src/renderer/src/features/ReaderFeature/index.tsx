@@ -29,6 +29,7 @@ import { NoteComposer } from '../../components/NoteComposer'
 import { bridgeIframeDocuments } from '../../components/iframeBridge'
 import { sendRoomChat, setRoomFollow, useRoomView } from '../roomSession'
 import { readerCardBus, type ReaderCardItem } from '../readerCardBus'
+import { setPluginReaderContext } from '../../plugins/broker'
 import { usePluginPanels } from '../../plugins/runtime'
 import { IPC } from '@shared/ipc'
 import { currentTheme, useReaderOpening } from './useReaderOpening'
@@ -287,6 +288,13 @@ export function ReaderFeature({
       }
     }
   }, [book, toc, container])
+
+  // 阅读上下文注册进插件信关（v2 沙箱模型）：插件的 ctx.reader / notes.read 由 broker
+  // 按**当前注册**路由——换书即换注册（問 的对话经 api.storage 跨书持久，书换对话不换）。
+  useEffect(() => {
+    setPluginReaderContext(readerContext ?? null)
+    return () => setPluginReaderContext(null)
+  }, [readerContext])
 
   // 阅读会话记录器（口径 = 失焦暂停/边界落笔/<10s 丢弃，见 readSessionRecorder.ts）：
   // enabled = 阅读态（阅读器激活且开着书）；换书/关标签由 editionId/enabled 变化经卸载路径 flush。
@@ -610,7 +618,6 @@ export function ReaderFeature({
           chat={railChat}
           isPdf={book?.format === 'PDF'}
           pluginPanels={pluginPanels}
-          readerContext={readerContext}
           cardSlot={cardSlot}
         />
       )}

@@ -11,7 +11,7 @@
  */
 import { promises as fs } from 'node:fs'
 import type { Dirent } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, extname, join, resolve, sep } from 'node:path'
 import { unzip } from 'fflate'
 import { safeStorage } from 'electron'
 import type { WebContents } from 'electron'
@@ -27,6 +27,19 @@ import {
 export interface InstalledPlugin extends PluginManifest {
   /** 运行时插件目录的绝对路径（只在本进程内使用，不回传渲染层） */
   dir: string
+}
+
+/** 协议服务的静态文件类型表（turead-plugin:// 只服务插件目录内的白名单类型） */
+const PLUGIN_MIME: Record<string, string> = {
+  '.mjs': 'text/javascript',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.html': 'text/html',
+  '.txt': 'text/plain',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2'
 }
 
 export class PluginManager {
@@ -90,9 +103,41 @@ export class PluginManager {
     return fs.readFile(entryPath, 'utf8')
   }
 
+  /**
+   * 解析插件目录内的静态文件（`turead-plugin://<id>/<path>` 的主进程侧，沙箱帧装载插件的
+   * 唯一通道；v2 契约 = 决策笔记 2026-11-12-plugin-system-v2）。围栏判据同 readEntry——
+   * ① id 过 manifest 同款格式；② 只认最近一次 list() 的扫描结果；③ 相对路径解算后必须在
+   * 插件目录内（拒 `..` 与绝对路径）。不区分「不存在」与「越界」（一律 null → 404），
+   * 不给探测面留缝；越界尝试进主进程日志。
+   */
+  async readPluginFile(
+    id: unknown,
+    subPath: unknown
+  ): Promise<{ body: Buffer; contentType: string } | null> {
+    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(id)) return null
+    if (typeof subPath !== 'string' || subPath.length === 0 || subPath.length > 512) return null
+    const plugin = this.byId.get(id)
+    if (!plugin) return null
+    const rel = subPath.replaceAll('\\', '/').replace(/^\/+/, '')
+    if (rel.includes('..') || /^[A-Za-z]:/.test(rel)) {
+      console.warn(`[plugins] 插件 ${id} 的文件请求越界：${subPath.slice(0, 80)}`)
+      return null
+    }
+    const ext = extname(rel).toLowerCase()
+    const contentType = PLUGIN_MIME[ext]
+    if (!contentType) return null // 未登记类型不服务（静态件白名单）
+    const target = resolve(plugin.dir, rel)
+    if (!target.startsWith(resolve(plugin.dir) + sep)) return null // 纵深防御
+    try {
+      const body = await fs.readFile(target)
+      return { body, contentType }
+    } catch {
+      return null
+    }
+  }
+
   /** zip 包读取上限（字节） */
-  private static readonly ZIP_MAX_BYTES = 50 * 1024 * 1024
-  /** zip 解压总量上限（字节；防 zip 炸弹） */
+  private static readonly ZIP_MAX_BYTES = 50 * 1024 * 1024  /** zip 解压总量上限（字节；防 zip 炸弹） */
   private static readonly ZIP_MAX_UNCOMPRESSED = 100 * 1024 * 1024
 
   /**

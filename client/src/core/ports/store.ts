@@ -214,6 +214,12 @@ export interface ILibraryStore {
   setSetting(key: string, value: unknown): Promise<void>
   /** 局部更新一个设置对象（主进程内**原子合并**，避免两个 Feature "读-改-写"互相覆盖） */
   patchSetting(key: string, patch: Record<string, unknown>): Promise<void>
+  /**
+   * 按前缀删键（插件 v2 随批补齐）：卸载清理 `plugin-secret:<id>:*` 密文键的唯一原语——
+   * v1 无此原语时密文清不掉（写 null 只清值、键壳残留）。调用方保证前缀自含边界
+   * （如 `plugin-secret:<id>:`——id 不含 `:`，前缀不会误伤其他插件）。
+   */
+  deleteSettingsByPrefix(prefix: string): Promise<void>
 
   // ————— 笔记 / 划线（**挂 edition**：跨库共享、不随条目消失）—————
   /**

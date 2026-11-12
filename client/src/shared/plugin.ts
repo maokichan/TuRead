@@ -11,9 +11,63 @@ export interface PluginManifest {
   name: string
   /** semver 形态字符串（安装管道按 comparePluginVersions 做防降级比较） */
   version: string
+  /** 契约主版本（v2 断代：宿主只装 contract === 2 的插件，v1 拒载——决策笔记 2026-11-12-plugin-system-v2） */
+  contract: number
+  /** 能力清单（闭集；安装时明示授权、运行时 broker 强制——未授予的 API 面不存在） */
+  capabilities: string[]
   /** 入口 ESM 相对路径（必须在插件目录内；禁止绝对路径与 `..`） */
   entry: string
+  /** 插件自有样式表相对路径（可选；沙箱帧内插件文档自带 CSS 自由——宿主只注入 token 与公共层） */
+  styles?: string
   description?: string
+}
+
+/** 契约主版本（宿主支持 N = 只装 contract === N；升级契约 = 断代，随批迁移官方插件） */
+export const PLUGIN_CONTRACT_VERSION = 2
+
+/**
+ * v2 能力命名空间（**闭集**；开放新能力 = 此处声明 + broker 路由 + 单测，不再是契约重签）。
+ * 写侧（notes.write / docs.write 等）留位不开放——写用户资产是产品决定，首用例出现时随批裁决。
+ */
+export const PLUGIN_CAPABILITIES = [
+  'net', // https 代理 fetch / stream（含二进制响应分支；主进程校验与上限）
+  'storage', // 私有键值（settings 表 plugin:<id>；broker 强制归属）
+  'secrets', // safeStorage 保险库（broker 强制归属——v1「调用方自报归属」漏洞的修补点）
+  'reader', // 阅读上下文：snapshot / getSelection / onSelectionChanged / jumpToQuote
+  'notes.read', // 本书笔记只读（当前加载书籍；用户 2026-11-12 裁定的授权范围）
+  'docs.read' // vault 文档只读（list / read；写须显式授权，暂不开放）
+] as const
+
+export type PluginCapability = (typeof PLUGIN_CAPABILITIES)[number]
+
+/** 能力判据：清单里是否授予了某能力（纯函数，设置页与 broker 共用） */
+export function hasCapability(manifest: Pick<PluginManifest, 'capabilities'>, cap: PluginCapability): boolean {
+  return Array.isArray(manifest.capabilities) && manifest.capabilities.includes(cap)
+}
+
+/**
+ * 调用面 → 必需能力的映射（broker 路由的安全判据，纯函数可单测）。
+ * 返回 null = 该调用面不需要能力（log）。未知 ns 返回 undefined = 拒绝。
+ */
+export function capabilityForNamespace(ns: string): PluginCapability | null | undefined {
+  switch (ns) {
+    case 'net':
+      return 'net'
+    case 'storage':
+      return 'storage'
+    case 'secrets':
+      return 'secrets'
+    case 'reader':
+      return 'reader'
+    case 'notes':
+      return 'notes.read'
+    case 'docs':
+      return 'docs.read'
+    case 'log':
+      return null
+    default:
+      return undefined
+  }
 }
 
 /**
@@ -67,6 +121,26 @@ export interface PluginSelectionSnapshot {
   chapterIndex: number
 }
 
+/**
+ * 本书笔记视图（`notes.read` 能力 `api.notes.list()` 的返回项）——领域 Note 的**只读投影**：
+ * 只暴露插件有理由看到的字段；锚点只给 excerpt（划线原文快照）与章号，不给引擎载荷
+ * （fragment 是引擎私钥，插件不需要也不该拿）。
+ */
+export interface PluginNoteView {
+  id: string
+  kind: 'highlight' | 'bookmark' | 'ink'
+  /** 语义色名（缺省 = 无色）；插件不得假设具体色值 */
+  color?: string
+  /** 批注正文（原生 Markdown；空串 = 纯划线） */
+  body: string
+  /** 划线原文（锚点 quote.exact 的投影；bookmark/ink = 空串） */
+  excerpt: string
+  /** 所在渲染节号（章；PDF = 页码） */
+  chapterIndex: number
+  createdAt: number
+  updatedAt: number
+}
+
 /** 阅读上下文句柄（宿主实现；插件经 mount 的 ctx.reader 拿到） */
 export interface PluginReaderContext {
   snapshot(): PluginReaderSnapshot
@@ -91,7 +165,8 @@ function str(v: unknown): v is string {
   return typeof v === 'string' && v.length > 0
 }
 
-/** 校验 manifest。判据：字段齐、id 合法、entry 是目录内的相对 .mjs 路径（禁绝对路径与 `..`）。 */
+/** 校验 manifest。判据：字段齐、id 合法、contract = 2、capabilities 在闭集内、
+ * entry/styles 是目录内的相对路径（禁绝对路径与 `..`）。v1 插件（无 contract）在此拒绝——断代口。 */
 export function validatePluginManifest(raw: unknown): PluginManifestResult {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { ok: false, error: 'manifest 必须是 JSON 对象' }
@@ -102,6 +177,20 @@ export function validatePluginManifest(raw: unknown): PluginManifestResult {
   }
   if (!str(o['name'])) return { ok: false, error: 'name 缺失' }
   if (!str(o['version'])) return { ok: false, error: 'version 缺失' }
+  if (o['contract'] !== PLUGIN_CONTRACT_VERSION) {
+    return {
+      ok: false,
+      error: `contract 缺失或不是 ${PLUGIN_CONTRACT_VERSION}（v1 插件已断代拒载——请到发布页更新插件）`
+    }
+  }
+  if (!Array.isArray(o['capabilities'])) return { ok: false, error: 'capabilities 缺失（须为能力名数组）' }
+  const caps: string[] = []
+  for (const c of o['capabilities']) {
+    if (typeof c !== 'string' || !(PLUGIN_CAPABILITIES as readonly string[]).includes(c)) {
+      return { ok: false, error: `capabilities 含未知能力：${String(c).slice(0, 40)}` }
+    }
+    caps.push(c)
+  }
   if (!str(o['entry'])) return { ok: false, error: 'entry 缺失' }
   const entry = (o['entry'] as string).replaceAll('\\', '/')
   if (entry.startsWith('/') || /^[A-Za-z]:/.test(entry)) {
@@ -113,12 +202,29 @@ export function validatePluginManifest(raw: unknown): PluginManifestResult {
   if (!entry.endsWith('.mjs')) {
     return { ok: false, error: 'entry 必须是 .mjs（ESM 入口）' }
   }
+  let styles: string | undefined
+  if (o['styles'] !== undefined) {
+    if (!str(o['styles'])) return { ok: false, error: 'styles 须为非空相对路径' }
+    styles = (o['styles'] as string).replaceAll('\\', '/')
+    if (styles.startsWith('/') || /^[A-Za-z]:/.test(styles)) {
+      return { ok: false, error: 'styles 必须是相对路径' }
+    }
+    if (styles.split('/').includes('..')) {
+      return { ok: false, error: 'styles 不得包含 ..（越界）' }
+    }
+    if (!styles.endsWith('.css')) {
+      return { ok: false, error: 'styles 必须是 .css' }
+    }
+  }
   const description = o['description']
   const manifest: PluginManifest = {
     id: o['id'],
     name: (o['name'] as string).slice(0, 64),
     version: (o['version'] as string).slice(0, 32),
+    contract: PLUGIN_CONTRACT_VERSION,
+    capabilities: caps,
     entry,
+    ...(styles ? { styles } : {}),
     ...(str(description) ? { description: description.slice(0, 200) } : {})
   }
   return { ok: true, manifest }

@@ -117,6 +117,10 @@ export class IpcStoreAdapter implements ILibraryStore {
     await this.bridge.invoke(IPC.storePatchSetting, { key, patch })
   }
 
+  async deleteSettingsByPrefix(prefix: string): Promise<void> {
+    await this.bridge.invoke(IPC.storeDeleteSettingsByPrefix, { prefix })
+  }
+
   // ————— 封面（edition 级）—————
 
   async setCover(editionId: string, bytes: ArrayBuffer, ext: string): Promise<string> {

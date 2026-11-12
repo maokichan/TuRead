@@ -1,25 +1,62 @@
 /**
- * 插件 manifest 校验的单测（纯函数；契约 = client/plugins/PLUGINS.md）。
- * 判据：字段齐、id 合法、entry 是目录内相对 .mjs；坏 manifest 一律拒绝（主进程据此跳过并进日志）。
+ * 插件 manifest 校验的单测（纯函数；契约 = client/plugins/PLUGINS.md v2）。
+ * 判据：字段齐、id 合法、contract = 2（断代口）、capabilities 在闭集内、entry/styles 是
+ * 目录内相对路径；坏 manifest 一律拒绝（主进程据此跳过并进日志，不静默）。
  */
 import { describe, expect, it } from 'vitest'
-import { comparePluginVersions, validatePluginManifest } from '@shared/plugin'
+import {
+  comparePluginVersions,
+  capabilityForNamespace,
+  hasCapability,
+  PLUGIN_CONTRACT_VERSION,
+  validatePluginManifest
+} from '@shared/plugin'
 
 const GOOD = {
   id: 'clock',
   name: '時鐘',
-  version: '0.1.0',
+  version: '0.2.0',
+  contract: PLUGIN_CONTRACT_VERSION,
+  capabilities: [],
   entry: 'main.mjs',
-  description: '阅读器右段的纯文字时钟。'
+  description: '阅读器右欄的纯文字时钟。'
 }
 
-describe('validatePluginManifest', () => {
+describe('validatePluginManifest（v2）', () => {
   it('合法 manifest 通过并回填规范化形状', () => {
     const res = validatePluginManifest(GOOD)
     expect(res.ok).toBe(true)
     if (res.ok) {
       expect(res.manifest.id).toBe('clock')
       expect(res.manifest.entry).toBe('main.mjs')
+      expect(res.manifest.contract).toBe(PLUGIN_CONTRACT_VERSION)
+      expect(res.manifest.capabilities).toEqual([])
+    }
+  })
+
+  it('v1 manifest（无 contract）拒绝——断代口，错误信息可行动', () => {
+    const v1 = { id: 'clock', name: '時鐘', version: '0.1.0', entry: 'main.mjs' }
+    const res = validatePluginManifest(v1)
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toContain('断代')
+    expect(validatePluginManifest({ ...GOOD, contract: 1 }).ok).toBe(false)
+    expect(validatePluginManifest({ ...GOOD, contract: 3 }).ok).toBe(false)
+    expect(validatePluginManifest({ ...GOOD, contract: '2' }).ok).toBe(false)
+  })
+
+  it('capabilities 闭集：未知能力拒绝；已知能力通过', () => {
+    expect(validatePluginManifest({ ...GOOD, capabilities: ['net', 'reader'] }).ok).toBe(true)
+    const res = validatePluginManifest({ ...GOOD, capabilities: ['fs'] })
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toContain('未知能力')
+    expect(validatePluginManifest({ ...GOOD, capabilities: 'net' }).ok).toBe(false)
+  })
+
+  it('styles 可选；坏 styles（绝对 / .. / 非 css）拒绝', () => {
+    expect(validatePluginManifest({ ...GOOD, styles: 'styles.css' }).ok).toBe(true)
+    expect(validatePluginManifest({ ...GOOD, styles: 'sub/x.css' }).ok).toBe(true)
+    for (const styles of ['/x.css', 'C:\\x.css', '../x.css', 'styles.js', '']) {
+      expect(validatePluginManifest({ ...GOOD, styles }).ok).toBe(false)
     }
   })
 
@@ -35,10 +72,12 @@ describe('validatePluginManifest', () => {
     const { name: _n, ...noName } = GOOD
     const { version: _v, ...noVersion } = GOOD
     const { entry: _e, ...noEntry } = GOOD
+    const { capabilities: _c, ...noCaps } = GOOD
     expect(validatePluginManifest(noId).ok).toBe(false)
     expect(validatePluginManifest(noName).ok).toBe(false)
     expect(validatePluginManifest(noVersion).ok).toBe(false)
     expect(validatePluginManifest(noEntry).ok).toBe(false)
+    expect(validatePluginManifest(noCaps).ok).toBe(false)
   })
 
   it('坏 id 拒绝（大写 / 空格 / 下划线 / 空串）', () => {
@@ -74,5 +113,27 @@ describe('validatePluginManifest', () => {
     expect(comparePluginVersions('1.0', '1.0.0')).toBe(0)
     expect(comparePluginVersions('2.0', '1.9.9')).toBe(1)
     expect(comparePluginVersions('1.a.0', '1.0.0')).toBe(0)
+  })
+})
+
+describe('能力判据（broker 的安全判据，纯函数可单测）', () => {
+  it('hasCapability：清单含即授予', () => {
+    const m = { capabilities: ['net', 'notes.read'] }
+    expect(hasCapability(m, 'net')).toBe(true)
+    expect(hasCapability(m, 'notes.read')).toBe(true)
+    expect(hasCapability(m, 'reader')).toBe(false)
+    expect(hasCapability({ capabilities: undefined as unknown as string[] }, 'net')).toBe(false)
+  })
+
+  it('capabilityForNamespace：调用面 → 必需能力；log 免能力；未知面拒绝', () => {
+    expect(capabilityForNamespace('net')).toBe('net')
+    expect(capabilityForNamespace('storage')).toBe('storage')
+    expect(capabilityForNamespace('secrets')).toBe('secrets')
+    expect(capabilityForNamespace('reader')).toBe('reader')
+    expect(capabilityForNamespace('notes')).toBe('notes.read')
+    expect(capabilityForNamespace('docs')).toBe('docs.read')
+    expect(capabilityForNamespace('log')).toBe(null)
+    expect(capabilityForNamespace('fs')).toBeUndefined()
+    expect(capabilityForNamespace('')).toBeUndefined()
   })
 })

@@ -21,12 +21,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatMessage, Note } from '@core/domain/types'
-import type { PluginReaderContext } from '@shared/plugin'
 import type { TocRow } from './TocPanel'
 import { TocPanel } from './TocPanel'
 import { NotesPanel } from './NotesPanel'
 import { ChatPanel } from './ChatPanel'
 import { ReaderControls, type ReaderParams } from './ReaderControls'
+import type { RailPluginPanel } from '../plugins/runtime'
 
 /**
  * 右欄卡片页的内容形态：同一槽位，页签切换（筆記/聊天/插件格与參數同归属）。
@@ -43,15 +43,6 @@ export interface RailChatProps {
   /** 跟随模式（v0.4.9）：开 → 其他成员翻页时本端跟到同一位置（开关在聊天格头部） */
   following: boolean
   onToggleFollow: () => void
-}
-
-/** 插件面板格（由插件运行时注册，经 ReaderFeature 传入；结构契约 = PLUGINS.md §3 + v1.1） */export interface RailPluginPanel {
-  key: `plugin:${string}`
-  label: string
-  title?: string
-  /** true = 进房间时让位（该格被房间聊天占用；AI 的「問」用，時鐘不设） */
-  hideWhenInRoom?: boolean
-  mount: (el: HTMLElement, ctx: { signal: AbortSignal; reader?: PluginReaderContext }) => void | (() => void)
 }
 
 interface ReaderRailProps {
@@ -82,8 +73,6 @@ interface ReaderRailProps {
   isPdf?: boolean
   /** 已启用的插件面板格（页签追加在參數/筆記/聊天之后，按注册序） */
   pluginPanels?: RailPluginPanel[]
-  /** 阅读上下文句柄：传给插件格的 mount ctx.reader（书未打开时为空） */
-  readerContext?: PluginReaderContext
   /** 卡片页的槽位元素（AppShell 卡片区里的兄弟槽，portal 目标；null = 槽未就绪不渲染卡） */
   cardSlot?: HTMLElement | null
 }
@@ -137,23 +126,17 @@ function RailTabs<T extends string>({
 }
 
 /**
- * 插件面板的挂载宿主：给插件一个内容区元素，**外壳（几何/滚动）归这里**。
- * 生命周期 = 绑定即挂载、卸载/换格即清理（cleanup + AbortSignal）——
- * 插件的定时器/订阅据此自清，不靠插件自觉。
+ * 插件面板的挂载宿主：**外壳（几何/滚动）归这里，插件内容 = 沙箱 iframe**（v2 沙箱模型——
+ * attach 由插件运行时给：broker 在内容区里起面板帧并驱动帧内 mount）。
+ * 生命周期 = 绑定即挂、卸载/换格即拆卸（帧销毁 = 模块图逐出，插件状态经 api.storage 持久化）。
  */
-function RailPluginMount({ panel, reader }: { panel: RailPluginPanel; reader?: PluginReaderContext }): React.JSX.Element {
+function RailPluginMount({ panel }: { panel: RailPluginPanel }): React.JSX.Element {
   const bodyRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const el = bodyRef.current
     if (!el) return
-    const controller = new AbortController()
-    const cleanup = panel.mount(el, { signal: controller.signal, reader })
-    return () => {
-      controller.abort()
-      if (typeof cleanup === 'function') cleanup()
-      el.textContent = ''
-    }
-  }, [panel, reader])
+    return panel.attach(el)
+  }, [panel])
   return (
     <div className="reader-controls">
       <div className="reader-controls__body">
@@ -183,7 +166,6 @@ export function ReaderRail({
   chat,
   isPdf,
   pluginPanels = [],
-  readerContext,
   cardSlot = null
 }: ReaderRailProps): React.JSX.Element {
   /**
@@ -266,7 +248,7 @@ export function ReaderRail({
                 onToggleFollow={chat.onToggleFollow}
               />
             ) : activePlugin ? (
-              <RailPluginMount panel={activePlugin} reader={readerContext} />
+              <RailPluginMount panel={activePlugin} />
             ) : rightPanel === 'notes' ? (
               <NotesPanel
                 notes={notes}

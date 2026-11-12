@@ -17,12 +17,12 @@ const fakeStore = {
   setSetting: async (): Promise<void> => {}
 }
 
-/** 在 dir 下造一个最小合法插件 */
+/** 在 dir 下造一个最小合法插件（v2：contract + capabilities 必备） */
 function makePlugin(dir: string, id: string, entry = 'main.mjs', version = '0.1.0'): void {
   mkdirSync(dir, { recursive: true })
   writeFileSync(
     join(dir, 'plugin.json'),
-    JSON.stringify({ id, name: id, version, entry })
+    JSON.stringify({ id, name: id, version, contract: 2, capabilities: [], entry })
   )
   writeFileSync(join(dir, entry), 'export function activate(){}')
 }
@@ -40,7 +40,7 @@ function makeZip(root: string, name: string, files: Record<string, string>): str
 }
 
 const manifestJson = (id: string, version: string): string =>
-  JSON.stringify({ id, name: id, version, entry: 'main.mjs' })
+  JSON.stringify({ id, name: id, version, contract: 2, capabilities: [], entry: 'main.mjs' })
 
 describe('PluginManager', () => {
   it('syncFrom：复制来源插件、重复同步覆盖（改源码重启即生效）、不删运行时多余插件', async () => {
@@ -84,7 +84,7 @@ describe('PluginManager', () => {
     mkdirSync(join(root, 'evil'), { recursive: true })
     writeFileSync(
       join(root, 'evil', 'plugin.json'),
-      JSON.stringify({ id: 'evil', name: 'x', version: '0.0.0', entry: '../clock/main.mjs' })
+      JSON.stringify({ id: 'evil', name: 'x', version: '0.0.0', contract: 2, capabilities: [], entry: '../clock/main.mjs' })
     )
     const mgr = new PluginManager(root, fakeStore)
     await expect(mgr.readEntry('nope')).rejects.toThrow('未知插件')
@@ -211,5 +211,43 @@ describe('PluginManager', () => {
     await mgr.list()
     await expect(mgr.uninstall('nope')).rejects.toThrow('未知插件')
     expect(existsSync(join(root, 'clock', 'plugin.json'))).toBe(true)
+  })
+
+  it('readPluginFile：协议装载通道——白名单类型回件，越界/未扫描/坏类型一律 null（404 不分因）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'turead-plugins-'))
+    makePlugin(join(root, 'clock'), 'clock')
+    writeFileSync(join(root, 'clock', 'styles.css'), '.plugin-clock{}')
+    writeFileSync(join(root, 'clock', 'evil.sh'), '#!/bin/sh')
+    const mgr = new PluginManager(root, fakeStore)
+    await mgr.list()
+    const entry = await mgr.readPluginFile('clock', 'main.mjs')
+    expect(entry?.contentType).toBe('text/javascript')
+    expect(entry?.body.toString('utf8')).toContain('activate')
+    const css = await mgr.readPluginFile('clock', 'styles.css')
+    expect(css?.contentType).toBe('text/css')
+    // 越界（.. / 绝对 / 反斜杠）与未登记类型一律 null——「不存在」与「拒绝」不区分，不留探测面
+    for (const bad of ['../clock/main.mjs', '/etc/passwd', 'C:\\x.mjs', 'evil.sh', 'no-such.mjs']) {
+      expect(await mgr.readPluginFile('clock', bad)).toBe(null)
+    }
+    // 未扫描（新实例）不采信——同 readEntry 信任边界
+    const fresh = new PluginManager(root, fakeStore)
+    expect(await fresh.readPluginFile('clock', 'main.mjs')).toBe(null)
+    // 坏 id 一律 null
+    expect(await mgr.readPluginFile('Clock', 'main.mjs')).toBe(null)
+    expect(await mgr.readPluginFile('', 'main.mjs')).toBe(null)
+  })
+
+  it('list：v1 manifest（无 contract）被拒——断代口，坏件跳过不中断其余插件', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'turead-plugins-'))
+    makePlugin(join(root, 'clock'), 'clock')
+    mkdirSync(join(root, 'legacy'), { recursive: true })
+    writeFileSync(
+      join(root, 'legacy', 'plugin.json'),
+      JSON.stringify({ id: 'legacy', name: '舊件', version: '0.9.0', entry: 'main.mjs' })
+    )
+    writeFileSync(join(root, 'legacy', 'main.mjs'), 'export function activate(){}')
+    const mgr = new PluginManager(root, fakeStore)
+    const list = await mgr.list()
+    expect(list.map((p) => p.id)).toEqual(['clock']) // legacy 缺 contract 被拒，clock 照常
   })
 })

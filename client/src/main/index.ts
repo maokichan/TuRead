@@ -1,16 +1,27 @@
 /**
  * Electron 主进程入口。
  */
-import { app, BrowserWindow, shell, Menu, ipcMain } from 'electron'
+import { app, BrowserWindow, shell, Menu, ipcMain, protocol } from 'electron'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import { registerIpc } from './ipc'
 import { WsNetAdapter } from './net/wsNetAdapter'
 import { LibraryManager } from './store/libraryManager'
 import { PluginManager } from './plugins'
+import { PLUGIN_BRIDGE_SOURCE } from './pluginBridge'
 import { initFileLog, fileLog } from './logFile'
 import { consoleLevelToLogLevel } from '@shared/log'
 import { IPC } from '@shared/ipc'
+
+// 插件沙箱帧的装载协议（v2 契约 = 决策笔记 2026-11-12-plugin-system-v2）：必须在 app ready
+// 前登记特权（standard = 可作 origin 参与 CORS；supportFetchAPI + corsEnabled = 沙箱帧里的
+// module script 能跨"opaque origin → 协议件"装载；CSP `script-src turead-plugin:` 依赖它）。
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'turead-plugin',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+  }
+])
 
 // dev-only：独立 userData（TUREAD_USER_DATA=<目录>）—— 无头自检/迁移验证不污染真实书库。
 // 必须在任何 getPath('userData') 之前执行（store 初始化、Chromium 缓存路径都跟随它）
@@ -296,6 +307,36 @@ void app.whenReady().then(async () => {
   registerIpc(net, libraries, plugins, (channel, payload) => {
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send(channel, payload)
+    }
+  })
+
+  // 插件装载协议（v2 沙箱帧的唯一代码来源）：id = 插件目录（主进程围栏，见 PluginManager
+  // readPluginFile）；`__host__` = 宿主可信的桥 shim（pluginBridge.ts 的字符串源）。
+  // 响应一律带 ACAO:*（沙箱帧是 opaque origin，module script 按 CORS 取件）与 no-store
+  // （插件文件随安装/升级换——绝不缓存旧代码）。
+  const pluginNotFound = (): Response => new Response('not found', { status: 404 })
+  const pluginFileResponse = (body: Buffer | string, contentType: string): Response =>
+    new Response(new Uint8Array(typeof body === 'string' ? Buffer.from(body, 'utf8') : body), {
+      headers: {
+        'content-type': contentType.startsWith('font/') ? contentType : `${contentType}; charset=utf-8`,
+        'access-control-allow-origin': '*',
+        'cache-control': 'no-store'
+      }
+    })
+  protocol.handle('turead-plugin', async (request) => {
+    try {
+      const url = new URL(request.url)
+      const id = url.host.toLowerCase()
+      const sub = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+      if (id === '__host__') {
+        return sub === 'bridge.mjs'
+          ? pluginFileResponse(PLUGIN_BRIDGE_SOURCE, 'text/javascript')
+          : pluginNotFound()
+      }
+      const file = await plugins.readPluginFile(id, sub)
+      return file ? pluginFileResponse(file.body, file.contentType) : pluginNotFound()
+    } catch {
+      return pluginNotFound()
     }
   })
 

@@ -102,6 +102,9 @@ export function registerIpc(
   ipcMain.handle(IPC.storePatchSetting, (_e, p: { key: string; patch: Record<string, unknown> }) =>
     store().patchSetting(p.key, p.patch)
   )
+  ipcMain.handle(IPC.storeDeleteSettingsByPrefix, (_e, p: { prefix: string }) =>
+    store().deleteSettingsByPrefix(String(p?.prefix ?? ''))
+  )
   ipcMain.handle(IPC.storeSetCover, (_e, p: { editionId: string; bytes: ArrayBuffer; ext: string }) =>
     store().setCover(p.editionId, p.bytes, p.ext)
   )
@@ -110,7 +113,6 @@ export function registerIpc(
   // ————— 插件（契约 = client/plugins/PLUGINS.md）—————
   // 渲染层只发 id：入口路径按主进程自己的扫描结果解析（信任边界收在 main/plugins.ts）
   ipcMain.handle(IPC.pluginsList, () => plugins.list())
-  ipcMain.handle(IPC.pluginsReadEntry, (_e, p: { id?: string }) => plugins.readEntry(p?.id ?? ''))
   // 安装（唯一产品获取管道，PLUGINS.md §4）：对话框收在主进程——渲染层零参数零路径（同信任边界）；
   // 取消回 null，成功回安装后的清单项
   ipcMain.handle(IPC.pluginsInstallZip, async () => {

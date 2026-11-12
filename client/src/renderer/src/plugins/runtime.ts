@@ -1,30 +1,38 @@
 /**
- * 插件运行时（渲染层外壳模块）—— 契约 = `client/plugins/PLUGINS.md`，功能 = FEATURES §13。
+ * 插件运行时（渲染层外壳模块）—— 契约 = `client/plugins/PLUGINS.md`（v2），功能 = FEATURES §13。
  *
  * 与 `roomSession` / `logStore` 同一先例：**模块级单例 + 订阅**（不进 ServiceContainer、
- * 不进 React Context）。职责只有三件：
- * ① 拉清单（`plugins:list`，主进程扫描 + 校验）→ 读启用状态（settings 表 `plugins` 键）；
- * ② 逐个激活：`plugins:read-entry` 读回入口源码 → Blob URL 动态 import（CSP `script-src`
- *    因此放行 `blob:`；信任边界 = 官方独占、不防恶意只防误用）→ `activate(api)`；
- * ③ 持有面板注册表（阅读器右段渲染它）与"已安装清单"（设置页渲染它）。
+ * 不进 React Context）。v2 沙箱模型下本模块只管**清单与注册表**：
+ * ① 拉清单（`plugins:list`，主进程扫描 + manifest 校验[含 contract 断代]）→ 读启用状态；
+ * ② 逐插件**激活帧**（broker 隐藏沙箱 iframe：activate(api) → 贡献点注册收集）→ 注册表；
+ * ③ 面板格 `attach` 交给 ReaderRail——打开卡片页时 broker 再起**面板帧**（同入口、只认本格）。
+ * 帧间通信/能力门/服务路由全在 broker（本模块不做安全裁决）。
  *
- * 渲染权在宿主：插件只拿到内容区元素（几何/页签/开合/滚动外壳都在 ReaderRail/宿主样式层）。
+ * 渲染权在宿主：插件只拿到面板帧里的 #root（几何/页签/开合/滚动外壳都在 ReaderRail/宿主样式层）。
  */
 import { useSyncExternalStore } from 'react'
 import { IPC } from '@shared/ipc'
-import type { PluginManifest, PluginReaderContext } from '@shared/plugin'
+import type { PluginCapability, PluginManifest } from '@shared/plugin'
 import type { ServiceContainer } from '@core/container'
+import {
+  attachPanelFrame,
+  disposeAllFrames,
+  disposePluginFrames,
+  initBroker,
+  runActivation,
+  type PluginPanelDescriptor
+} from './broker'
 import { pushLog } from '../features/logStore'
 
-/** 插件注册给宿主的一个右段面板格（页签 key = `plugin:<manifest.id>:<panel.id>`） */
-export interface PluginPanel {
+/** 右欄卡片页的插件格（ReaderRail 消费；attach = broker 面板帧的挂/拆） */
+export interface RailPluginPanel {
   key: `plugin:${string}`
   label: string
-  title: string
+  title?: string
   /** true = 进房间时让位（该格被房间聊天占用，用户已定 AI 与聊天互斥） */
-  hideWhenInRoom: boolean
-  /** 挂载：宿主给内容区元素；返回清理函数（卸载时调用）；`signal` 在收起/卸载/禁用时 abort */
-  mount: (el: HTMLElement, ctx: { signal: AbortSignal; reader?: PluginReaderContext }) => void | (() => void)
+  hideWhenInRoom?: boolean
+  /** v2：宿主把沙箱 iframe 挂进内容区；返回拆卸函数（卡片页收起/禁用/卸载时调） */
+  attach: (el: HTMLElement) => () => void
 }
 
 /** 设置页「插件」分组的一行 */
@@ -33,6 +41,8 @@ export interface InstalledPluginInfo {
   name: string
   version: string
   description?: string
+  /** 授予的能力清单（授权面——设置页明示；零能力插件 = 空数组） */
+  capabilities: PluginCapability[]
   enabled: boolean
   /** 该插件激活失败的原因（可见不静默） */
   error?: string
@@ -40,8 +50,8 @@ export interface InstalledPluginInfo {
 
 interface PluginState {
   status: 'loading' | 'ready'
-  /** 已注册的右段面板格（按激活序；页签序 = 參數 → 聊天 → 插件格） */
-  panels: PluginPanel[]
+  /** 已注册的插件格（按激活序；页签序 = 參數 → 聊天 → 插件格） */
+  panels: RailPluginPanel[]
   /** 已安装清单（含被禁用的——设置页要显示开关） */
   installed: InstalledPluginInfo[]
   /** 整体失败（如 IPC 异常）——设置页可见 */
@@ -69,132 +79,38 @@ export function usePluginState(): PluginState {
   return useSyncExternalStore(subscribePlugins, getPluginState)
 }
 
-/** 阅读器右段消费：已启用的插件面板格 */
-export function usePluginPanels(): PluginPanel[] {
+/** 阅读器右欄消费：已启用的插件面板格 */
+export function usePluginPanels(): RailPluginPanel[] {
   return usePluginState().panels
 }
 
-/** 组装一个插件的宿主 API（PLUGINS.md §3 + v1.1 通用能力）。panels 由本模块持有 */
-function makeApi(manifest: PluginManifest, container: ServiceContainer, panels: PluginPanel[]) {
-  return {
-    registerPanel(panel: {
-      id: string
-      label: string
-      title?: string
-      hideWhenInRoom?: boolean
-      mount: (el: HTMLElement, ctx: { signal: AbortSignal; reader?: PluginReaderContext }) => void | (() => void)
-    }): void {
-      if (!panel || typeof panel.id !== 'string' || typeof panel.mount !== 'function') {
-        pushLog(`插件 ${manifest.id} 注册了无效的面板（缺 id 或 mount），已忽略`)
-        return
-      }
-      panels.push({
-        key: `plugin:${manifest.id}:${panel.id}`,
-        label: panel.label,
-        title: panel.title ?? panel.label,
-        hideWhenInRoom: panel.hideWhenInRoom === true,
-        mount: panel.mount
-      })
-    },
-    /** 联网代理（https-only；主进程校验 + 超时 + 体积上限）——CSP 不为此开口 */
-    net: {
-      async fetch(
-        url: string,
-        init?: { method?: string; headers?: Record<string, string>; body?: string }
-      ): Promise<{ status: number; ok: boolean; contentType: string; body: string }> {
-        return (await window.turead.invoke(IPC.pluginsNetFetch, { url, init })) as {
-          status: number
-          ok: boolean
-          contentType: string
-          body: string
-        }
-      },
-      /**
-       * 流式请求（v1.1 增补；AI 对话/搜索类）：分片经 Chunk 通道回推，按 reqId 认领。
-       * onChunk 收 UTF-8 文本增量；resolve 在 'end'（头部信息 = start 分片），'error' 分片
-       * 与发起失败都 reject。onChunk 抛错按"该分片丢弃"兜底——插件回调不击穿宿主流。
-       */
-      async stream(
-        url: string,
-        init: { method?: string; headers?: Record<string, string>; body?: string },
-        onChunk: (text: string) => void
-      ): Promise<{ status: number; ok: boolean; contentType: string }> {
-        const reqId = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-        return await new Promise((resolve, reject) => {
-          let head: { status: number; ok: boolean; contentType: string } | null = null
-          const off = window.turead.subscribe(IPC.pluginsNetFetchChunk, (payload) => {
-            const p = payload as {
-              reqId?: string
-              type?: string
-              status?: number
-              ok?: boolean
-              contentType?: string
-              text?: string
-              message?: string
-            }
-            if (p?.reqId !== reqId) return
-            if (p.type === 'start') {
-              head = { status: p.status ?? 0, ok: p.ok === true, contentType: p.contentType ?? '' }
-            } else if (p.type === 'chunk') {
-              try {
-                onChunk(p.text ?? '')
-              } catch (err) {
-                console.warn('[plugins] 插件流式回调抛错（分片丢弃）：', err)
-              }
-            } else if (p.type === 'end') {
-              off()
-              resolve(head ?? { status: 0, ok: false, contentType: '' })
-            } else if (p.type === 'error') {
-              off()
-              reject(new Error(p.message || '插件流式请求失败'))
-            }
-          })
-          window.turead
-            .invoke(IPC.pluginsNetFetchStream, { url, init, reqId })
-            .catch((err: unknown) => {
-              off()
-              reject(err as Error)
-            })
-        })
-      }
-    },
-    /** 密钥保险库（safeStorage 系统级加密；落库是密文，明文只在取用瞬间回到插件手里） */
-    secrets: {
-      set(name: string, value: string): Promise<void> {
-        return window.turead.invoke(IPC.pluginsSecretSet, { pluginId: manifest.id, name, value }) as Promise<void>
-      },
-      get(name: string): Promise<string> {
-        return window.turead.invoke(IPC.pluginsSecretGet, { pluginId: manifest.id, name }) as Promise<string>
-      },
-      delete(name: string): Promise<void> {
-        return window.turead.invoke(IPC.pluginsSecretDelete, { pluginId: manifest.id, name }) as Promise<void>
-      }
-    },
-    storage: {
-      async get<T>(key: string, fallback: T): Promise<T> {
-        // 卸载清数据 = 写 null（store 无删键原语）——重装同名件时按空对象读，别让 null 击穿
-        const cfg = (await container.store.getSetting<Record<string, unknown>>(
-          `plugin:${manifest.id}`,
-          {}
-        )) ?? {}
-        return (cfg[key] as T) ?? fallback
-      },
-      async set(key: string, value: unknown): Promise<void> {
-        await container.store.patchSetting(`plugin:${manifest.id}`, { [key]: value })
-      }
-    },
-    log(line: string): void {
-      pushLog(`[${manifest.name}] ${line}`)
-    }
+/** 单插件激活（沙箱帧）→ 面板注册表。失败 = 可见错误，不静默、不连坐其余插件 */
+async function activateOne(
+  manifest: PluginManifest,
+  container: ServiceContainer
+): Promise<RailPluginPanel[]> {
+  const { done } = runActivation(manifest)
+  const result = await done
+  if (!result.ok) {
+    throw new Error(result.message ?? '激活失败')
   }
+  return result.panels.map((d: PluginPanelDescriptor) => ({
+    key: `plugin:${manifest.id}:${d.id}` as const,
+    label: d.label,
+    title: d.title ?? d.label,
+    hideWhenInRoom: d.hideWhenInRoom === true,
+    attach: (el: HTMLElement) => attachPanelFrame(manifest, d.id, el)
+  }))
 }
 
 /** 加载（或禁用切换/安装后重载）全部插件。AppShell 挂载时调一次；设置页操作后再调 */
 export async function loadPlugins(container: ServiceContainer): Promise<void> {
+  initBroker(container)
+  disposeAllFrames()
   setState({ status: 'loading', panels: [], installed: [] })
-  let list: Array<PluginManifest & { dir: string }>
+  let list: PluginManifest[]
   try {
-    list = (await window.turead.invoke(IPC.pluginsList)) as Array<PluginManifest & { dir: string }>
+    list = (await window.turead.invoke(IPC.pluginsList)) as PluginManifest[]
   } catch (err) {
     const message = (err as Error).message
     pushLog(`插件清单读取失败：${message}`)
@@ -202,7 +118,7 @@ export async function loadPlugins(container: ServiceContainer): Promise<void> {
     return
   }
   const cfg = await container.store.getSetting<{ enabled?: Record<string, boolean> }>('plugins', {})
-  const panels: PluginPanel[] = []
+  const panels: RailPluginPanel[] = []
   const installed: InstalledPluginInfo[] = []
   for (const manifest of list) {
     const enabled = cfg.enabled?.[manifest.id] !== false // 缺省启用
@@ -211,23 +127,18 @@ export async function loadPlugins(container: ServiceContainer): Promise<void> {
       name: manifest.name,
       version: manifest.version,
       description: manifest.description,
+      capabilities: manifest.capabilities as PluginCapability[],
       enabled
     })
     if (!enabled) continue
     try {
-      const code = (await window.turead.invoke(IPC.pluginsReadEntry, { id: manifest.id })) as string
-      // Blob URL 动态 import：插件代码不参与构建（.mjs 自包含；CSP script-src 已放行 blob:）
-      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
-      try {
-        const mod = (await import(/* @vite-ignore */ url)) as {
-          activate?: (api: unknown) => void | Promise<void>
-        }
-        if (typeof mod.activate !== 'function') throw new Error('入口缺少 activate(api) 导出')
-        await mod.activate(makeApi(manifest, container, panels))
-      } finally {
-        URL.revokeObjectURL(url)
-      }
-      pushLog(`插件已啟用：${manifest.name} v${manifest.version}`)
+      const pluginPanels = await activateOne(manifest, container)
+      panels.push(...pluginPanels)
+      pushLog(
+        `插件已啟用：${manifest.name} v${manifest.version}（能力：${
+          manifest.capabilities.length > 0 ? manifest.capabilities.join(' ') : '—'
+        }）`
+      )
     } catch (err) {
       const message = (err as Error).message
       const row = installed.find((i) => i.id === manifest.id)
@@ -250,10 +161,36 @@ export async function setPluginEnabled(
 }
 
 /**
- * 设置页卸载（PLUGINS.md §3）：文件删除在主进程（目录围栏）；数据清理在这——启用清单摘除
- * 该件（卸载隐含禁用）、`plugin:<id>` 写 null 清值（store 无删键原语，键壳残留——如实偏差，
- * 与主进程 secretDelete 同一惯用法）；`plugin-secret:<id>:*` 清不掉（键名不可枚举，store
- * 无按前缀列举原语），密文残留同见 PLUGINS.md §3。卸载即全量重载（同启停）。
+ * 逐插件重载（设置页动作；v2 起为廉价操作——模块图住在沙箱帧里，帧销毁 = 模块图逐出，
+ * v1「旧模块图驻留到窗口重开」的代价退役）。只动本插件帧，其余格不受牵连。
+ */
+export async function reloadPlugin(container: ServiceContainer, id: string): Promise<void> {
+  disposePluginFrames(id)
+  const list = (await window.turead.invoke(IPC.pluginsList)) as PluginManifest[]
+  const manifest = list.find((m) => m.id === id)
+  if (!manifest) return
+  const cfg = await container.store.getSetting<{ enabled?: Record<string, boolean> }>('plugins', {})
+  if (cfg.enabled?.[id] === false) return
+  const panels = [...state.panels.filter((p) => !p.key.startsWith(`plugin:${id}:`))]
+  const installed = state.installed.map((i) =>
+    i.id === id ? { ...i, error: undefined } : i
+  )
+  try {
+    const fresh = await activateOne(manifest, container)
+    panels.push(...fresh)
+    pushLog(`插件已重新載入：${manifest.name} v${manifest.version}`)
+  } catch (err) {
+    const row = installed.find((i) => i.id === id)
+    if (row) row.error = (err as Error).message
+    pushLog(`插件 ${manifest.name} 重载失败：${(err as Error).message}`)
+  }
+  setState({ ...state, panels, installed })
+}
+
+/**
+ * 设置页卸载（PLUGINS.md §4）：文件删除在主进程（目录围栏）；数据清理在这——启用清单摘除
+ * 该件（卸载隐含禁用）、`plugin:<id>` 与 `plugin-secret:<id>:*` 走 store
+ * （v2 起有按前缀删键原语，v1 的「密文清不掉」偏差已补齐）。卸载即全量重载（同启停口径）。
  */
 export async function uninstallPlugin(container: ServiceContainer, id: string): Promise<void> {
   try {
@@ -267,6 +204,8 @@ export async function uninstallPlugin(container: ServiceContainer, id: string): 
   delete enabled[id]
   await container.store.patchSetting('plugins', { enabled })
   await container.store.setSetting(`plugin:${id}`, null)
+  // 密文键按前缀清（id 不含 `:`，前缀自含边界不会误伤其他插件）
+  await container.store.deleteSettingsByPrefix(`plugin-secret:${id}:`)
   await loadPlugins(container)
 }
 

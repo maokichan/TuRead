@@ -34,6 +34,9 @@ export const IPC = {
   storeGetSetting: 'store:get-setting',
   storeSetSetting: 'store:set-setting',
   storePatchSetting: 'store:patch-setting',
+  // 前缀删键（插件 v2）：卸载清理 `plugin-secret:<id>:*` 密文键（store 原缺按前缀删键原语，
+  // 密文残留是 v1 已知偏差——决策笔记 2026-11-12-plugin-system-v2 随批补齐）
+  storeDeleteSettingsByPrefix: 'store:delete-settings-by-prefix',
   storeSetCover: 'store:set-cover',
   storeGetCover: 'store:get-cover',
   // ————— 阅读状态 / 阅读时间（③ 的落点）—————
@@ -110,7 +113,6 @@ export const IPC = {
   // 渲染层**只发 id 不传路径**：main 扫描运行时插件文件夹，入口路径按它自己的扫描结果解析
   // （信任边界收在主进程，实现 = src/main/plugins.ts）
   pluginsList: 'plugins:list',
-  pluginsReadEntry: 'plugins:read-entry',
   // 安装（生命周期，PLUGINS.md §4）：唯一产品获取管道 = 本地 zip 导入；对话框收在主进程，
   // 渲染层零参数零路径（取消回 null，成功回安装后的清单项）
   pluginsInstallZip: 'plugins:install-zip',

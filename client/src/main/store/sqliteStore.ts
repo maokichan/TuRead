@@ -812,6 +812,16 @@ export class SqliteStore {
     await this.setSetting(key, { ...cur, ...patch })
   }
 
+  /**
+   * 按前缀删键（插件 v2 随批补齐）：`substr` 逐字节比对（不走 LIKE——前缀里的 `%`/`_`
+   * 会被当通配符）。卸载清理密文键是唯一调用方（见 ports/store.ts 注）。
+   */
+  async deleteSettingsByPrefix(prefix: string): Promise<void> {
+    this.db
+      .prepare('DELETE FROM settings WHERE substr(key, 1, length(?)) = ?')
+      .run(prefix, prefix)
+  }
+
   // ————— 笔记 / 划线（挂 edition）—————
 
   async listNotes(editionId: string, chapterIndex?: number): Promise<Note[]> {
