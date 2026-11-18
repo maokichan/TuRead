@@ -10,7 +10,6 @@
  * 已知例外：直接用 `window.turead` 桥读文件（与 LibraryFeature 选文件同类，见 FEATURES.md §8）。
  */
 import type { ServiceContainer } from '@core/container'
-import { extToFormat } from '@core/domain/format'
 import { sameLocation } from '@core/domain/location'
 import type { BookLocation } from '@core/domain/types'
 import type { CoverSummary } from '@core/usecases/CoverQueue'
@@ -28,17 +27,19 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
 
   void (async () => {
     try {
-      const buffer = await container.picker.readFile(devBook)
-      // v0.4.0：导入必须给出目标书库（收录关系是库内的）；返回的 `edition` = **内容身份**
-      // （原来那个 `book` 行同时承载"属于哪个库"与阅读状态，现分别由 holding / ReadingState 承担）。
+      // 导入走**真实 ImportQueue**（demoProbe 同款）：直连 books.importBook 不发 imported/done
+      // 事件 → 书库网格刷新被绕过（queues.ts 只挂队列事件）→ 「恢复」断言的 [data-book-id]
+      // 查无行（"书库无书行"假 flake 实锤）。edition 取队列的 imported 事件（内容身份同源）。
       const { currentId: libraryId } = await container.store.listLibraries()
-      const { edition, reused } = await container.books.importBook(
-        buffer,
-        devBook.split(/[\\/]/).pop() ?? devBook,
-        extToFormat(devBook),
-        devBook,
-        libraryId
+      const imported = new Promise<{ id: string; reused: boolean }>((resolve) =>
+        container.imports.on('imported', (e, reused) => resolve({ id: e.id, reused }))
       )
+      const done = new Promise<void>((resolve) => container.imports.on('done', () => resolve()))
+      container.imports.enqueue([devBook], libraryId)
+      const { id: editionId, reused } = await imported
+      await done
+      const edition = await container.books.get(editionId)
+      if (!edition) throw new Error('导入完成但查无 edition')
       pushLog(reused ? '[dev] 已在书架（指纹命中，复用）' : `[dev] 已导入：${edition.metadata.title}`)
       host.openReader(edition.id)
 

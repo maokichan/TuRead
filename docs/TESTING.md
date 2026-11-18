@@ -10,6 +10,10 @@
   路径（WebGL 探测失败静默回落）。
 - **`TUREAD_USER_DATA`**：探针/自检一律 `<工作区内独立目录的绝对路径>` 隔离（相对路径主进程
   拒载），**别碰真实书库**；`TUREAD_USER_DATA` 要落在工作区内。
+- **调试桥 `window.tureadDev`**：开发态（`TUREAD_DEV_BOOK`/`TUREAD_DEV_PROBE` 任一在场）自动
+  挂载——`container` 全量（ports/usecases）+ `openBook`（走真实导入队列）`/openReader/setTheme`/
+  `getReaderState/getLogs`；控制台/CDP 断言的正式入口（调试即调既有 API，不开新面）；打包产物
+  永不挂载。实现 = [`client/src/renderer/src/dev/debugBridge.ts`](../client/src/renderer/src/dev/debugBridge.ts)。
 - **Electron ABI**：better-sqlite3 是 electron-v130 ABI，系统 Node `require` 会 `ERR_DLOPEN_FAILED`
   → 碰原生模块的临时脚本用 `[client/node_modules/electron/dist/electron.exe](../client/node_modules/electron/dist/electron.exe) <脚本.cjs>` 跑；
   Windows 下 Electron 的 stdout 抓不到 → **结果写文件再读**（统一日志落地后，生产诊断走

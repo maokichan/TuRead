@@ -22,5 +22,5 @@
       "@vendor/*": ["src/vendor/*"]
     }
   },
-  "include": ["src/**/*.test.ts", "vitest.config.ts"]
+  "include": ["src/**/*.test.ts", "src/renderer/src/env.d.ts", "vitest.config.ts"]
 }

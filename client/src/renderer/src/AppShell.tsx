@@ -19,6 +19,7 @@ import { pushLog } from './features/logStore'
 import { bindRoomSession } from './features/roomSession'
 import { readerCardBus } from './features/readerCardBus'
 import { bizDialogBus } from './features/bizDialogBus'
+import { mountDebugBridge } from './dev/debugBridge'
 import { loadPlugins } from './plugins/runtime'
 import { ChromeControls } from './components/ChromeControls'
 import { TagRail, type ReaderTabItem } from './components/TagRail'
@@ -255,6 +256,9 @@ export default function AppShell(): React.JSX.Element {
   // dev-only：TUREAD_DEV_BOOK 指定书时启动即导入并打开（无头验证渲染链路，实现见 dev/selfCheck.ts）；
   // TUREAD_DEV_PROBE 指定专项探针（实现见 dev/pdfWidthProbe.ts / dev/pagedInteractProbe.ts）时优先走探针
   useEffect(() => {
+    // dev 调试桥（仅开发态挂载；container 全量 + 常用动作，见 dev/debugBridge.ts）——
+    // 控制台 / CDP 调试的正式入口，先于探针分发挂载
+    mountDebugBridge(container, host)
     if (window.turead.devProbe === 'pdf-width') {
       runPdfWidthProbe(container, host)
       return
