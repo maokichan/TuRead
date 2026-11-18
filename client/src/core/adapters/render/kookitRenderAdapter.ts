@@ -364,6 +364,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     const outer = this.element?.querySelector<HTMLIFrameElement>('iframe')
     const sub = outer?.contentDocument?.querySelector<HTMLIFrameElement>(`iframe[id="pdf-iframe-${index}"]`)
     const docLayer = sub?.contentDocument?.querySelector('#koodoPDFLayer')
+    console.warn(`[render] bake: idx=${index} fmt=${this.record?.format} theme=${this.theme} mode=${this.bakeMode} layer=${Boolean(docLayer)} el=${Boolean(this.element)}`)
     if (!docLayer) return
     const colors = { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text') }
     for (const canvas of Array.from(docLayer.querySelectorAll<HTMLCanvasElement>('canvas'))) {

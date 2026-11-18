@@ -234,7 +234,8 @@ GeneralRender (GeneralRender.ts，事件基类)
   规范矩阵（含钳制）→ contrast(0.95)，逐行移植内建实现）；**僅亮度** = 全主题统一——逐像素
   Rec.709 亮度落到 纸↔墨 轴（二色 = `--page-bg/--page-text`）+ **整页判向**（移植内建
   `isSelfDarkCanvas` 判据：覆盖率 > 0.6 且均亮度 < 0.35 = 深底页 → 反向映射），**无跳过**——
-  深底扫描页不再保留原色（用户裁定"不会部分烘培部分不烘培"）。开关住参数面板
+  深底扫描页不再保留原色（用户裁定"不会部分烘培部分不烘培"）。**透明合成**：文字类 PDF 页 canvas
+  是透明底（白页 = body 透出的白），烘焙前按白合成全不透明化——否则透明区域永不落烤（实锤）。开关住参数面板
   （`readerSettings.pdfBakeMode`）随 open 选项下发；运行时切主题 = UI 层原地重开
   （`applyTheme` 对 PDF no-op，见 [features/reader.md](features/reader.md)「PDF 环境同步」）。
   扫描版 OCR 路径（`PdfTextRender`）独立渲染、无烘焙，存量缺口另立项。

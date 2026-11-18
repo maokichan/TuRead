@@ -40,6 +40,7 @@
 | note | `TUREAD_DEV_PROBE=note` | 选择→锚点→高亮→跳转→删除全链路 ①–⑥ |
 | link | `TUREAD_DEV_PROBE=link`（需 `TUREAD_DEV_BOOK` 指向**脚注样书**，构造器 [`client/test_docs/build-footnote-repro.mjs`](../client/test_docs/build-footnote-repro.mjs)） | 书内链接三分支不导航 iframe：同文件锚点原地滚 / 跨文件脚注跳章定锚 / 外链发 `link-external`（Issue #2 白屏回归） |
 | pdf-note | `TUREAD_DEV_PROBE=pdf-note`（需 `TUREAD_DEV_BOOK` 指向 PDF） | PDF 笔记全链路：选区→context-menu anchor→kookit-pdf-rect 载荷→回显/删除；几何框選（合成拖曳→geom-captured→落库→回显） |
+| pdf-bake | `TUREAD_DEV_PROBE=pdf-bake` + `TUREAD_DEV_BOOK=<PDF>`（样书 = `sample-pdf.mjs` 产物） | 烘焙断言：保留色彩档深纸落位 / 僅亮度无彩色（通道极差）/ 深底页判向；canvas 像素直读（三跳 DOM） |
 | [room](../client/docs/features/room.md) | `TUREAD_DEV_PROBE=room` | **唯一要真 server**：token/建房/标定/聊天/历史 16 断言；负向断言留 `net:send` 报错日志是预期的 |
 | paged-interact / pdfWidth | `TUREAD_DEV_PROBE=…` | 事实行探针（无产品断言，看数字） |
 | room-peer | `TUREAD_DEV_PROBE=room-peer` + `TUREAD_DEV_KEEPALIVE=1`（第二实例配**独立** `TUREAD_USER_DATA`） | 双开联调驻留型（独立 member token）；单实例锁按 userData 界定——共用 userData 的第二实例会被锁直接退出 |

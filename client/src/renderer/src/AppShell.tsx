@@ -39,6 +39,7 @@ import { runNoteProbe } from './dev/noteProbe'
 import { runLinkProbe } from './dev/linkProbe'
 import { runDemoProbe } from './dev/demoProbe'
 import { runPdfNoteProbe } from './dev/pdfNoteProbe'
+import { runPdfBakeProbe } from './dev/pdfBakeProbe'
 import { runRoomProbe } from './dev/roomProbe'
 import { runRoomPeer } from './dev/roomPeer'
 
@@ -281,6 +282,10 @@ export default function AppShell(): React.JSX.Element {
     }
     if (window.turead.devProbe === 'pdf-note') {
       runPdfNoteProbe(container, host)
+      return
+    }
+    if (window.turead.devProbe === 'pdf-bake') {
+      runPdfBakeProbe(container, host)
       return
     }
     if (window.turead.devProbe === 'room') {
