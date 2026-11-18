@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import type { PdfBakeMode } from '@core/domain/types'
 import { paintVeil as paintVeilImpl } from './veil'
 
 /**
@@ -31,6 +32,8 @@ export interface ReaderParams {
   readerWidthPdf: number
   /** 布局模式（kookit 渲染配置，**改 = 重开书生效**）。2026-09-13 用户定：从设置页移入参数栏（单一写者） */
   readerMode: ReaderModeValue
+  /** **PDF 专属**烘焙模式（pdfBake.ts：保留色彩 = 各主题既定 profile；僅亮度 = 亮度映射到纸↔墨轴。改 = 重开书生效） */
+  pdfBakeMode: PdfBakeMode
 }
 
 export type ReaderModeValue = 'single' | 'double' | 'scroll'
@@ -42,7 +45,8 @@ export const DEFAULT_READER_PARAMS: ReaderParams = {
   pagePadX: 44,
   readerWidth: 760,
   readerWidthPdf: 1080,
-  readerMode: 'scroll'
+  readerMode: 'scroll',
+  pdfBakeMode: 'color'
 }
 
 interface Option<T> {
@@ -94,6 +98,12 @@ const READER_MODES: Option<ReaderModeValue>[] = [
   { value: 'scroll', label: '滾動' },
   { value: 'single', label: '單頁' },
   { value: 'double', label: '雙頁' }
+]
+
+/** PDF 专属档位：保留色彩 = 各主题既定 profile（默认）；僅亮度 = 逐像素亮度映射（不保留色彩） */
+const BAKE_MODES: Option<PdfBakeMode>[] = [
+  { value: 'color', label: '保留色彩' },
+  { value: 'luma', label: '僅亮度' }
 ]
 
 /** 一行参数：小标签 + 文字选项（选中态 = accent 色温）。
@@ -198,6 +208,14 @@ export function ReaderControls({
           value={params.readerMode}
           onPick={(v) => onChange({ readerMode: v })}
         />
+        {isPdf && (
+          <Row
+            label="烘焙"
+            options={BAKE_MODES}
+            value={params.pdfBakeMode}
+            onPick={(v) => onChange({ pdfBakeMode: v })}
+          />
+        )}
       </div>
     </div>
   )

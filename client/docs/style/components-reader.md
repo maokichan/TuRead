@@ -81,6 +81,7 @@
 | 10 | **对齐**（两端对齐等） | 正文 | 未实现 | 注入 | ★ 低 |
 | 11 | **中文标点/混排开关** | 正文 | §4 已是硬规则 | 注入 `text-spacing-trim` / `text-autospace`（Chromium 130 支持度需实测） | ★ 低 |
 | 12 | 每行列数（measure） | — | 与 #3 同源 | 改纸宽即改一行长度，**不单列参数** | — |
+| 13 | **烘焙模式**（PDF 专属：保留色彩/僅亮度） | PDF 位图页 | **已落**（參數面 PDF 条件行；`readerSettings.pdfBakeMode`，改 = 重开书） | open 选项 `RenderOptions.bakeMode` → 适配器 `pdfBake.ts` 逐像素变换（profile 矩阵见渲染引擎逆向文档 §7） | ★ 低 |
 
 > 技术前提：`rendition.setStyle(css)` 是正文 iframe **唯一的样式注入口**
 > （渲染引擎逆向 §5；本 bundle 的 `StyleHelper.getDefaultCss` 从未被调用），深色注入已走通这条路 ——

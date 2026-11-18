@@ -225,20 +225,19 @@ GeneralRender (GeneralRender.ts，事件基类)
   `config.externalWorker` **覆写**为 kookit 内置 RN 桥 `getPDFOcrResult`（`PdfTextRender`
   构造函数读 `config.externalWorker`）。适配器恒传 `isConvertPDF:"no"`，
   `RenderOptions.isScannedPDF` 只透传、不影响路由。引擎实现单独立项。
-- **PDF 夜间模式 = 逐像素烘焙（ 实现）**：PDF 页面是**位图**（pdfjs 渲染到 canvas），
-  改 CSS 文字颜色对它无效。旧实现 `#koodoPDFLayer` 挂 `filter: invert(1) hue-rotate(180deg)`，
-  合成器**每帧**都对整张大图重做像素变换，滚动掉帧。现为 kookit
-  `PdfRender.bakeDarkModePixels`：每页渲染完成时对主画布 `getImageData` → **逐像素复算原
-  filter 的精确数学**（invert(1) → hue-rotate(180deg) 规范矩阵（含钳制）→ contrast(0.95)）
-  → `putImageData`，开销变成每页一次，色彩与旧 filter 逐位一致。`#fabric` 批注画布不烘焙
-  （保持批注原色）。暗色随开书配置生效；运行时切主题对 PDF 的生效路径 = UI 层自动原地
-  重开（`applyTheme` 对 PDF 是运行时 no-op——重开由 ReaderFeature `usePdfLayoutSync`
-  防抖调度、与窗口 resize 串行合并，见 [features/reader.md](features/reader.md)「PDF 环境同步」）。
-  扫描版 OCR 路径（`PdfTextRender`）独立渲染、无暗色处理，存量缺口另立项。
-  **深底跳过（）**：烘焙前 `isSelfDarkCanvas` 把画布降采样到 64×64 探测——
-  不透明覆盖率（alpha 加权）> 0.6 且不透明像素均亮度 < 0.35 判定为自带深色底，跳过烘焙
-  （反转会把自带深色页变成刺眼白页）。必须联合判据：文字页在透明背景下不透明像素只剩
-  深色字形，只看亮度会误判。
+- **PDF 深色/主题色 = 逐像素烘焙（适配器层政策；四主题推广 + 仅亮度模式）**：PDF 页面是**位图**
+  （pdfjs 渲染到 canvas），改 CSS 文字颜色对它无效。烘焙政策收进适配器（`pdfBake.ts`）：
+  kookit config 对 PDF 恒 `isDarkMode:'no'`——内建 `PdfRender.bakeDarkModePixels` 唯一门控关闭、
+  成死代码（子模块禁提交，政策演进不再绑 vendor）；适配器在 rendered 钩子对每页 `#koodoPDFLayer`
+  主画布 `getImageData` → profile 变换 → `putImageData`（渲染收尾时机；`.fabric` 批注画布不烘焙）。
+  **保留色彩** = 纯色·浅恒等 / 羊皮纸·浅双色调 / 两套深色反色数学（invert(1) → hue-rotate(180deg)
+  规范矩阵（含钳制）→ contrast(0.95)，逐行移植内建实现）；**僅亮度** = 全主题统一——逐像素
+  Rec.709 亮度落到 纸↔墨 轴（二色 = `--page-bg/--page-text`）+ **整页判向**（移植内建
+  `isSelfDarkCanvas` 判据：覆盖率 > 0.6 且均亮度 < 0.35 = 深底页 → 反向映射），**无跳过**——
+  深底扫描页不再保留原色（用户裁定"不会部分烘培部分不烘培"）。开关住参数面板
+  （`readerSettings.pdfBakeMode`）随 open 选项下发；运行时切主题 = UI 层原地重开
+  （`applyTheme` 对 PDF no-op，见 [features/reader.md](features/reader.md)「PDF 环境同步」）。
+  扫描版 OCR 路径（`PdfTextRender`）独立渲染、无烘焙，存量缺口另立项。
 - **PDF 滚动模式渲染调度（kookit 侧，； 收队列）**：滚动卡手根因在
   kookit `PdfRender`（旧写法滚动 debounce 100ms 即开火，当前页渲染 + 3 页预渲染并发抢主线程）。
   现为：① 滚动回调挂 `requestIdleCallback`（300ms 兜底），滚动帧先落地；

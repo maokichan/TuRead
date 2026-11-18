@@ -154,6 +154,8 @@ export function useReaderOpening(params: {
         const cfg = await container.store.getSetting<ReaderSettings>('readerSettings', {})
         const mode = cfg.readerMode ?? 'scroll'
         setReaderMode(mode)
+        // PDF 烘焙模式同源（readerSettings 唯一写者 = 参数面板；open 时经 RenderOptions 下发适配器）
+        const bakeMode = cfg.pdfBakeMode ?? 'color'
         // 阅读状态住 `ReadingState`，**首次定位的目标位置必须显式传入**
         // （适配器不读 `record.lastLocation` —— 见 RenderOptions.lastLocation）
         const state = await container.books.getReadingState(latest.id)
@@ -166,6 +168,7 @@ export function useReaderOpening(params: {
           readerMode: mode,
           animation: 'none',
           theme: openedTheme,
+          bakeMode,
           ...(state?.lastLocation ? { lastLocation: state.lastLocation } : {})
         })
         // open 期间用户可能已换书/关书（代次守卫）：作废的流程不得再对 stage 执行

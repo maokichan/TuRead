@@ -24,6 +24,7 @@ import type {
   BookRecord,
   Chapter,
   Note,
+  PdfBakeMode,
   ReaderTypography,
   RenderOptions,
   TextAnchor
@@ -37,6 +38,7 @@ import { selectionToAnchor, remeasureBySearch, PDF_STROKE_FRAGMENT_ENGINE } from
 import { PdfGeomCapturer, getPdfViewport, renderStrokeLayer } from './kookitGeom'
 import { toKookitNote } from './kookitNote'
 import { buildReaderCss, readCssVar } from './readerCss'
+import { bakePagePixels } from './pdfBake'
 
 export type ReadBookFile = (path: string) => Promise<ArrayBuffer>
 
@@ -115,6 +117,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   private theme: ResolvedTheme | null = null
   /** 布局模式（open 时由 options.readerMode 写入；PDF 页卡边缘只在 scroll 模式注入） */
   private readerMode: RenderOptions['readerMode'] = 'scroll'
+  /** PDF 像素烘焙模式（open 时由 options.bakeMode 写入；参数面板唯一写者；pdfBake.ts 消费） */
+  private bakeMode: PdfBakeMode = 'color'
   /**
    * 当前排版参数（`applyTypography` 写入）。**跨书保留**（是用户偏好，不是某本书的状态），
    * `close()` 不清它 —— 换书后 renderTo 末尾的注入会用同一份值。
@@ -148,6 +152,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     const token = ++this.openToken
     this.theme = options?.theme ?? null
     this.readerMode = options?.readerMode ?? 'scroll'
+    // PDF 烘焙模式（适配器自持状态：缓存命中重开时 open 重新赋值即追平，无需进 mutateRenderConfig）
+    this.bakeMode = options?.bakeMode ?? 'color'
     this.lastLocation = options?.lastLocation ?? null
     const t0 = perfNow()
     const key = KookitRenderAdapter.cacheKey(record)
@@ -160,7 +166,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       render = cached.render
       KookitRenderAdapter.mutateRenderConfig(render, {
         readerMode: this.readerMode,
-        isDarkMode: KookitRenderAdapter.resolveIsDark(options) ? 'yes' : 'no',
+        // PDF 恒 'no'（内建烘焙停用，烘焙政策在适配器——与 toKookitConfig 同口径）
+        isDarkMode: (record.format === 'PDF' ? false : KookitRenderAdapter.resolveIsDark(options)) ? 'yes' : 'no',
         backgroundColor: options?.backgroundColor || readCssVar('--page-bg')
       })
     } else {
@@ -198,6 +205,9 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       this.boundRenders.add(render)
       render.on('rendered', (chapterDocIndex?: number) => {
         this.renderedChapter = this.resolveRenderedChapter(chapterDocIndex)
+        // PDF 像素烘焙（每页一次；kookit 内建烘焙已停用——政策收进适配器，见 pdfBake.ts）
+        // 先于事件下游消费：续帧快照/外部 rendered 监听拿到的都是烘焙后的像素
+        this.bakePdfPage(this.renderedChapter)
         this.attachSelectionWatch()
         this.attachLinkWatch()
         // 几何捕获武装中 → 跟随全部已加载子页（新页加载后拖曳也有效）
@@ -339,6 +349,32 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   async applyTypography(typography: ReaderTypography): Promise<void> {
     this.typography = typography
     await this.applyStoredTheme()
+  }
+
+  /**
+   * PDF 像素烘焙（rendered 钩子，每页一次）：四主题 profile × 保留色彩/仅亮度，实现 = pdfBake.ts。
+   * kookit 内建烘焙已停用（config isDarkMode 恒 'no'——政策收进适配器，KOOKIT.md §7 改判）。
+   * DOM 到达 = 渲染容器下的 `#pdf-iframe-<index>`（blob 同源 contentDocument 可达；
+   * pdf-note 探针/续帧快照同款先例）。纸/墨二色取宿主 token（open 时 data-theme 已落）。
+   */
+  private bakePdfPage(index: number): void {
+    if (this.record?.format !== 'PDF') return
+    const iframe = this.element?.querySelector<HTMLIFrameElement>(`iframe[id="pdf-iframe-${index}"]`)
+    const docLayer = iframe?.contentDocument?.querySelector('#koodoPDFLayer')
+    if (!docLayer) return
+    const colors = { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text') }
+    for (const canvas of Array.from(docLayer.querySelectorAll('canvas'))) {
+      if (canvas.classList.contains('fabric')) continue
+      try {
+        const ctx2d = canvas.getContext('2d')
+        if (!ctx2d) continue
+        const image = ctx2d.getImageData(0, 0, canvas.width, canvas.height)
+        bakePagePixels(image.data, { theme: this.theme, mode: this.bakeMode, colors })
+        ctx2d.putImageData(image, 0, 0)
+      } catch (err) {
+        console.warn('[render] PDF 烘焙失败（跳过该画布）：', err)
+      }
+    }
   }
 
   private async applyStoredTheme(): Promise<void> {
@@ -990,8 +1026,10 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   }
 
   private toKookitConfig(format: BookRecord['format'], options?: RenderOptions): KookitConfig {
-    // 深色判定优先走 theme：纯色·深 / 羊皮纸·深 = 深色；isDarkMode 为兼容兜底
-    const isDark = KookitRenderAdapter.resolveIsDark(options)
+    // 深色判定优先走 theme：纯色·深 / 羊皮纸·深 = 深色；isDarkMode 为兼容兜底。
+    // ⚠ PDF 恒 'no'：kookit 内建烘焙停用（isDarkMode 是它的唯一门控），烘焙政策收进适配器
+    // （pdfBake.ts，四主题 profile + 仅亮度）——'yes' 会让内建数学抢先烘焙，与适配器层叠加。
+    const isDark = format === 'PDF' ? false : KookitRenderAdapter.resolveIsDark(options)
     // 字段全集与缺省收敛在 buildKookitConfig（kookitLoader）；这里只解析宿主关注点
     return buildKookitConfig(format, {
       readerMode: options?.readerMode,

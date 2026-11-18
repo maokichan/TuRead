@@ -268,7 +268,12 @@ export interface ReaderSettings {
   fontSize?: number
   lineHeight?: number
   paragraphSpacing?: number
+  /** **PDF 专属**烘焙模式（参数面板唯一写者；仅亮度 = 逐像素亮度映射到纸↔墨轴，不保留色彩） */
+  pdfBakeMode?: PdfBakeMode
 }
+
+/** PDF 像素烘焙模式（pdfBake.ts）:'color' = 各主题既定 profile（默认）；'luma' = 仅亮度映射 */
+export type PdfBakeMode = 'color' | 'luma'
 
 /** 阅读渲染配置（领域层友好配置，适配器内部翻译为 kookit config） */
 export interface RenderOptions {
@@ -285,6 +290,13 @@ export interface RenderOptions {
   backgroundColor?: string
   textColor?: string
   isDarkMode?: boolean
+  /**
+   * PDF 像素烘焙模式（2026-11-19 四主题推广 + 仅亮度，实现 = `pdfBake.ts`）：
+   * 'color' = 各主题既定 profile（纯色·浅恒等 / 羊皮纸·浅双色调 / 深色反色保色彩，**默认**）；
+   * 'luma' = 仅亮度（逐像素 Rec.709 亮度落到 纸↔墨 轴 + 整页判向，不保留色彩）。
+   * 缺省 'color'。文字类无操作（页色走 setStyle 注入）。
+   */
+  bakeMode?: PdfBakeMode
   convertChinese?: boolean
   password?: string
   isScannedPDF?: boolean

@@ -147,7 +147,8 @@ export function ReaderFeature({
         fontSize: next.fontSize,
         lineHeight: next.lineHeight,
         paragraphSpacing: next.paragraphSpacing,
-        readerMode: next.readerMode
+        readerMode: next.readerMode,
+        pdfBakeMode: next.pdfBakeMode
       })
       if (patch.readerMode !== undefined && patch.readerMode !== prev.readerMode) {
         setReaderMode(patch.readerMode)
@@ -164,6 +165,14 @@ export function ReaderFeature({
         (patch.readerWidthPdf !== undefined && patch.readerWidthPdf !== prev.readerWidthPdf)
       if (book?.format === 'PDF' && widthChanged) {
         setReopenTick((t) => t + 1)
+      }
+      // 烘焙模式切换 = 重开（烘焙随 open 选项下发，与主题切换同一条重开闭环）
+      if (
+        book?.format === 'PDF' &&
+        patch.pdfBakeMode !== undefined &&
+        patch.pdfBakeMode !== prev.pdfBakeMode
+      ) {
+        void saved.then(() => setReopenTick((t) => t + 1))
       }
     },
     [container, applyParams, book, paramsRef, setReaderMode]

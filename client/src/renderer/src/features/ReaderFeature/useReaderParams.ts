@@ -48,7 +48,8 @@ export function useReaderParams(container: ServiceContainer): {
         pagePadX: cfg.pagePadX ?? DEFAULT_READER_PARAMS.pagePadX,
         readerWidth: cfg.readerWidth ?? DEFAULT_READER_PARAMS.readerWidth,
         readerWidthPdf: cfg.readerWidthPdf ?? DEFAULT_READER_PARAMS.readerWidthPdf,
-        readerMode: cfg.readerMode ?? DEFAULT_READER_PARAMS.readerMode
+        readerMode: cfg.readerMode ?? DEFAULT_READER_PARAMS.readerMode,
+        pdfBakeMode: cfg.pdfBakeMode ?? DEFAULT_READER_PARAMS.pdfBakeMode
       }
       paramsRef.current = loaded
       setParams(loaded)
