@@ -15,6 +15,7 @@ import { promises as fs } from 'node:fs'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { SqliteStore } from './sqliteStore'
+import { fileLog } from '../logFile'
 
 /** 现行引导文件 */
 export interface BootstrapFile {
@@ -100,7 +101,7 @@ export class LibraryManager {
       if (isCurrent && raw?.window) this.bootstrap.window = raw.window as BootstrapFile['window']
       await this.writeBootstrap(this.bootstrap)
     } else {
-      console.error('[library] 迁移未成功，保留旧引导文件以便下次重试')
+      fileLog({ t: Date.now(), lvl: 'error', scope: 'library', msg: '迁移未成功，保留旧引导文件以便下次重试' })
     }
   }
 
@@ -123,7 +124,7 @@ export class LibraryManager {
     try {
       return JSON.parse(await fs.readFile(path, 'utf-8')) as T
     } catch (err) {
-      console.error(`[library] ${path} 解析失败，按全新安装处理：${(err as Error).message}`)
+      fileLog({ t: Date.now(), lvl: 'error', scope: 'library', msg: `${path} 解析失败，按全新安装处理：${(err as Error).message}` })
       return null
     }
   }

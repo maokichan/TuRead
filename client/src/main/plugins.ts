@@ -15,6 +15,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path'
 import { unzip } from 'fflate'
 import { safeStorage } from 'electron'
 import type { WebContents } from 'electron'
+import { fileLog } from './logFile'
 import { IPC } from '@shared/ipc'
 import {
   assertFetchableUrl,
@@ -71,11 +72,11 @@ export class PluginManager {
         const raw = JSON.parse(await fs.readFile(join(this.runtimeRoot, d.name, 'plugin.json'), 'utf8'))
         const res = validatePluginManifest(raw)
         if (!res.ok) {
-          console.warn(`[plugins] ${d.name} 的 manifest 无效：${res.error}`)
+          fileLog({ t: Date.now(), lvl: 'warn', scope: 'plugins', msg: `${d.name} 的 manifest 无效：${res.error}` })
           continue
         }
         if (res.manifest.id !== d.name) {
-          console.warn(`[plugins] ${d.name} 的 manifest.id=${res.manifest.id} 与文件夹名不一致，跳过`)
+          fileLog({ t: Date.now(), lvl: 'warn', scope: 'plugins', msg: `${d.name} 的 manifest.id=${res.manifest.id} 与文件夹名不一致，跳过` })
           continue
         }
         const installed: InstalledPlugin = {
@@ -85,7 +86,7 @@ export class PluginManager {
         this.byId.set(installed.id, installed)
         out.push(installed)
       } catch (err) {
-        console.warn(`[plugins] ${d.name} 读取失败`, err)
+        fileLog({ t: Date.now(), lvl: 'warn', scope: 'plugins', msg: `${d.name} 读取失败`, err: err instanceof Error ? (err.stack ?? err.message) : String(err) })
       }
     }
     out.sort((a, b) => a.id.localeCompare(b.id))
@@ -120,7 +121,7 @@ export class PluginManager {
     if (!plugin) return null
     const rel = subPath.replaceAll('\\', '/').replace(/^\/+/, '')
     if (rel.includes('..') || /^[A-Za-z]:/.test(rel)) {
-      console.warn(`[plugins] 插件 ${id} 的文件请求越界：${subPath.slice(0, 80)}`)
+      fileLog({ t: Date.now(), lvl: 'warn', scope: 'plugins', msg: `插件 ${id} 的文件请求越界：${subPath.slice(0, 80)}` })
       return null
     }
     const ext = extname(rel).toLowerCase()
@@ -225,7 +226,7 @@ export class PluginManager {
       await fs.rm(temp, { recursive: true, force: true }).catch(() => {})
       throw err
     }
-    console.log(`[plugins] 已安装插件：${manifest.id} v${manifest.version}`)
+    fileLog({ t: Date.now(), lvl: 'info', scope: 'plugins', msg: `已安装插件：${manifest.id} v${manifest.version}` })
     return (await this.list()).find((p) => p.id === manifest.id) as InstalledPlugin
   }
 
@@ -249,9 +250,9 @@ export class PluginManager {
         if (!d.isDirectory()) continue
         try {
           await fs.cp(join(source, d.name), join(this.runtimeRoot, d.name), { recursive: true })
-          console.log(`[plugins] dev 同步插件：${d.name}`)
+          fileLog({ t: Date.now(), lvl: 'info', scope: 'plugins', msg: `dev 同步插件：${d.name}` })
         } catch (err) {
-          console.warn(`[plugins] dev 同步失败：${d.name}`, err)
+          fileLog({ t: Date.now(), lvl: 'warn', scope: 'plugins', msg: `dev 同步失败：${d.name}`, err: err instanceof Error ? (err.stack ?? err.message) : String(err) })
         }
       }
     }
@@ -275,7 +276,7 @@ export class PluginManager {
     if (!this.byId.has(id)) throw new Error(`未知插件：${id}`)
     await fs.rm(dir, { recursive: true, force: true })
     this.byId.delete(id)
-    console.log(`[plugins] 已卸载插件：${id}`)
+    fileLog({ t: Date.now(), lvl: 'info', scope: 'plugins', msg: `已卸载插件：${id}` })
   }
 
   // ————— 插件通用能力（契约 v1.1；非 AI 专属——联网插件都走这两件）—————

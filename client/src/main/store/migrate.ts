@@ -18,6 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, promises as fs, readdirSync, statS
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { BookLocation, LibraryEntry } from '@core/domain/types'
+import { fileLog } from '../logFile'
 
 /** 读 JSON；不存在/解析失败 → null（迁移是尽力而为，坏文件不当致命错误） */
 async function readJsonFile<T>(path: string): Promise<T | null> {
@@ -25,7 +26,7 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
   try {
     return JSON.parse(await fs.readFile(path, 'utf-8')) as T
   } catch (err) {
-    console.error(`[store] 旧文件 ${path} 解析失败，按空处理：${(err as Error).message}`)
+    fileLog({ t: Date.now(), lvl: 'error', scope: 'store', msg: `旧文件 ${path} 解析失败，按空处理：${(err as Error).message}` })
     return null
   }
 }
@@ -114,7 +115,7 @@ export async function runMigrations(input: MigrationInput): Promise<void> {
     }
   } catch (err) {
     // 迁移失败不阻塞启动：标记为 failed 让人能看出"没搬成功"，而不是静默假成功
-    console.error(`[store] 迁移失败，按未迁移处理（旧数据未动）：${(err as Error).message}`)
+    fileLog({ t: Date.now(), lvl: 'error', scope: 'store', msg: `迁移失败，按未迁移处理（旧数据未动）：${(err as Error).message}` })
     db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(
       META_MIGRATED_V3,
       'failed'
@@ -123,7 +124,7 @@ export async function runMigrations(input: MigrationInput): Promise<void> {
   }
 
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(META_MIGRATED_V3, how)
-  console.log(`[store] v3 迁移完成（${how}）`)
+  fileLog({ t: Date.now(), lvl: 'info', scope: 'store', msg: `v3 迁移完成（${how}）` })
 }
 
 /**
@@ -148,13 +149,13 @@ export function sweepLegacySidecars(userDataDir: string): void {
     const full = join(userDataDir, name)
     try {
       if (name.endsWith('-wal') && statSync(full).size !== 0) {
-        console.log(`[store] 旧库 sidecar ${name} 非零（${statSync(full).size}B）——可能含未归并数据，保留`)
+        fileLog({ t: Date.now(), lvl: 'info', scope: 'store', msg: `旧库 sidecar ${name} 非零（${statSync(full).size}B）——可能含未归并数据，保留` })
         continue
       }
       unlinkSync(full)
-      console.log(`[store] 已清理旧库空 sidecar：${name}`)
+      fileLog({ t: Date.now(), lvl: 'info', scope: 'store', msg: `已清理旧库空 sidecar：${name}` })
     } catch (err) {
-      console.error(`[store] sidecar ${name} 清理失败（忽略，不阻塞启动）：${(err as Error).message}`)
+      fileLog({ t: Date.now(), lvl: 'error', scope: 'store', msg: `sidecar ${name} 清理失败（忽略，不阻塞启动）：${(err as Error).message}` })
     }
   }
 }
@@ -195,7 +196,7 @@ async function migrateFromV2(input: MigrationInput, bootstrap: V2Bootstrap): Pro
            * 旧文件的数据内容不变，只是完成收尾。第一次的写入按 id 幂等（INSERT OR IGNORE），
            * 所以"半途失败再重试"是安全的。
            */
-          console.error(`[store] 只读打开旧库失败，改用读写句柄重试：${(err as Error).message}`)
+          fileLog({ t: Date.now(), lvl: 'error', scope: 'store', msg: `只读打开旧库失败，改用读写句柄重试：${(err as Error).message}` })
           const old = new Database(oldDbPath, { fileMustExist: true })
           try {
             mergeOldDb(db, old, lib.id, lib.coversDir, input.coversDir, lib.id === currentId)
@@ -213,7 +214,7 @@ async function migrateFromV2(input: MigrationInput, bootstrap: V2Bootstrap): Pro
       // 先把能救的救回来，最后统一报失败。写入按 id 幂等（INSERT OR IGNORE），重试安全。
       const detail = `${lib.id}（${lib.name || '未命名'}）${lib.dbPath ? ` @ ${lib.dbPath}` : ''}：${(err as Error).message}`
       failures.push(detail)
-      console.error(`[store] 旧库合并失败，已跳过（原文件未动）：${detail}`)
+      fileLog({ t: Date.now(), lvl: 'error', scope: 'store', msg: `旧库合并失败，已跳过（原文件未动）：${detail}` })
     }
   }
 
