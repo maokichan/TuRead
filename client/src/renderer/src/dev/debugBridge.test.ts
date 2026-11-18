@@ -53,6 +53,7 @@ afterEach(() => {
 /** 最小假 container：只实现调试桥动作用到的方法 */
 function fakeContainer(overrides: Partial<Record<string, unknown>> = {}): ServiceContainer {
   const handlers = new Map<string, Array<(a?: unknown, b?: unknown) => void>>()
+  const calls: string[] = []
   const fire = (ev: string, a?: unknown, b?: unknown): void => {
     for (const fn of handlers.get(ev) ?? []) fn(a, b)
   }
@@ -81,9 +82,13 @@ function fakeContainer(overrides: Partial<Record<string, unknown>> = {}): Servic
     render: {
       getOpenBook: () => null,
       getPosition: () => ({ chapterDocIndex: 0, chapterHref: '', scrollHeight: 0 }),
-      getChapter: () => []
+      getChapter: () => [],
+      applyTheme: async () => {
+        calls.push('applyTheme')
+      }
     }
   }
+  ;(base as unknown as { calls: string[] }).calls = calls
   return Object.assign(base, overrides) as unknown as ServiceContainer
 }
 
@@ -141,6 +146,7 @@ describe('mountDebugBridge（挂载与动作编排）', () => {
     await w().tureadDev!.setTheme('sepia-light')
     expect(patched).toEqual([{ key: 'appearance', value: { theme: { tone: 'parchment', mode: 'light' } } }])
     expect(rootAttrs['data-theme']).toBe('sepia-light')
+    expect((window.tureadDev!.container as unknown as { calls: string[] }).calls).toContain('applyTheme')
   })
   it('getReaderState 同步取适配器权威值', () => {
     devProbe = 'note'

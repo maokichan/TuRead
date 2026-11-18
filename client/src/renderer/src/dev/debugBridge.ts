@@ -54,6 +54,8 @@ export function mountDebugBridge(container: ServiceContainer, host: FeatureHost)
       const pref: ThemePreference = { tone: toneOf(resolved), mode: modeOf(resolved) }
       await container.store.patchSetting('appearance', { theme: pref })
       applyDataThemeResolved(resolved)
+      // 正文同步（真实管线另一半）：data-theme 不会自动跟上 iframe（features/reader.md「主题注入」）
+      await container.render.applyTheme(resolved)
     },
     getReaderState() {
       const book = container.render.getOpenBook()
