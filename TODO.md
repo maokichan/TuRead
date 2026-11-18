@@ -111,7 +111,6 @@
 - [ ] **错误二分与弹窗通道（用户立项）**：全应用无用户可见消息面（无通知/帮助/引导，失败走 pushLog 内存环，生产不可见）。机制 = 领域层立业务错误类型（判据：领域说得出名字的结果，带人话、必达用户）vs 程序错误（fileLog 全量带堆栈，用户只见兜底话术）；发版机检 = smoke 加「自检日志无 error 级条目」断言（程序错误上线前清零的口径）。承载 = **弹窗**（用户定：业务错误优先弹窗，形态可迭代）。首批实例 = 书内链接不可兑现 / 来源缺失 /扫描与导入失败（现 pushLog-only 生产不可见）。顺手账 = 主进程 migrate/plugins 旧 console 约 17 处接 fileLog（stderr 打包不可见；统一日志决策明示随触随改，本批触）。
 - [ ] **技术债观察清单（洗源码副产物，用户 裁定登记暂不动）**：① styles.css 纯批次落款未逐条剥；② veil 双机制合并评估（三个活消费者）；③ render 端口投机面：`goToPage/goToPercentage/search/getProgress` 零调用方、`emitLocation` 手动旁路、`fsShowInFolder` 忽略 `libraryId` 残参；④ 跨语言双写常量无机检（`VIEW_SWITCH_MS`/`HANG_EXIT_MS`/兜底色 ↔ CSS token，修法 = 机检或运行时读）；⑤ kookit 升级纪律入 [BUILD](client/docs/BUILD.md)（逆向耦合点：+300px/rendered 无参/rangy 载荷/`page-area`——升级必跑全探针）。
 - [ ] **文档治理余项（后续批次）**：① [DATA_MODEL](client/docs/DATA_MODEL.md) 洗后余项评估（datamodel 审计提案 P1–P5：SCHEMA_SQL 作 docGuard 指纹锚、[KOOKIT](client/docs/KOOKIT.md) §9 检查单补 noteUtil 委托块与 recognize 两种调用形状、「宿主容器」定义锚定 [RENDER_INTERFACE](client/docs/RENDER_INTERFACE.md)、跨文档节号引用纪律——docIndex 只查路径边不查节号、§6.1 存根随代码注释重构后可删）；② dsh 式 doc-typecheck / type-equiv（文档内 ts 块可编译、类型粘贴与源码等价）——远期工程项。
-- [ ] **(P2) `createLibrary` 的 name 契约三方不一致**：端口声明 `name?` 可选（store.ts:149）、core 自动命名（sqliteStore.ts:543 `書庫 ${count+1}`）、IPC handler 却必填（ipc.ts:149「創建書庫缺少名稱」， 删宽容 shim）——`library` 探针因此必败（已按现状显式传名绕开）。定谁权威：要么 handler 放行走 core 自动命名，要么端口改必填全链对齐。
 
 - [ ] **[client/scripts](client/scripts) 脚本逐个收编**：现全部标记「不信任·待收编」（清单与信任级口径见[`client/scripts/README.md`](client/scripts/README.md)）——按 kookit-harness → style-gallery → swarm → ui-shot 逐个审查，登记用途/依赖/已知坑后升级「已收编」；顺序由开发者定。
 
