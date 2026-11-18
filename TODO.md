@@ -24,7 +24,6 @@
 
 > 源 = 临时审计（已并入本清单，原件移入 [trash/](trash)）。
 
-- [ ] **B-6 单实例锁**：双开 exe = 两主进程共写同一 userData 的 `store.db` + 引导文件。加 `app.requestSingleInstanceLock()` + `second-instance` 聚焦已有窗口；dev 双开走显式 `TUREAD_USER_DATA` 分离（已支持）。随打包发版前收口。
 - [ ] **C-1 IPC 信任边界**（收敛顺序已定）：先收 `fs:read-file`（导入/扫描之外调用方为零），再谈 `net:request` 的 path 校验；根治 = preload 按通道白名单转发（现是泛化 `invoke(channel,…)`），`fs:*` 限定在库根/导入来源 + 电子书扩展名。与「PDF 正文 iframe 无 sandbox」（渲染组）叠加时链路成立，不能靠上游兜底。
 - [ ] **审计附带清理（动 kookit 前与用户确认）**：kookit 子模块工作树噪音（lock 文件改动、未跟踪日志与 `rollup.turead.config.mjs`——⚠ 后者是 [KOOKIT.md](client/docs/KOOKIT.md) §9 引用的 vendor 构建配置，不是垃圾）。
 

@@ -29,6 +29,24 @@ if (process.env['TUREAD_USER_DATA']) {
   app.setPath('userData', process.env['TUREAD_USER_DATA'])
 }
 
+// —— 单实例锁（审计 B-6）——双开 exe = 两主进程共写同一 userData 的 store.db + 引导文件，
+// 数据损坏事故在此前置拦截。锁按 **userData 目录**界定作用域：dev 双开 / 探针 / room-peer
+// 第二实例走显式 TUREAD_USER_DATA 分离（上方 env 块），各自成实例互不影响；共用 userData
+// 的第二实例拿不到锁直接退出（Electron 默认无提示）。必须在 setPath 之后、ready 之前调用。
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+}
+// 主窗口引用（仅供下方 second-instance 唤醒使用）：createWindow 装配，closed 时清空。
+let mainWindow: BrowserWindow | null = null
+// 已有实例期间再启动：唤醒现有主窗口到前台（最小化先还原）。无头探针态没有可见窗口，
+// 回调空转无害；焦点抢占按 show+focus 常规口径（Windows 前台策略不允许强抢时落到任务栏闪烁）。
+app.on('second-instance', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+})
+
 // dev-only：远程调试口（TUREAD_DEV_CDP=<端口>）—— ui-shot/cdp-shot 与几何排障走 CDP，
 // 产品与常规探针（不设本变量）不受影响。必须在 app ready 前追加。
 if (process.env['TUREAD_DEV_CDP']) {
@@ -151,6 +169,8 @@ function createWindow(): void {
       ]
     }
   })
+  // 单实例锁的唤醒目标（second-instance，见模块顶部锁块）：唯一主窗口赋值点；closed 清空
+  mainWindow = win
 
   // 最大化状态广播（自绘控制键要切换 □/❐ 图标）
   const broadcastMaximized = (is: boolean): void => {
@@ -179,6 +199,7 @@ function createWindow(): void {
   })
   // 主窗口关闭 = 应用退出（离屏解析窗口不计数，否则关掉主窗口后应用挂着不退）
   win.on('closed', () => {
+    mainWindow = null
     if (parseWindow && !parseWindow.isDestroyed()) parseWindow.destroy()
     if (process.platform !== 'darwin') app.quit()
   })
