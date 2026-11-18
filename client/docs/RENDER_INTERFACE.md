@@ -80,7 +80,7 @@
 | `getPosition` | `() => BookLocation`（同步） | 当前定位 | **主定位源**（同步/持久化用它）；未 open 返回零位置 |
 | `getProgress` | `() => { totalPage; currentPage }`（同步） | 页码进度 | PDF：页码/总页数；EPUB scroll：滚动估算；未 open 返回 0/0 |
 | `getChapter` | `() => Chapter[]`（同步） | 目录（TOC） | 含 `label/href/chapterDocIndex/subitems`；`chapterDocIndex` 为目录项起始渲染节号、可缺省（无直达渲染节）；未 open 返回 `[]` |
-| `applyTheme` | `(theme: ResolvedTheme) => Promise<void>` | 向正文注入主题色 | 每次都经 `setStyle` 重建整份正文 CSS（纸内边距/`::selection` 恒注入），**深色才追加深色配色块**（浅色不注入颜色，保留书自有外观）；与 `applyTypography` 共用 `setStyle` 通道；PDF 无操作；未 open 只记录，renderTo 时生效 |
+| `applyTheme` | `(theme: ResolvedTheme) => Promise<void>` | 向正文注入主题色 | 每次都经 `setStyle` 重建整份正文 CSS（纸内边距/`::selection`/底色+文字色四主题恒注入；**深色才追加深色补偿块**——链接下划线/代码底色/图片透明度/表格边框）；与 `applyTypography` 共用 `setStyle` 通道；PDF 无操作（正文颜色走像素烘焙）；未 open 只记录，renderTo 时生效 |
 | `applyTypography` | `(typography: ReaderTypography) => Promise<void>` | 向正文注入排版参数（字号/行距/段距） | 字段缺省 = 该项不注入；每次调用重建整份正文 style；PDF 无操作 |
 | `getMetadata` | `(buffer: ArrayBuffer, format: BookFormat) => Promise<BookMetadata>` | 解析元数据 | **无状态**：内部构造临时 rendition，不碰当前阅读会话；cover 为 data URL；失败抛错，兜底在调用方 |
 | `search` | `(keyword: string) => Promise<unknown>` | 引擎内搜索 | 返回形状待定（[CONTRACTS](CONTRACTS.md) §7） |

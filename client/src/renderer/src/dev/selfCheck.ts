@@ -330,40 +330,48 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
       })()
 
       /**
-       * 夜间模式·正文注入回归断言（`STYLE.md` §8.1 / §5.6 的机器化）
-       * 症状假设："深色注入把正文吞掉了"（曾表现为深色下正文长度骤降）。
-       * 做法：对**当前已渲染的正文**就地切换深色 → 等一帧 → 比较 textContent 与子元素数。
+       * 正文注入回归断言（`STYLE.md` §8.1 / §5.6 的机器化；原「夜間注入」扩展为四主题口径）
+       * 症状假设："注入把正文吞掉了"（曾表现为深色下正文长度骤降）。
+       * 做法：对**当前已渲染的正文**先后落 深色/浅色（宿主 data-theme 与 applyTheme 同步）
+       * → 等一帧 → 比较 textContent 与子元素数。
        *   - 注入必须真的落在正文 iframe（`style#kookit-default-style` 长度 > 0）；
+       *   - 页色值必须跟主题（深 = --page-bg #141619；浅 = #ffffff——四主题注入的用户裁定）；
        *   - 正文内容量必须**一字不少**（textContent 与元素数不变）。
        * 这条断言与排版无关，因此不会像 innerText 那样自己产生假异常；
        * 真正的"注入吞正文"（例如注入 CSS 打坏 head / 触发重渲染清空 body）会被它抓住。
-       * 结束后把主题还原为 SettingsFeature 当前应用的 resolved 值，不改变用户状态。
+       * 结束后把主题还原为进入时的 resolved 值，不改变用户状态。
        */
       const nightLine = await (async (): Promise<string> => {
         try {
-          // PDF 是位图：`applyTheme` 对 PDF **本来就是 no-op**（深色随开书配置逐像素烘焙，
-          // kookit PdfRender.bakeDarkModePixels，2026-10-02 起；改主题需重开生效）
+          // PDF 是位图：`applyTheme` 对 PDF **本来就是 no-op**（正文颜色随开书主题逐像素烘焙，
+          // 四主题 profile + 仅亮度模式见 pdfBake.ts；改主题需重开生效）
           // → 不能对 PDF 断言"注入必须存在"，否则是对着正确行为报假阴性（2026-09-11 实测）。
-          if (edition.format === 'PDF') return '夜間注入=跳过(PDF 位圖，深色開書烘焙)'
+          if (edition.format === 'PDF') return '夜間注入=跳过(PDF 位圖，正文顏色走烘焙)'
+          const root = document.documentElement
+          const original = root.getAttribute('data-theme')
           const before = readDocState()
           if (!before.doc) return '夜間注入=跳过(无正文)'
           const beforeText = before.textLen
           const beforeKids = before.doc.body.querySelectorAll('*').length
-          await container.render.applyTheme('dark')
-          await wait(600)
-          const after = readDocState()
-          const styleEl = after.doc?.querySelector('style#kookit-default-style') as HTMLElement | null
-          const styleLen = styleEl ? styleEl.innerHTML.length : -1
-          const afterText = after.textLen
-          const afterKids = after.doc?.body?.querySelectorAll('*').length ?? -1
-          // 还原当前主题（reader 激活时 ReaderFeature 也会重算，但这里显式还原以免污染后续断言）
-          const cur = document.documentElement.getAttribute('data-theme')
-          await container.render.applyTheme(
-            cur === 'light' || cur === 'sepia-light' || cur === 'sepia-dark' ? cur : 'dark'
-          )
-          const injected = styleLen > 0
-          const intact = afterText === beforeText && afterKids === beforeKids
-          const verdict = injected && intact ? 'ok' : `可疑(注入${styleLen}字/正文${beforeText}→${afterText}/元素${beforeKids}→${afterKids})`
+          /** 落一个主题（宿主 data-theme + applyTheme 同步）→ 断言注入含预期页色且正文原样 */
+          const probe = async (theme: 'dark' | 'light', expectBg: string): Promise<string> => {
+            root.setAttribute('data-theme', theme)
+            await container.render.applyTheme(theme)
+            await wait(600)
+            const after = readDocState()
+            const styleEl = after.doc?.querySelector('style#kookit-default-style') as HTMLElement | null
+            const css = styleEl ? styleEl.innerHTML : ''
+            const intact =
+              after.textLen === beforeText && (after.doc?.body?.querySelectorAll('*').length ?? -1) === beforeKids
+            return css.length > 0 && css.includes(expectBg) && intact ? 'ok' : `可疑(${theme}注入${css.length}字/页色${css.includes(expectBg) ? '合' : '离'}/正文${beforeText}→${after.textLen})`
+          }
+          const darkVerdict = await probe('dark', '#141619')
+          const lightVerdict = await probe('light', '#ffffff')
+          // 还原进入时的主题（reader 激活时 ReaderFeature 也会重算，但这里显式还原以免污染后续断言）
+          const restored = original === 'light' || original === 'sepia-light' || original === 'sepia-dark' ? original : 'dark'
+          root.setAttribute('data-theme', restored)
+          await container.render.applyTheme(restored as Parameters<typeof container.render.applyTheme>[0])
+          const verdict = darkVerdict === 'ok' && lightVerdict === 'ok' ? 'ok' : `深${darkVerdict}/浅${lightVerdict}`
           return `夜間注入=${verdict}`
         } catch (err) {
           return `夜間注入=异常(${(err as Error).message})`

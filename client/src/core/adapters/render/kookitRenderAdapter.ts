@@ -323,7 +323,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     // PDF 自带 scroll 监听，多这一次 record() 只是重复算一次，无副作用。
     element.removeEventListener('scroll', this.onHostScroll)
     element.addEventListener('scroll', this.onHostScroll, { passive: true })
-    // 深色模式：注入正文深色 CSS（浅色不注入，保留书的自有外观）
+    // 深色模式：注入正文主题 CSS（四主题都注入底色+文字色；深色另有补偿项，见 readerCss.ts ③）
     await this.applyStoredTheme()
     // 内容高度已定 → 决定滚动条是否该出现（见 refreshScrollAffordance）
     this.refreshScrollAffordance()
@@ -344,10 +344,11 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   private async applyStoredTheme(): Promise<void> {
     const rendition = this.rendition
     if (!rendition) return
-    // PDF 是位图（canvas），正文深色走像素处理（TODO 单独立项）；这里对 PDF 无操作。
+    // PDF 是位图（canvas），正文颜色走像素烘焙（四主题 profile + 仅亮度模式，见 pdfBake.ts）；
+    // 这里对 PDF 无操作——文字注入与像素烘焙两条通道分离。
     if (this.record?.format === 'PDF') return
     // ⚠ 注意：**排版参数（纸内边距）与主题无关，任何主题下都要注入** ——
-    // "浅色不注入"这条只针对**颜色**（保留书的自有外观），不是整份样式。
+    // 颜色部分四主题都注入（浅色范围 = 底色+文字色，见 readerCss.ts ③），不是整份样式照搬。
     rendition.setStyle(buildReaderCss(this.theme, this.typography))
   }
 

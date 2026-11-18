@@ -7,7 +7,11 @@
  * ② **排版参数**（`applyTypography`）：字号/行距/段距；**缺省项不注入**（尊重书自带排版）。
  *    字号/行距同时打到 `html,body` 与常见块级元素 —— 书若用相对单位（em/%）会随之缩放，
  *    而写成 px 的那些元素只有显式覆盖才动得了（"保守但有效"）。
- * ③ **深色正文颜色**（仅深色模式）：颜色取自宿主语义 token `--page-bg/--page-text`。
+ * ③ **正文颜色（四主题注入，用户改判原「浅色不注入」裁决）**：颜色取自宿主语义 token
+ *    `--page-bg/--page-text`。浅色接管范围 = **底色 + 文字色** 两项（页色恒等于 --page-bg，
+ *    不再随 kookit 默认/书自带 CSS 漂移——页/底板多段色差的根因）；深色补偿（链接下划线/
+ *    代码底色透明/图片降透明/表格边框）是深底阅读的专属 mitigations，**不进浅色**——浅色下
+ *    书籍自带的彩色元素保留。
  * ④ **选区配色**：`::selection` 也只能在这份注入 CSS 里定（宿主 CSS 跨不过文档边界）；颜色取宿主 token
  *    `--selection-bg`（四套取向各一组，低饱和、跟主题）→ **在任何主题下都不再是系统蓝**。
  */
@@ -43,13 +47,18 @@ export function buildReaderCss(theme: ResolvedTheme | null, typography: ReaderTy
     parts.push(`p{margin-top:0!important;margin-bottom:${t.paragraphSpacing}px!important;}`)
   }
 
+  // ③ 正文颜色：四主题都注入底色+文字色（值 = 当前主题的 --page-bg/--page-text，token 随
+  //    data-theme 走；调用时刻宿主已落主题，见 applyStoredTheme 的调用时序）。
+  const bg = readVar('--page-bg') || '#141619'
+  const text = readVar('--page-text') || '#d8dbe0'
+  parts.push(
+    `body,html{background-color:${bg}!important;color:${text}!important;-webkit-text-fill-color:${text}!important;}`
+  )
+  // 深色补偿：仅深色主题（浅色不接管这四项——见头注 ③ 的用户裁定）
   const dark = theme ? isDarkResolvedTheme(theme) : false
   if (dark) {
-    const bg = readVar('--page-bg') || '#141619'
-    const text = readVar('--page-text') || '#d8dbe0'
     parts.push(
-      `body,html{background-color:${bg}!important;color:${text}!important;-webkit-text-fill-color:${text}!important;}` +
-        `a{text-decoration:underline!important;}` +
+      `a{text-decoration:underline!important;}` +
         `code,pre{background-color:transparent!important;}` +
         `img{opacity:0.85;}` +
         `table{border-color:currentColor!important;}`

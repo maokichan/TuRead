@@ -23,7 +23,7 @@
 - **kookit 不直接暴露**：包进端口，其产物翻译成领域类型（BookLocation）。kookit 依赖 DOM（iframe 渲染）→ 外壳必须提供 DOM 环境（Electron / 浏览器 / WebView）。
 - **事件**（rendered / location-changed / selection-changed / context-menu / note-clicked）：`selection-changed`、`context-menu` 必须由适配器发——选区与右键落在**书的 iframe 内文档**里，事件跨不过文档边界，宿主无法自行观测；坐标由适配器换算成宿主视口（`rect` 供色板/菜单摆放）。
 - `location-changed` 是渲染端口上的**全局事件**（适配器只有一份）：上报位置前必须校验「事件属于房间的书」（与房间标定指纹比对，判据 = `identity.verify`）。
-- **注入通道唯一**：`applyTheme` / `applyTypography` 共用 kookit `setStyle`（kookit 唯一样式注入口），每次调用重建整份正文 style；字段缺省 = 不注入；浅色不注入（保留书自有外观）；PDF 位图无操作（像素处理后置）。
+- **注入通道唯一**：`applyTheme` / `applyTypography` 共用 kookit `setStyle`（kookit 唯一样式注入口），每次调用重建整份正文 style；字段缺省 = 不注入；**四主题都注入底色+文字色**（浅色接管范围 = 底色+文字色，深色另有补偿项，见 readerCss.ts ③）；PDF 位图无操作（正文颜色走像素烘焙 = `pdfBake.ts`，随 open 选项下发 profile）。
 - `getMetadata` 无状态（内部构造临时 rendition，不碰当前阅读会话；cover 为 data URL）。**批量场景一律走 IMetadataExtractor**——kookit getMetadata 是全书解析，占主窗口会把 UI 饿死。
 - **open 自持开书缓存**：同书重开（resize/切主题/切标签回来）复用已解析 kookit 实例（LRU 容量 2 本，键 = `filePath`+指纹体积）——跳过整书 IPC 重读与全文档解析；构造期捕获的 config 字段（`readerMode`/`isDarkMode`/`backgroundColor`）复用时就地追平（切主题重开才不会按旧烘焙判据走），渲染期 memo `pdfScale` 复用时清零（缩放随容器宽走，不清 = 重开按首开缩放画页）；淘汰正向销毁（PDF `book.destroy()`）。两条后果契约：`renderTo` 对同一实例可二次调用（kookit `if (!this.book)` 守卫）；`rendered` 等事件每实例只绑一次（WeakSet 去重）。性能打点开关 = `localStorage['turead:perf']`。耦合面登记：渲染引擎逆向文档坑清单 §5 #16。
 - **锚点引擎侧原语**：`getSelectionAnchor`（fromSelection，只读不落库）/ `resolveAnchor`（resolveToView，Fragment 可解→精确、缺失→退章级；`revealNoteId` 把该笔记元素滚进视野）/ `remeasureAnchor`（**诚实降级**：kookit 搜索只给「章 + 块文本」不给字符偏移 → 产出必是弱锚点 fragment=null；找不到 → null）。纯函数部分 = [`src/core/domain/anchor.ts`](../../src/core/domain/anchor.ts)。

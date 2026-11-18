@@ -44,7 +44,8 @@
 **翻页绑定**：`←/→`、`Space`（分页）、`PgUp/PgDn` + 鼠标点击左右 1/4 区域（仅分页模式）+ 侧键
 （XButton1/2 = 上/下页，仅阅读态）。
 
-**主题注入**：正文深色 = `IRenderService.applyTheme`（kookit `setStyle` 注入口，一次注入全书生效）；
+**主题注入**：正文页色 = `IRenderService.applyTheme`（kookit `setStyle` 注入口，一次注入全书生效；
+四主题都注入底色+文字色，浅色接管范围 = 底色+文字色两项，书自带的彩色元素保留）；
 排版（字号/行距/段距）= `applyTypography` 注入（kookit `KookitConfig` 无字体字段，vendor 内
 `StyleHelper` 无调用点——注入是唯一通路，[contracts/ports.md](../contracts/ports.md)）；`data-theme` 不会自动跟上 iframe，
 阅读中切主题必须同步调 `applyTheme`。
