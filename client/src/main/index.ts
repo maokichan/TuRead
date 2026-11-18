@@ -65,10 +65,15 @@ if (process.env['TUREAD_DEV_OFFSCREEN'] === '1') {
 // （EPUB 解析需 DOMParser，Worker 走不通），kookit 零改动。
 // 协议：主窗口 invoke(parseRequest) → 这里排队/派发 → 解析页 invoke(parseResult) →
 // 按 jobId 回给请求方。解析页就绪（parseReady）前只排队不派发，防早派丢任务。
+// 崩溃自愈：在途快速失败 → 销毁重建 → 队列自动续派（连崩 ≥3 停手，见 render-process-gone）。
 let parseWindow: BrowserWindow | null = null
 let parseReady = false
 const parseQueue: Array<{ jobId: string; path: string; format: string }> = []
 const parsePending = new Map<string, { sender: WebContents; job: { jobId: string } }>()
+/** 已派发到解析页的任务（崩溃时只快速失败这批；排队未派的保留登记，续派后结果才有人认领） */
+const parseDispatched = new Set<string>()
+/** 连续崩溃计数（parseReady 成功起排归零；≥3 停止自动重建，防毒书循环崩窗） */
+let parseCrashStreak = 0
 
 function ensureParseWindow(): BrowserWindow {
   if (parseWindow && !parseWindow.isDestroyed()) return parseWindow
@@ -85,15 +90,45 @@ function ensureParseWindow(): BrowserWindow {
       backgroundThrottling: false // 隐藏窗口默认节流定时器；解析是纯计算不受影响，但关掉保险
     }
   })
-  parseWindow.webContents.on('render-process-gone', () => {
-    // 在途任务快速失败（否则请求方只能干等 60s 超时）；未派发的排队任务保留，窗口重建后续派
-    for (const { sender, job } of parsePending.values()) {
-      if (!sender.isDestroyed()) {
-        sender.send(IPC.metadataParseResult, { jobId: job.jobId, error: '解析进程退出' })
+  parseWindow.webContents.on('render-process-gone', (_e, details) => {
+    // 自愈收口（原口径只快速失败不重建——死窗一直占位，parseQueue 再无人排空，之后
+    // 每次元数据提取都干等 60s 超时）：① 只快速失败**已派发**的任务；排队未派的保留
+    // 登记（旧口径 parsePending 一刀切清空，续派的结果没人认领 = 请求方照样干等）。
+    for (const jobId of parseDispatched) {
+      const entry = parsePending.get(jobId)
+      if (entry && !entry.sender.isDestroyed()) {
+        entry.sender.send(IPC.metadataParseResult, { jobId, error: '解析进程退出' })
       }
+      parsePending.delete(jobId)
     }
-    parsePending.clear()
+    parseDispatched.clear()
     parseReady = false
+    fileLog({
+      t: Date.now(),
+      lvl: 'error',
+      scope: 'main',
+      msg: `解析窗口渲染进程退出：${details.reason}（在途已快速失败，排队 ${parseQueue.length} 条待续派）`,
+      err: details.exitCode ? `exitCode=${details.exitCode}` : undefined
+    })
+    // ② 销毁死窗重建：队列非空立即重建（parseReady 后自动续派）；队列空则留给下次
+    // parseRequest 的 ensureParseWindow。连崩 ≥3 停止自动重建（防毒书循环崩窗），
+    // 排队任务连登记一起快速失败——错误不落封面负缓存（CoverQueue 只认「确认无内嵌
+    // 封面」），下次「存量补封面」自然重试。
+    if (parseWindow && !parseWindow.isDestroyed()) parseWindow.destroy()
+    parseWindow = null
+    parseCrashStreak++
+    if (parseQueue.length === 0) return // 无排队：留待下次 parseRequest 重建
+    if (parseCrashStreak >= 3) {
+      for (const job of parseQueue.splice(0)) {
+        const entry = parsePending.get(job.jobId)
+        if (entry && !entry.sender.isDestroyed()) {
+          entry.sender.send(IPC.metadataParseResult, { jobId: job.jobId, error: '解析进程连续崩溃' })
+        }
+        parsePending.delete(job.jobId)
+      }
+      return
+    }
+    ensureParseWindow()
   })
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) void parseWindow.loadURL(`${devUrl}/parse.html`)
@@ -112,6 +147,7 @@ function registerMetadataRelay(): void {
     }
     parsePending.set(job.jobId, { sender: e.sender, job })
     if (parseReady && parseWindow && !parseWindow.isDestroyed()) {
+      parseDispatched.add(job.jobId)
       parseWindow.webContents.send(IPC.metadataParseJob, job)
     } else {
       parseQueue.push(job)
@@ -120,12 +156,17 @@ function registerMetadataRelay(): void {
   })
   ipcMain.handle(IPC.metadataParseReady, () => {
     parseReady = true
+    parseCrashStreak = 0 // 起排成功 = 健康页，连崩计数归零
     if (!parseWindow || parseWindow.isDestroyed()) return
     const queued = parseQueue.splice(0)
-    for (const job of queued) parseWindow.webContents.send(IPC.metadataParseJob, job)
+    for (const job of queued) {
+      parseDispatched.add(job.jobId)
+      parseWindow.webContents.send(IPC.metadataParseJob, job)
+    }
   })
   ipcMain.handle(IPC.metadataParseResult, (e, payload: { jobId?: string; meta?: unknown; error?: string }) => {
     if (!payload?.jobId) return
+    parseDispatched.delete(payload.jobId)
     const entry = parsePending.get(payload.jobId)
     parsePending.delete(payload.jobId)
     if (entry && !entry.sender.isDestroyed()) entry.sender.send(IPC.metadataParseResult, payload)

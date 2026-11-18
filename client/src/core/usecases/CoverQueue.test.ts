@@ -105,6 +105,22 @@ describe('CoverQueue（封面提取队列）', () => {
     expect(updated).toEqual([{ id: 'a', patch: { coverFailed: true } }])
   })
 
+  it('瞬态失败（解析窗崩溃/超时）不落负缓存：只上报，下次「存量补封面」自然重试', async () => {
+    const { store, updated } = fakeStore({ a: {} })
+    const ex = {
+      extractFromFile: vi.fn(async () => {
+        throw new Error('解析进程退出')
+      })
+    } as unknown as IMetadataExtractor
+    const q = new CoverQueue(ex, thumbnailer, store)
+    const failed = new Promise<string>((resolve) => q.on('cover-failed', (id) => resolve(id)))
+    const done = new Promise<{ failed: number }>((resolve) => q.on('done', resolve))
+    q.enqueue(['a'])
+    expect(await failed).toBe('a')
+    expect((await done).failed).toBe(1)
+    expect(updated).toEqual([]) // 没写 coverFailed —— 瞬态故障不跨重启定罪
+  })
+
   it('已在库中标记 coverFailed 的书直接跳过，不再解析（负缓存生效）', async () => {
     const { store, covers } = fakeStore({ a: { coverFailed: true } })
     const ex = extractor('data:image/png;base64,x')

@@ -12,13 +12,21 @@
  *
  * ⚠ 队列元素是 **edition id**（内容身份）——封面由内容决定，是 edition 级数据；与库无关。
  *
- * 纪律：串行（一次一本，避免 N 个大文件同时进内存）；可取消；单本失败不影响其余（事件上报，
- * 且失败落 coverFailed 负缓存，不随启动重试）。
+ * 纪律：串行（一次一本，避免 N 个大文件同时进内存）；可取消；单本失败不影响其余（事件上报）；
+ * 负缓存只落「确认无内嵌封面」——瞬态失败（解析窗崩溃/超时、文件暂不可读）不落，下次
+ * 「存量补封面」自然重试（判据 = NoCoverError；旧口径任何失败都落，解析窗崩一次 = 在途书
+ * 跨重启永久无封面）。
  */
 import type { ILibraryStore } from '@core/ports/store'
 import type { IMetadataExtractor } from '@core/ports/metadata'
 import type { IImageThumbnailer } from '@core/ports/image'
 import { TypedEmitter } from '@core/ports/emitter'
+
+/**
+ * 「解析成功但确认无内嵌封面」——唯一落 `coverFailed` 负缓存的失败类。
+ * 其余失败一律视作瞬态：不落标记，只经 `cover-failed` 事件上报。
+ */
+export class NoCoverError extends Error {}
 
 export interface CoverSummary {
   total: number
@@ -92,12 +100,15 @@ export class CoverQueue extends TypedEmitter<CoverQueueEvents> implements ICover
         this.ok++
       } catch (err) {
         this.failed++
-        // 失败落库（负缓存）：永久性失败（无封面/解析失败）不再随每次启动重试，
-        // 否则书库一大，「存量补封面」会把同样的失败书每次启动重新解析一遍。
-        try {
-          await this.store.updateEdition(id, { coverFailed: true })
-        } catch {
-          /* 落标记失败不影响队列继续 */
+        // 负缓存只落「确认无内嵌封面」：永久性失败不再随每次启动重试，否则书库一大，
+        // 「存量补封面」会把同样的失败书每次启动重新解析一遍。其余失败视作瞬态——
+        // 不落标记只上报（下一次「存量补封面」过滤的是 coverFailed 落标者，会自然重试）。
+        if (err instanceof NoCoverError) {
+          try {
+            await this.store.updateEdition(id, { coverFailed: true })
+          } catch {
+            /* 落标记失败不影响队列继续 */
+          }
         }
         this.emit('cover-failed', id, (err as Error).message)
       }
@@ -132,7 +143,7 @@ export class CoverQueue extends TypedEmitter<CoverQueueEvents> implements ICover
     if (edition.coverFailed) return // 已判定拿不到封面（负缓存）：跳过，不重复解析
 
     const metadata = await this.extractor.extractFromFile(edition.filePath, edition.format)
-    if (!metadata.cover) throw new Error('该书没有封面')
+    if (!metadata.cover) throw new NoCoverError('该书没有封面')
 
     const thumb = await this.thumbnailer.make(metadata.cover)
     const coverPath = await this.store.setCover(id, thumb.bytes, thumb.ext)
