@@ -28,9 +28,11 @@ import type {
 } from '@core/domain/types'
 import type { LibraryLevelQuery } from '@core/ports/store'
 import { IPC } from '@shared/ipc'
+import { bizMessage } from '@core/domain/errors'
 import type { FeatureProps } from '../types'
 import { clearCoverCache, forgetCover } from '../coverCache'
 import { chromeSearchBus } from '../chromeSearchBus'
+import { bizDialogBus } from '../bizDialogBus'
 import { useLibraryNavHistory, type TrailEntry } from './navHistory'
 import { useLibraryQueues } from './queues'
 import { useContainerActions } from './containerActions'
@@ -275,14 +277,21 @@ export function LibraryFeature({
       if (s.restored > 0) parts.push(`已恢復 ${s.restored}`)
       if (s.failed > 0) {
         parts.push(`讀取失敗 ${s.failed}`)
-        // 逐条原因进诊断日志（最多 5 条，防刷屏；全量见扫描完成后的库状态）
+        // 业务错误弹窗（错误二分通道首批实例）：对账有读不动的文件 = 必达用户的结果，
+        // 最多 8 条人话（文件末段 + 原因；完整路径与全量逐条进诊断日志，防刷屏只打 5 条）
+        const lines = s.failures
+          .slice(0, 8)
+          .map((f) => `${f.path.split(/[\\/]+/).pop() ?? f.path} —— ${f.reason}`)
+        if (s.failures.length > 8) lines.push(`…另有 ${s.failures.length - 8} 条（完整清单见日志）`)
+        bizDialogBus.push({ title: '掃描對賬有檔案讀取失敗', lines })
         for (const f of s.failures.slice(0, 5)) {
           host.pushLog(`掃描失敗：${f.path} —— ${f.reason}`)
         }
       }
       host.pushLog(parts.join('，'))
     } catch (err) {
-      host.pushLog(`掃描失敗：${(err as Error).message}`)
+      // 错误二分分流：业务错误给人话，程序错误给兜底话术（细节走日志，不弹用户）
+      host.pushLog(`掃描失敗：${bizMessage(err)}`)
     } finally {
       setScanning(false)
     }

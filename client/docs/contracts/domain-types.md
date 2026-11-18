@@ -63,3 +63,11 @@
 - **ConnectionState** —— `failed` = 断线自动重连**耗尽**（可预期终点），区别于 `disconnected`（安静未连接）；用例层据此自动离开房间并告知。
 - **MessageEnvelope** —— 传输层只搬运信封不理解语义；语义由用例层解释。
 - **JoinFailureReason** —— UI 只认归一后的五个值；`superseded` 不是服务器的失败，是**并发 join 的落败方**自废，UI 应**静默**处理（用户要的是新房间）。归一判据 = `normalizeJoinReason`（容错服务器的空格分词等历史形状）。
+
+## 错误二分（BizError）
+
+> 判据：**领域说得出名字的结果** = 业务错误（BizError，带人话 `userMessage`、必达用户）；
+> 说不出名字的 = 程序错误（fileLog 全量带堆栈，用户只见兜底话术）。类型与分流出口 =
+> [`src/core/domain/errors.ts`](../../src/core/domain/errors.ts)（含单测）：UI 对任何 catch 经
+> `bizMessage` 分流——业务错误进弹窗（bizDialogBus，AppShell 挂 BizErrorDialog 承载），
+> 程序错误兜底。首批实例与余项见唯一待办清单「错误二分与弹窗通道」。

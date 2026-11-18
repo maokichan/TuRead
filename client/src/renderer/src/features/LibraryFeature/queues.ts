@@ -9,6 +9,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { EditionRecord } from '@core/domain/types'
 import type { ServiceContainer } from '@core/container'
 import type { FeatureHost } from '../types'
+import { bizDialogBus } from '../bizDialogBus'
 import { forgetCover, getCoverUrl } from '../coverCache'
 
 export function useLibraryQueues(params: {
@@ -24,6 +25,10 @@ export function useLibraryQueues(params: {
   const { container, host, loadLevel, setCovers, setBooks, setCoverProgress, setImporting } = params
   /** 本批导入成功的书 id（done 时一次性交给封面队列） */
   const importedIdsRef = useRef<string[]>([])
+  /** 本批导入失败的「文件 —— 原因」行（done 时汇总弹业务错误弹窗，全量已在日志） */
+  const importFailedRef = useRef<string[]>([])
+  /** 弹窗正文用文件末段（全路径太长；完整路径在诊断日志里） */
+  const tail = (p: string): string => p.split(/[\\/]+/).pop() ?? p
 
   // 封面提取事件 → 进度 / 单本就绪 / 失败日志
   useEffect(() => {
@@ -65,13 +70,16 @@ export function useLibraryQueues(params: {
     const offImported = container.imports.on('imported', (book) => {
       importedIdsRef.current.push(book.id)
     })
-    const offFailed = container.imports.on('import-failed', (path, message) =>
+    const offFailed = container.imports.on('import-failed', (path, message) => {
       host.pushLog(`导入失败（${path}）：${message}`)
-    )
+      importFailedRef.current.push(`${tail(path)} —— ${message}`)
+    })
     const offDone = container.imports.on('done', (summary) => {
       setImporting(null)
       const ids = importedIdsRef.current
       importedIdsRef.current = []
+      const failedLines = importFailedRef.current
+      importFailedRef.current = []
       void (async () => {
         await loadLevel()
         if (ids.length > 0) {
@@ -83,6 +91,13 @@ export function useLibraryQueues(params: {
         if (summary.failed > 0) parts.push(`失败 ${summary.failed} 本`)
         if (summary.cancelled) parts.push('（已取消）')
         host.pushLog(parts.join('，'))
+        // 业务错误弹窗（错误二分通道首批实例）：批量导入有失败 = 必达用户的结果，
+        // 不再只走 pushLog（生产不可见）。最多 8 条，全量在日志。
+        if (failedLines.length > 0) {
+          const lines = failedLines.slice(0, 8)
+          if (failedLines.length > 8) lines.push(`…另有 ${failedLines.length - 8} 条（完整清单见日志）`)
+          bizDialogBus.push({ title: '部分書籍導入失敗', lines })
+        }
       })()
     })
     return () => {

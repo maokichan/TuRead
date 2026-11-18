@@ -96,6 +96,10 @@ src/renderer/src/
   （scrim 归阅读卡独占）。无顶栏/无日志栏/无品牌 logo（自绘标题栏退役；Electron 菜单移除双保险）。
 - **侧边栏 = 单色符号图标栏**（56px）：`FeatureDescriptor.icon` 繁体单字，label 悬停提示；
   `settings` 钉底（`pinned`）。
+- **业务错误弹窗**（错误二分通道，用户立项）：业务错误 = 领域说得出名字的结果（`BizError`，
+  类型见 [`contracts/domain-types.md`](contracts/domain-types.md)「错误二分」）——必达用户，
+  承载 = `BizErrorDialog`（AppShell 挂载、`bizDialogBus` 排队、`--z-modal` 档、ConfirmDialog
+  同款骨架、单键「知道了」）；程序错误不弹（fileLog 全量带堆栈，用户只见兜底话术）。
 - **Tailwind**：`@tailwindcss/vite` v4；`styles.css` 保留主题 token / 全局 base / 滚动条 +
   **kookit 硬编码契约**（`.reader-stage` overflow + iframe 不设 height，[KOOKIT.md](KOOKIT.md) §5）——两条
   不能用 utility 替代。颜色一律走语义 token，组件内禁写死 hex/rgba。

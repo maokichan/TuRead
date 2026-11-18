@@ -18,12 +18,14 @@ import type { FeatureHost, FeatureId, ReaderTarget } from './features/types'
 import { pushLog } from './features/logStore'
 import { bindRoomSession } from './features/roomSession'
 import { readerCardBus } from './features/readerCardBus'
+import { bizDialogBus } from './features/bizDialogBus'
 import { loadPlugins } from './plugins/runtime'
 import { ChromeControls } from './components/ChromeControls'
 import { TagRail, type ReaderTabItem } from './components/TagRail'
 import { ContextMenu } from './components/ContextMenu'
 import { FeatureCard } from './components/FeatureCard'
 import { CommandPalette } from './components/CommandPalette'
+import { BizErrorDialog } from './components/BizErrorDialog'
 import type { PaletteCommand } from './components/commandFilter'
 import { playSettle } from './components/motion'
 import { applyDataThemeResolved } from './components/themeTransition'
@@ -333,6 +335,8 @@ export default function AppShell(): React.JSX.Element {
 
   // 右欄卡片页清单（批1.13）：ReaderFeature 经 readerCardBus 登记，命令面板据此给"呼出X"
   const readerCardPages = useSyncExternalStore(readerCardBus.subscribe, readerCardBus.getState)
+  // 业务错误弹窗（错误二分通道）：AppShell 是唯一订阅者；层级 --z-modal，压不过命令面板
+  const bizAlert = useSyncExternalStore(bizDialogBus.subscribe, bizDialogBus.current)
   // 卡片页开合视图（批1.18）：槽位收放 + 纸位移补偿都吃这一个状态
   const readerCardView = useSyncExternalStore(readerCardBus.subscribe, readerCardBus.getView)
 
@@ -634,6 +638,7 @@ export default function AppShell(): React.JSX.Element {
       {paletteOpen && (
         <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />
       )}
+      {bizAlert && <BizErrorDialog alert={bizAlert} onClose={() => bizDialogBus.dismiss()} />}
     </div>
   )
 }
