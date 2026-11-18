@@ -113,6 +113,8 @@
 
 - [ ] **[client/scripts](client/scripts) 脚本逐个收编**：现全部标记「不信任·待收编」（清单与信任级口径见[`client/scripts/README.md`](client/scripts/README.md)）——按 kookit-harness → style-gallery → swarm → ui-shot 逐个审查，登记用途/依赖/已知坑后升级「已收编」；顺序由开发者定。
 
+- [ ] **探针统一 runner（低优）**：`npm run probe -- <名称>` 统一环境变量/隔离 userData/超时/退出码（现各探针手动拼 env；调试桥 `window.tureadDev` 与 ui-shot 的 target/挂起坑已修，见 [TESTING.md](docs/TESTING.md)）——登记不排期。
+
 - [ ] **e2e 洪泛测试在本机不稳（登记在案，非回归）**：`TestE2EFloodNoDrop`（A 连发 500 位置、B 端到端全收）在本机稳定失败（~311/500，B 疑似被队列满踢出）；**未改动的基线同样失败**（连跑三次一致），确定性单测 `TestSendQueueOverflowKicks` 通过。疑与本机调度/回环缓冲时序有关。处置方向：读端放慢步调、或把「全收」改为「不被踢 + 收到 ≥N-x」的可预期口径，或给测试加调度余量；动它前先在原发布机器复跑定性。
 
 - [ ] **(P2) 单测覆盖缺口（脆弱点恰在无覆盖区）**：仍无覆盖——WS 重连状态机、`wsNetAdapter`、RoomSession 的 rejoin/节流/presence diff（现仅 3 条）、SQLite 迁移真实库路径、全部渲染行为、笔记管理功能链路（缺探针）。按「回归成本 × 脆弱度」起步：双队列与 SQLite 迁移是纯逻辑可无书跑，优先补。
