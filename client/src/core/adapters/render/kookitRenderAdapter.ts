@@ -354,16 +354,19 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   /**
    * PDF 像素烘焙（rendered 钩子，每页一次）：四主题 profile × 保留色彩/仅亮度，实现 = pdfBake.ts。
    * kookit 内建烘焙已停用（config isDarkMode 恒 'no'——政策收进适配器，KOOKIT.md §7 改判）。
-   * DOM 到达 = 渲染容器下的 `#pdf-iframe-<index>`（blob 同源 contentDocument 可达；
-   * pdf-note 探针/续帧快照同款先例）。纸/墨二色取宿主 token（open 时 data-theme 已落）。
+   * DOM 到达 = **三跳**（与 pdfContinuityOverlay 快照同款）：宿主 stage → kookit 外层 iframe
+   * （contentDocument）→ 子 iframe `#pdf-iframe-<index>`（contentDocument）→ `#koodoPDFLayer`。
+   * ⚠ 页 iframe 不是宿主 DOM 的后代——单跳 querySelector 永远够不到（真机实锤过）。
+   * 纸/墨二色取宿主 token（open 时 data-theme 已落）。
    */
   private bakePdfPage(index: number): void {
     if (this.record?.format !== 'PDF') return
-    const iframe = this.element?.querySelector<HTMLIFrameElement>(`iframe[id="pdf-iframe-${index}"]`)
-    const docLayer = iframe?.contentDocument?.querySelector('#koodoPDFLayer')
+    const outer = this.element?.querySelector<HTMLIFrameElement>('iframe')
+    const sub = outer?.contentDocument?.querySelector<HTMLIFrameElement>(`iframe[id="pdf-iframe-${index}"]`)
+    const docLayer = sub?.contentDocument?.querySelector('#koodoPDFLayer')
     if (!docLayer) return
     const colors = { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text') }
-    for (const canvas of Array.from(docLayer.querySelectorAll('canvas'))) {
+    for (const canvas of Array.from(docLayer.querySelectorAll<HTMLCanvasElement>('canvas'))) {
       if (canvas.classList.contains('fabric')) continue
       try {
         const ctx2d = canvas.getContext('2d')
