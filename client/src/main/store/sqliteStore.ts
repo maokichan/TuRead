@@ -123,6 +123,8 @@ CREATE TABLE IF NOT EXISTS holdings (
     path TEXT,
     parent_path TEXT,
     missing INTEGER NOT NULL DEFAULT 0,
+    file_size INTEGER,
+    file_mtime INTEGER,
     sort INTEGER NOT NULL DEFAULT 0,
     added_at INTEGER NOT NULL,
     PRIMARY KEY (library_id, edition_id)
@@ -227,6 +229,7 @@ export class SqliteStore {
     }
     db.exec(SCHEMA_SQL)
     ensureNotesV4(db)
+    ensureHoldingsScanStat(db)
     this.db = db
     await runMigrations({
       db: this.db,
@@ -375,13 +378,15 @@ export class SqliteStore {
     this.db
       .prepare(
         `INSERT INTO holdings
-           (library_id, edition_id, container_id, origin, path, parent_path, missing, sort, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (library_id, edition_id, container_id, origin, path, parent_path, missing, file_size, file_mtime, sort, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(library_id, edition_id) DO UPDATE SET
            container_id = COALESCE(excluded.container_id, holdings.container_id),
            path = excluded.path,
            parent_path = excluded.parent_path,
-           missing = excluded.missing`
+           missing = excluded.missing,
+           file_size = COALESCE(excluded.file_size, holdings.file_size),
+           file_mtime = COALESCE(excluded.file_mtime, holdings.file_mtime)`
       )
       .run(
         holding.libraryId,
@@ -391,6 +396,8 @@ export class SqliteStore {
         holding.path ?? null,
         normalizeDir(holding.parentPath ?? (holding.path ? dirname(holding.path) : null)),
         holding.missing ? 1 : 0,
+        holding.fileSize ?? null,
+        holding.fileMtime ?? null,
         holding.sort,
         holding.addedAt
       )
@@ -425,6 +432,19 @@ export class SqliteStore {
     this.db
       .prepare('UPDATE holdings SET missing = ? WHERE library_id = ? AND edition_id = ?')
       .run(missing ? 1 : 0, libraryId, editionId)
+  }
+
+  /** 收录的源文件 stat 快照（扫描对账"未变化跳过"）；只动两列，不碰收录其余字段 */
+  async setHoldingScanStat(
+    libraryId: string,
+    editionId: string,
+    stat: { size: number; mtimeMs: number }
+  ): Promise<void> {
+    this.db
+      .prepare(
+        'UPDATE holdings SET file_size = ?, file_mtime = ? WHERE library_id = ? AND edition_id = ?'
+      )
+      .run(stat.size, Math.round(stat.mtimeMs), libraryId, editionId)
   }
 
   /**
@@ -1112,6 +1132,8 @@ function fromHoldingRow(r: Record<string, unknown>): Holding {
     path: (r.path as string | null) ?? undefined,
     parentPath: (r.parent_path as string | null) ?? undefined,
     missing: r.missing === 1,
+    fileSize: (r.file_size as number | null) ?? undefined,
+    fileMtime: (r.file_mtime as number | null) ?? undefined,
     sort: (r.sort as number) ?? 0,
     addedAt: r.added_at as number
   }
@@ -1180,6 +1202,24 @@ function ensureNotesV4(db: any): void {
     db.exec("ALTER TABLE notes ADD COLUMN mark_style TEXT NOT NULL DEFAULT 'background'")
   }
   db.prepare("UPDATE notes SET kind = 'highlight' WHERE kind = 'note'").run()
+}
+
+/**
+ * 收录的源文件 stat 快照列（扫描对账"未变化跳过"用，`ScanService` 写入）：`file_size`/`file_mtime`。
+ * SCHEMA_SQL 只管新库——旧库列级升级走这里（与 ensureNotesV4 同一套幂等模式）。
+ * 两列都可空：自建库收录 / 历史行没有快照 = 对账时总是重读（与旧行为一致）。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function ensureHoldingsScanStat(db: any): void {
+  const cols = (
+    db.prepare('PRAGMA table_info(holdings)').all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  if (!cols.includes('file_size')) {
+    db.exec('ALTER TABLE holdings ADD COLUMN file_size INTEGER')
+  }
+  if (!cols.includes('file_mtime')) {
+    db.exec('ALTER TABLE holdings ADD COLUMN file_mtime INTEGER')
+  }
 }
 
 /** 笔记读模型的排序口径（`NoteQuery.orderBy`；默认 `updated` = 最近改动在前） */

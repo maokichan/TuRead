@@ -64,6 +64,7 @@
 - 平台约束：Electron 同一对话框不能既选文件又选目录（Windows 下 `openFile`+`openDirectory` 只会给出目录，electron#26885）→ `pickFiles` / `pickDirectory` 两个方法，UI 侧表现为导入小菜单。
 - `saveBookCopy` 的**信任边界**：目录由 main 决定（userData/downloads），调用方只给文件名（通道 `fs:save-book-copy`）；main 剥目录成分 + 重名加序号，不开「任意路径写」的口子。房间副本下载的字节必须落盘才能被渲染适配器按路径打开。
 - `listSubdirectories` 供映射库层级浏览；`listEbooks` 的 recursive 开关对应导入设置 `importRecursive`。
+- **`listEbooks` 返回完整版扫描结果**（R5，形状 = [`EbookListing`](../../src/core/ports/picker.ts)）：路径数组表达不了遍历完整性——数量/深度截断、子目录读取失败、根不可读都可能静默丢范围。`coveredDirs` = 本次成功列过的目录，**缺失判定只对它成立**；`rootError` = 根离线（对账不得改缺失状态）；`files` 带 stat（size+mtime，"未变化跳过整文件重读"的判据，非身份）。`pathExists` = 只读存在性探测（当前子目录失效回退有效祖先）。
 
 ## IClipboard —— 剪贴板
 

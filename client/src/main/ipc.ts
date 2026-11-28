@@ -6,9 +6,9 @@
  */
 import { ipcMain, dialog, BrowserWindow, shell, clipboard, app } from 'electron'
 import { promises as fs } from 'node:fs'
-import type { Dirent } from 'node:fs'
 import { extname, join } from 'node:path'
 import { EBOOK_EXTENSIONS, IPC } from '@shared/ipc'
+import { collectEbooks, sortListing } from './fs/collectEbooks'
 import type { HttpRequestOptions } from '@core/ports/net'
 import type {
   BookFingerprint,
@@ -29,7 +29,6 @@ import { SqliteStore } from './store/sqliteStore'
 import type { PluginManager } from './plugins'
 import type { LibraryLevelQuery, NotePatch, NoteQuery } from '@core/ports/store'
 
-const EBOOK_EXT_SET = new Set<string>(EBOOK_EXTENSIONS)
 const EBOOK_FILTER = [{ name: '电子书', extensions: [...EBOOK_EXTENSIONS] }]
 
 export function registerIpc(
@@ -77,6 +76,11 @@ export function registerIpc(
     IPC.storeSetHoldingMissing,
     (_e, p: { libraryId: string; editionId: string; missing: boolean }) =>
       store().setHoldingMissing(p.libraryId, p.editionId, p.missing)
+  )
+  ipcMain.handle(
+    IPC.storeSetHoldingScanStat,
+    (_e, p: { libraryId: string; editionId: string; size: number; mtimeMs: number }) =>
+      store().setHoldingScanStat(p.libraryId, p.editionId, { size: p.size, mtimeMs: p.mtimeMs })
   )
   ipcMain.handle(IPC.storeListItemsAtLevel, (_e, q: LibraryLevelQuery) =>
     store().listItemsAtLevel(q)
@@ -209,7 +213,7 @@ export function registerIpc(
   const vaultSafeName = (raw: unknown): string => {
     if (
       typeof raw !== 'string' ||
-      !/^[^\/:*?"<>| -]{1,80}\.md$/.test(raw) ||
+      !/^[^\/:*?"<>|\u0000-\u001f]{1,80}\.md$/.test(raw) ||
       raw.startsWith('.')
     ) {
       throw new Error(`vault 文件名非法：${String(raw).slice(0, 40)}`)
@@ -334,43 +338,23 @@ export function registerIpc(
 
   /**
    * 列目录下的电子书：`recursive=false` 只此节点，`true` 则连子节点（用户可配置）。
-   * 递归有上限（MAX_SCAN）防误选巨大目录树；子目录读取失败（权限等）跳过，不整体失败。
+   * 返回**完整版扫描结果**（文件 stat + 覆盖目录 + 截断/不可读标志）——对账方据此把
+   * "没扫到"与"确认删除"分开（委托 R5：截断/局部失败 ≠ 全部删除）。实现 = main/fs/collectEbooks。
    */
-  ipcMain.handle(IPC.pickerListEbooks, async (_e, p: { dir: string; recursive: boolean }) => {
-    const out: string[] = []
-    await collectEbooks(p.dir, p.recursive, out, 0)
-    return out.sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
-  })
-}
+  ipcMain.handle(IPC.pickerListEbooks, async (_e, p: { dir: string; recursive: boolean }) =>
+    sortListing(await collectEbooks(p.dir, p.recursive))
+  )
 
-const MAX_SCAN = 2000
-const MAX_DEPTH = 12
-
-async function collectEbooks(
-  dir: string,
-  recursive: boolean,
-  out: string[],
-  depth: number
-): Promise<void> {
-  if (out.length >= MAX_SCAN || depth > MAX_DEPTH) return
-  let entries: Dirent[]
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true })
-  } catch {
-    return // 目录不可读（权限/竞态删除）→ 跳过，不打断整次导入
-  }
-  const subdirs: string[] = []
-  for (const it of entries) {
-    if (it.isFile() && EBOOK_EXT_SET.has(extname(it.name).slice(1).toLowerCase())) {
-      out.push(join(dir, it.name))
-    } else if (recursive && it.isDirectory() && !it.name.startsWith('.')) {
-      subdirs.push(join(dir, it.name))
+  // 路径存在性（只读 stat）：映射库浏览的"当前子目录失效 → 回退有效祖先"
+  ipcMain.handle(IPC.fsPathExists, async (_e, path: string) => {
+    if (typeof path !== 'string' || path.length === 0) return false
+    try {
+      await fs.stat(path)
+      return true
+    } catch {
+      return false
     }
-  }
-  for (const sub of subdirs) {
-    if (out.length >= MAX_SCAN) return
-    await collectEbooks(sub, true, out, depth + 1)
-  }
+  })
 }
 
 async function showOpen(

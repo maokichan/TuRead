@@ -22,6 +22,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { IPC } from '@shared/ipc'
 import { libraryNavBus } from '../features/libraryNavBus'
 import { notesNavBus } from '../features/notesNavBus'
+import { readerNavBus } from '../features/readerNavBus'
 import { chromeSearchBus } from '../features/chromeSearchBus'
 
 /** 无绑定域的占位文案（承自退役 TitleBar 的作用域表；阅读器/房间接线见 TODO「全局搜索接线」。
@@ -61,10 +62,24 @@ export function ChromeControls({
   // 书库层级后退/前进（2026-09-13 用户定，资源管理器逻辑）：状态（可否后退/前进）用外部 store 订阅
   const libNav = useSyncExternalStore(libraryNavBus.subscribe, libraryNavBus.getState)
   const notesNav = useSyncExternalStore(notesNavBus.subscribe, notesNavBus.getState)
+  const readerNav = useSyncExternalStore(readerNavBus.subscribe, readerNavBus.getState)
   // 后退/前进按激活域分流（书库 = 层级历史；笔记 = 视图历史[详情轴/文档]；
-  // 其余域暂无历史机构 → 按钮禁用——总线不能漏到非激活域，否则是在暗处导航）
-  const navState = activeFeature === 'notes' ? notesNav : activeFeature === 'library' ? libNav : null
-  const navBus = activeFeature === 'notes' ? notesNavBus : libraryNavBus
+  // 阅读域 = 跳转历史（R4）；其余域暂无历史机构 → 按钮禁用——总线不能漏到非激活域，
+  // 否则是在暗处导航。三域总线实例独立，后台域不覆盖活动域处理器。）
+  const navState =
+    activeFeature === 'reader'
+      ? readerNav
+      : activeFeature === 'notes'
+        ? notesNav
+        : activeFeature === 'library'
+          ? libNav
+          : null
+  const navBus =
+    activeFeature === 'reader'
+      ? readerNavBus
+      : activeFeature === 'notes'
+        ? notesNavBus
+        : libraryNavBus
   // 全局搜索绑定（批1.11）：激活域有注册 = 可输入；否则禁用 + 域占位
   const searchBinding = useSyncExternalStore(chromeSearchBus.subscribe, chromeSearchBus.getState)
 

@@ -15,9 +15,11 @@ import type { RenderContextMenuRequest } from '@core/ports/render'
 import type { ServiceContainer } from '@core/container'
 import type { FeatureHost } from '../types'
 import type { TocRow } from '../../components/TocPanel'
+import type { BookFormat } from '@core/domain/types'
 import type { ReaderParams } from '../../components/ReaderControls'
 import type { CardPageKind } from '../../components/ReaderRail'
 import type { ReaderComposer } from './useReaderNotes'
+import { bizDialogBus } from '../bizDialogBus'
 
 export type ReaderMode = NonNullable<RenderOptions['readerMode']>
 
@@ -40,7 +42,7 @@ export function useReaderOpening(params: {
   readerBookId: string | null
   /** 布局模式改动 = 重开书（tick 触发打开 effect 重跑）；state 所有权在 Feature */
   reopenTick: number
-  applyParams: (p: ReaderParams, isPdf: boolean) => void
+  applyParams: (p: ReaderParams, format: BookFormat | null) => void
   paramsRef: MutableRefObject<ReaderParams>
   /** 关书/换书的瞬时态复位（浮层与卡片页态属于上一本书、上一次交互） */
   setBook: Dispatch<SetStateAction<BookRecord | null>>
@@ -143,13 +145,29 @@ export function useReaderOpening(params: {
       return
     }
     let cancelled = false
+    let openedTitle = ''
     void (async () => {
       setOpening(true)
       try {
         const latest = await container.books.get(readerBookId)
         if (!latest || cancelled) return
-        // 宿主容器从 display:none 切回后需等一帧再测量/渲染
-        await new Promise((r) => requestAnimationFrame(() => r(null)))
+        openedTitle = latest.metadata.title || latest.filePath
+        // 宿主容器从 display:none 切回后需等一帧再测量/渲染。
+        // ⚠ rAF 在**被遮挡/后台窗口**里永不触发（合成器不出帧，ui-shot 已知坑同源）——
+        // 不兜底 = 遮挡状态下开书永久挂起（重开卡死实锤：探针第 7 次重开停在无日志的
+        // 等帧处）。超时兜底让测量退化为"立即执行"（等待的目的只是布局稳定，遮挡态
+        // 下 display:none 切换本就不经过合成，直接量也安全）。
+        await new Promise<void>((r) => {
+          let done = false
+          const finish = (): void => {
+            if (done) return
+            done = true
+            window.clearTimeout(timer)
+            r()
+          }
+          const timer = window.setTimeout(finish, 250)
+          requestAnimationFrame(() => finish())
+        })
         // 布局模式来自 readerSettings（阅读参数面板是唯一写者，重开书生效）
         const cfg = await container.store.getSetting<ReaderSettings>('readerSettings', {})
         const mode = cfg.readerMode ?? 'scroll'
@@ -161,7 +179,7 @@ export function useReaderOpening(params: {
         const state = await container.books.getReadingState(latest.id)
         // 纸宽按**本书格式**切换（PDF 专属档）——必须在 open/renderTo 之前：
         // kookit PDF 按渲染时刻的容器宽定 canvas 像素，晚切一帧这页就按旧宽度画了
-        applyParams(paramsRef.current, latest.format === 'PDF')
+        applyParams(paramsRef.current, latest.format)
         const openedTheme = currentTheme()
         openedThemeRef.current = openedTheme
         await container.render.open(latest, {
@@ -191,7 +209,19 @@ export function useReaderOpening(params: {
       } catch (err) {
         // 换书/关书时旧 open 被代次守卫作废 = 预期取消，不是失败（适配器口径见 kookitRenderAdapter.open）
         if (!(err as Error).message.includes('[render] open superseded')) {
-          host.pushLog(`打开失败：${(err as Error).message}`)
+          const msg = (err as Error).message
+          host.pushLog(`打开失败：${msg}`)
+          // R5：点击旧书卡恰逢来源消失 → 可理解的提示（错误二分通道；不再是裸 ENOENT）。
+          // 语义对齐 DATA_MODEL §6.1：缺失只影响可见性，笔记与进度保留，文件回来自动恢复。
+          if (/ENOENT|no such file|找不到|無法找到/i.test(msg)) {
+            bizDialogBus.push({
+              title: '書的來源文件不在了',
+              lines: [
+                `《${openedTitle || '這本書'}》的源文件已被移動或刪除，現在打不開。`,
+                '收錄、筆記與閱讀進度都保留著；把文件放回原位後掃描會自動恢復。'
+              ]
+            })
+          }
         }
       } finally {
         if (!cancelled) setOpening(false)

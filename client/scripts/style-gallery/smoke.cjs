@@ -163,30 +163,39 @@ app.whenReady().then(async () => {
         railGap: Math.round(gap),
         cardRadius: cardCs.borderRadius,
         cardBorder: cardCs.borderTopWidth,
-        /* ④ **纸不许被压住**：量纸（#page-area = .reader-stage）与两件的矩形，判据 = 横向不相交 */
+        /* ④ **工具不遮可见正文**（R1 新语义：目录收缩到留白内——toc 右缘 ≤ 纸左缘；
+           旧判据"纸让位后的净空"已随永久让位算式退役） */
         paperLeft: null,
-        paperRight: null,
-        paperClear: true
+        tocRight: null,
+        tocInsideGutter: false
       }
       const paperEl = demo.querySelector('.reader-stage')
       if (paperEl) {
         const pr = paperEl.getBoundingClientRect()
         first.paperLeft = Math.round(pr.left - box.left)
-        first.paperRight = Math.round(pr.right - box.left)
-        first.paperClear = pr.left >= t.right - 1 && pr.right <= c.left + 1
+        first.tocRight = Math.round(t.right - box.left)
+        first.tocInsideGutter = t.right <= pr.left + 1
       }
-      // 换一个纸宽再量宽度（判据 ③：宽度不许是纸的函数）
+      /* 目录收缩量算吻合（R1 §空间优先级的机检：先收缩、再退让——
+         实测宽 = min(档位, max(0, (主区宽 − 纸宽)/2 − 8))，与 styles.css .toc-list 同式独立重算） */
+      const mainW = mainArea ? Math.round(mainArea.getBoundingClientRect().width) : -1
+      const pageW =
+        Number.parseFloat(getComputedStyle(demo).getPropertyValue('--page-w')) || 150
+      const railW =
+        Number.parseFloat(getComputedStyle(demo).getPropertyValue('--rail-panel-w')) || 120
+      const tocExpected = Math.min(railW, Math.max(0, (mainW - pageW) / 2 - 8))
+      first.tocShrinkExpected = Math.round(tocExpected)
+      // 换一个纸宽再量宽度（判据 ③：**卡宽**不许是纸宽的函数；目录宽随纸收缩是 R1 的新语义，
+      // 由 tocShrinkExpected 的量算吻合覆盖——旧"两件都不随纸变"断言随让位算式退役）
       demo.style.setProperty('--read-width', '520px')
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       const wide = {
-        tocWidth: Math.round(toc.getBoundingClientRect().width),
         cardWidth: Math.round(card.getBoundingClientRect().width)
       }
       demo.style.setProperty('--read-width', '260px')
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       return Object.assign(first, {
-        widthAtOtherPaper: wide.tocWidth,
-        widthAtOtherPaper2: wide.cardWidth,
+        widthAtOtherPaper: wide.cardWidth,
         rows: rows.length,
         scrollable: rowsBox ? rowsBox.scrollHeight - rowsBox.clientHeight : -1,
         hitFound: !!hit,
@@ -386,19 +395,17 @@ app.whenReady().then(async () => {
       //    → 页面长到出现滚动条时，fixed 元素（按视口定位）会被判成偏了 5~8px。
       const cw = document.documentElement.clientWidth
       /* ⚠ 期望的"纸宽"要与 styles.css 的 :root 变量 --page-w **同一口径**（探针独立重算一遍，
-         算式见那里的注释）。批1.18：算式**锚定视口**——
-         min(用户档位, max(160, 100vw − 侧边栏 − 2×inset − 2×(挂件 + 缝)))，
-         全是固定 token → 纸宽与卡片页开合无关。 */
+         算式见那里的注释）。R1 新算式：**不再为两侧挂件让位**——
+         min(用户纸宽, max(160, 100vw − 侧边栏 − 2×inset))，全是固定 token →
+         纸宽与卡片页开合无关（目录先收缩、再退让，另有机检）。 */
       const rootCs2 = getComputedStyle(document.documentElement)
       const rw2 = Number.parseFloat(rootCs2.getPropertyValue('--read-width')) || 760
-      const pw2 = Number.parseFloat(rootCs2.getPropertyValue('--rail-panel-w')) || 280
-      const gap2 = Number.parseFloat(rootCs2.getPropertyValue('--rail-gap')) || 16
       const sb2 = Number.parseFloat(rootCs2.getPropertyValue('--sidebar-w')) || 56
       const ix2 = Number.parseFloat(rootCs2.getPropertyValue('--inset-x')) || 20
       /* ⚠ 真算式用 **100vw**（含滚动条占位）→ 期望值要用 innerWidth，不是 clientWidth
          （clientWidth 少一条滚动条宽，量出 ~8px 的假偏差） */
       const vw2 = window.innerWidth
-      const paperW = Math.min(rw2, Math.max(160, vw2 - sb2 - 2 * ix2 - 2 * (pw2 + gap2)))
+      const paperW = Math.min(rw2, Math.max(160, vw2 - sb2 - 2 * ix2))
       const lineH = ta ? Number.parseFloat(getComputedStyle(ta).fontSize) * 1.55 : 0
       const emptyH = Math.round(el.getBoundingClientRect().height)
       // ③b **自增长**（用户 2026-09-16）：默认至少两行、内容多了自己撑起来、上限五行后转滚动。
@@ -482,7 +489,7 @@ app.whenReady().then(async () => {
   const cardOk = Boolean(
     geometry &&
       !geometry.error &&
-      geometry.tocWidth === geometry.cardWidth &&
+      geometry.tocWidth === geometry.tocShrinkExpected &&
       Math.abs(geometry.tocFlushLeft ?? 99) <= 1 &&
       Math.abs(geometry.cardRightInset ?? 99) <= 1 &&
       Math.abs((geometry.siblingGap ?? 99) - (geometry.railGap ?? -1)) <= 1 &&
@@ -491,10 +498,10 @@ app.whenReady().then(async () => {
       Number.parseFloat(geometry.cardBorder ?? '0') <= 1.5
   )
   const widthIndependentOk = Boolean(
-    geometry && !geometry.error && geometry.widthAtOtherPaper === geometry.tocWidth && geometry.widthAtOtherPaper2 === geometry.cardWidth
+    geometry && !geometry.error && geometry.widthAtOtherPaper === geometry.cardWidth
   )
-  /** 纸不许被压住（用户 2026-09-16："会盖住页面的内容"）—— 让位的是纸，不是线/卡 */
-  const paperClearOk = Boolean(geometry && !geometry.error && geometry.paperClear === true)
+  /** 工具不遮可见正文（R1 新语义：目录收缩到左侧留白内；旧"纸让位净空"随让位算式退役） */
+  const paperClearOk = Boolean(geometry && !geometry.error && geometry.tocInsideGutter === true)
   /** 卡片页顶部页签行关于卡片中心对称（原左抽屉两格页签的判据，批1.13 随页签迁入卡片改样本）。
    *  ⚠ 页签标签带计数后缀（「筆記 2」）→ 判据用**前缀**匹配，不写全等 */
   const tabsSymOk = Boolean(

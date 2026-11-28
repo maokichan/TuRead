@@ -109,19 +109,50 @@ export function runPdfWidthProbe(container: ServiceContainer, host: FeatureHost)
       const narrow = await setWidth(620)
       await setWidth(760) // 还原默认档（独立 userData，仅为输出对称）
 
-      // 判定（探针口径，非产品断言）：宿主列宽随档位变化，而 PDF 内容（canvas）宽度不动 = 不重排；
-      // 窄档下 canvas 宽过宿主列 = 内容被裁/出横向滚动。
+      // 纸宽判定 = **事实行**（console.error，不触发探针 OK 退出——OK 收敛到末行）
       const stageMoved =
         Math.abs(wide.stageW - base.stageW) >= 80 && Math.abs(narrow.stageW - base.stageW) >= 80
       const canvasStatic =
         Math.abs(wide.canvasW - base.canvasW) <= Math.max(4, base.canvasW * 0.02) &&
         Math.abs(narrow.canvasW - base.canvasW) <= Math.max(4, base.canvasW * 0.02)
       const narrowCropped = narrow.canvasW > narrow.stageW
-      console.log(
-        `[TUREAD-TEST-OK] 纸宽复现=${stageMoved && canvasStatic ? '是' : '否'}` +
+      console.error(
+        `[probe] 纸宽事实 复现=${stageMoved && canvasStatic ? '是' : '否'}` +
           `(宿主随档位变=${stageMoved} canvas不重排=${canvasStatic}) ` +
           `窄档裁切=${narrowCropped ? '是(canvas宽于宿主列)' : '否'} ` +
           `基准canvas=${base.canvasW} 宽档canvas=${wide.canvasW} 窄档canvas=${narrow.canvasW}`
+      )
+
+      // ————— R1 缩放相位（事实行）：`--pdf-zoom` 走真实观察器重开链 —————
+      // 注：R1 起 PDF 渲染宽 = 视口算式 × `--pdf-zoom`（CSS calc），宽度所有权归参数——
+      // 上面 raw --read-width 覆盖在重开时被 applyParams 重置（宿主随档位变=false = 新语义下正确）。
+      // 本相位驱动缩放变量（与 applyParams 同一机制），量"缩放 → 重开 → canvas 像素随之变化"。
+      const stage0 = document.getElementById('page-area')?.clientWidth ?? 0
+      const setZoom = async (z: number): Promise<{ stageW: number; canvasAttrW: number }> => {
+        document.documentElement.style.setProperty('--pdf-zoom', String(z))
+        // 观察器 350ms 防抖 + 重开 + 渲染，放宽到 6s
+        await wait(6000)
+        const canvas = subs()[0]?.contentDocument?.querySelector('canvas')
+        return {
+          stageW: document.getElementById('page-area')?.clientWidth ?? -1,
+          canvasAttrW: Number(canvas?.getAttribute('width') ?? -1)
+        }
+      }
+      const zoomBase = await setZoom(1)
+      const zoomWide = await setZoom(1.5)
+      const zoomNarrow = await setZoom(0.75)
+      await setZoom(1) // 还原
+      const zoomFollows =
+        zoomWide.canvasAttrW > zoomBase.canvasAttrW * 1.2 &&
+        zoomNarrow.canvasAttrW < zoomBase.canvasAttrW * 0.9
+      const stageFollows =
+        Math.abs(zoomWide.stageW - stage0 * 1.5) <= Math.max(8, stage0 * 0.06) &&
+        Math.abs(zoomNarrow.stageW - stage0 * 0.75) <= Math.max(8, stage0 * 0.06)
+      console.log(
+        `[TUREAD-TEST-OK] pdf-width 事实汇总：纸宽=raw覆盖被参数重置（R1 新所有权语义，canvas 不重排）` +
+          `；缩放事实 stage=${zoomBase.stageW}→${zoomWide.stageW}→${zoomNarrow.stageW} ` +
+          `canvasAttr=${zoomBase.canvasAttrW}→${zoomWide.canvasAttrW}→${zoomNarrow.canvasAttrW} ` +
+          `缩放随动=${zoomFollows} stage随算式=${stageFollows}`
       )
     } catch (err) {
       console.error(`[TUREAD-TEST-FAIL] pdf-width 探针失败：${(err as Error).message}`)

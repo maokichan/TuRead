@@ -22,7 +22,13 @@ import type { FeatureProps } from '../types'
 import { useReadSessionRecorder } from './readSessionRecorder'
 import type { TocRow } from '../../components/TocPanel'
 import { ReaderRail, type CardPageKind } from '../../components/ReaderRail'
-import type { ReaderParams } from '../../components/ReaderControls'
+import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, type ReaderParams } from '../../components/ReaderControls'
+import { readerNavBus } from '../readerNavBus'
+import {
+  readerJumpHistoryFor,
+  disposeReaderJumpHistory,
+  type JumpEntry
+} from './readerJumpHistory'
 import { useKeyIntents } from '../../components/useKeyIntents'
 import { ContextMenu, type ContextMenuItem } from '../../components/ContextMenu'
 import { NoteComposer } from '../../components/NoteComposer'
@@ -32,6 +38,7 @@ import { readerCardBus, type ReaderCardItem } from '../readerCardBus'
 import { setPluginReaderContext } from '../../plugins/broker'
 import { usePluginPanels } from '../../plugins/runtime'
 import { IPC } from '@shared/ipc'
+import { readerCapabilities } from '@core/domain/readerCapability'
 import { currentTheme, useReaderOpening } from './useReaderOpening'
 import { useReaderParams } from './useReaderParams'
 import { useReaderLinks } from './useReaderLinks'
@@ -92,6 +99,9 @@ export function ReaderFeature({
     stageRef
   })
   const { fullscreen } = useReaderFullscreen({ container, activeFeature, readerBookId })
+  /** 本书格式的渲染能力面（参数栏分组与参数应用口径；见 core/domain/readerCapability.ts） */
+  const capabilities = useMemo(() => readerCapabilities(book?.format), [book])
+  const isFixedPage = capabilities.pdfZoom
 
   /** 触发原地重开（reopenTick bump 的唯一封装；PDF 环境同步与参数路径共用） */
   const requestReopen = useCallback(() => setReopenTick((t) => t + 1), [])
@@ -131,18 +141,25 @@ export function ReaderFeature({
       }
     : null
 
-  /** 改参数：先应用（当场生效）再原子落库（readerSettings；设置页不再写此键，本面板是唯一写者） */
+  /**
+   * 改参数：先应用（当场生效）再原子落库（readerSettings；设置页不再写此键，本面板是唯一写者）。
+   *
+   * R1 调度口径：**连续调节合并、最终值生效、保留落点**——
+   * - PDF 缩放 = `--pdf-zoom`/`--read-width` CSS 变量即时生效（stage 宽随之变化），
+   *   重开由 `usePdfLayoutSync` 的宽度观察器统一接住（350ms 防抖 + 续帧定格 +
+   *   flushLastLocation 保页内落点）——这里**不再直接触发重开**；
+   * - 文字纸宽 = `--read-width` 即时重排（kookit 文字类随容器宽重排），无重开；
+   * - 布局模式 / 烘焙模式是 kookit open 选项 → 落库后重开（唯一仍走重开的参数）。
+   */
   const changeParams = useCallback(
     (patch: Partial<ReaderParams>) => {
       const prev = paramsRef.current
       const next = { ...prev, ...patch }
       paramsRef.current = next
-      applyParams(next, book?.format === 'PDF')
-      // 布局模式是 kookit 渲染配置（open 时消费）→ 落库后重开书（阅读参数分工口径）。
-      // readerMode 已含在本包 patch 里，重开等落库完成再触发，保证重开时读到的是新档位
+      applyParams(next, book?.format ?? null)
       const saved = container.store.patchSetting('readerSettings', {
         readerWidth: next.readerWidth,
-        readerWidthPdf: next.readerWidthPdf,
+        pdfZoom: next.pdfZoom,
         pagePadX: next.pagePadX,
         fontSize: next.fontSize,
         lineHeight: next.lineHeight,
@@ -156,16 +173,6 @@ export function ReaderFeature({
       } else {
         void saved
       }
-      // PDF 改纸宽 = 整页重开填充（纸宽变了 PDF 应当跟着缩放填充）。
-      // kookit PdfRender 用渲染时刻的 clientWidth 定 canvas 像素、无重排入口，
-      // CSS 变量改宽度不会触发重算 —— 原地重开（flushLastLocation 已保位置）是唯一可靠路径；
-      // PDF 专属档位（readerWidthPdf）同样走重开。
-      const widthChanged =
-        (patch.readerWidth !== undefined && patch.readerWidth !== prev.readerWidth) ||
-        (patch.readerWidthPdf !== undefined && patch.readerWidthPdf !== prev.readerWidthPdf)
-      if (book?.format === 'PDF' && widthChanged) {
-        setReopenTick((t) => t + 1)
-      }
       // 烘焙模式切换 = 重开（烘焙随 open 选项下发，与主题切换同一条重开闭环）
       if (
         book?.format === 'PDF' &&
@@ -177,6 +184,60 @@ export function ReaderFeature({
     },
     [container, applyParams, book, paramsRef, setReaderMode]
   )
+
+  /** 当前已知的"适页缩放"快照（適應行的选中态判据；由 fitPage 现算后写入） */
+  const [fitPageZoom, setFitPageZoom] = useState<number | null>(null)
+
+  /**
+   * 「適合整頁」快捷（委托 R1）：渲染宽 = 视口可用高 ÷ 首页纵横比 → 折算成缩放百分比。
+   * 依据 = 适配器 `getFixedPageAspect()`（第一张已渲染页画布的像素比；懒渲染下首页未必在）。
+   * 拿不到纵横比（尚无已渲染页）→ 给人话日志，不编造值。
+   */
+  const fitPage = useCallback(async (): Promise<void> => {
+    const stage = stageRef.current
+    const paper = stage?.parentElement
+    if (!stage || !paper) return
+    try {
+      const aspect = await container.render.getFixedPageAspect()
+      if (!aspect || !Number.isFinite(aspect) || aspect <= 0) {
+        host.pushLog('適合整頁：暫無已渲染頁面可量（翻到有頁面後再試）')
+        return
+      }
+      // base = 当前缩放下的渲染宽 → 视口可用宽；fitW = 可用高 / 纵横比（整页高恰好装满）
+      const baseW = stage.clientWidth / (paramsRef.current.pdfZoom / 100)
+      const availH = paper.clientHeight
+      const fitZoom = Math.round((availH / aspect / baseW) * 100)
+      const clamped = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, fitZoom))
+      setFitPageZoom(clamped)
+      changeParams({ pdfZoom: clamped })
+    } catch (err) {
+      host.pushLog(`適合整頁失敗：${(err as Error).message}`)
+    }
+  }, [container, host, changeParams, paramsRef])
+
+  /**
+   * 目录退让观察（委托 R1：目录先收缩、再退让，正文不再为未呼出工具预留宽度）。
+   * 收缩是纯 CSS（.toc-list 宽 = min(档位, 左侧留白)）；**退让**（留白不足以放下收缩后的
+   * 目录）需要判定值 → 观察舞台与纸列宽度，留白 < 目录收缩下限 → 收起目录（等价 `t` 强隐藏，
+   * 空间恢复自动展开）。旧几何断言（固定让位算式）随本观察一并退役。
+   */
+  const sectionRef = useRef<HTMLElement | null>(null)
+  const [tocYielded, setTocYielded] = useState(false)
+  useEffect(() => {
+    const section = sectionRef.current
+    const stage = stageRef.current
+    if (!section || !stage) return
+    const TOC_MIN_WIDTH = 160 // 目录收缩下限（px）：再小就不成其为目录，转退让
+    const judge = (): void => {
+      const gutter = (section.clientWidth - stage.clientWidth) / 2
+      setTocYielded(gutter < TOC_MIN_WIDTH)
+    }
+    judge()
+    const ro = new ResizeObserver(judge)
+    ro.observe(section)
+    ro.observe(stage)
+    return () => ro.disconnect()
+  }, [book, opening])
 
   /**
    * 插件面板格（契约 = client/plugins/PLUGINS.md）：插件运行时注册的右段格，
@@ -225,6 +286,103 @@ export function ReaderFeature({
   useEffect(() => {
     setCardSlot(document.getElementById('reader-card-slot'))
   }, [])
+
+  // ————— 阅读跳转历史（R4）—————
+  // 每本书独立、会话级线性后退/前进；只记主动跳转（目录/笔记/AI 引文/书内链接）。
+  // 普通滚动翻页、自动恢复、参数重开、房间跟随不经过 navigateTo（调用点纪律）；
+  // 重放（back/forward）持旗标，不再入栈。历史实例在模块登记表（随关标签销毁，
+  // AppShell 关标签路径调 disposeReaderJumpHistory；切域/切标签不串历史）。
+  const replayingRef = useRef(false)
+  const [histTick, setHistTick] = useState(0)
+
+  /** 等跳转落位：location-changed 事件到达后再取位置（600ms 上限，失败按当前位置算） */
+  const waitArrival = useCallback(async (): Promise<void> => {
+    await new Promise<void>((resolve) => {
+      let done = false
+      const finish = (): void => {
+        if (done) return
+        done = true
+        off()
+        window.clearTimeout(timer)
+        // 到位后再让一拍：kookit 跳转的位置上报与渲染落定之间有微任务差
+        window.setTimeout(resolve, 120)
+      }
+      const off = container.render.on('location-changed', () => finish())
+      const timer = window.setTimeout(() => finish(), 600)
+    })
+  }, [container])
+
+  /**
+   * 主动跳转统一入口：捕获跳转源 → 执行 → 确认到达点 → 落账（同位去重/失败回滚在
+   * ReaderJumpHistory.commit）。目录/笔记/AI 引文/书内链接四个入口都走这里。
+   */
+  const navigateTo = useCallback(
+    async (label: string, go: () => Promise<void> | void): Promise<void> => {
+      if (!book || replayingRef.current) return
+      const hist = readerJumpHistoryFor(book.id, book.format)
+      const source = container.render.getPosition()
+      try {
+        await go()
+      } catch (err) {
+        // 跳转抛错（未打开/已作废）= 失败：不入栈（commit 由调用方跳过）
+        host.pushLog(`跳转失败：${(err as Error).message}`)
+        return
+      }
+      await waitArrival()
+      const arrival = container.render.getPosition()
+      const committed = hist.commit(source, arrival, label)
+      if (committed) {
+        host.pushLog(`跳到：${label}`)
+        setHistTick((t) => t + 1)
+      }
+    },
+    [book, container, host, waitArrival]
+  )
+
+  /** 后退/前进（底面按钮经 readerNavBus 到达这里）：重放历史条目，不再入栈 */
+  const jumpReplay = useCallback(
+    async (dir: 'back' | 'forward'): Promise<void> => {
+      if (!book || replayingRef.current || opening) return
+      const hist = readerJumpHistoryFor(book.id, book.format)
+      const entry: JumpEntry | null = dir === 'back' ? hist.back() : hist.forward()
+      if (!entry) return
+      replayingRef.current = true
+      try {
+        await container.render.goToPosition(entry.location)
+        host.pushLog(`返回：${entry.label}`)
+      } catch (err) {
+        host.pushLog(`历史跳转失败：${(err as Error).message}`)
+      } finally {
+        replayingRef.current = false
+        setHistTick((t) => t + 1)
+      }
+    },
+    [book, container, host, opening]
+  )
+
+  // 底面后退/前进（阅读域分流）：注册本书历史的处理器与可用性
+  useEffect(() => {
+    if (!book) {
+      readerNavBus.unregister()
+      return
+    }
+    const hist = readerJumpHistoryFor(book.id, book.format)
+    readerNavBus.register(
+      {
+        back: () => void jumpReplay('back'),
+        forward: () => void jumpReplay('forward')
+      },
+      { canBack: hist.canBack, canForward: hist.canForward }
+    )
+    return () => readerNavBus.unregister()
+  }, [book, histTick, jumpReplay])
+
+  // 书内链接（适配器内部跳转）：起跑哨事件同步派发 → 此刻捕获源位置，落账走 navigateTo
+  useEffect(() => {
+    return container.render.on('link-navigated', ({ href }) => {
+      void navigateTo('書內鏈接', () => waitArrival())
+    })
+  }, [container, navigateTo, waitArrival])
 
   /**
    * 阅读上下文句柄（插件契约 v1.1）：插件格经 `ctx.reader` 拿"此刻在读什么"与溯源跳回。
@@ -282,21 +440,24 @@ export function ReaderFeature({
         })
       },
       jumpToQuote: async (exact, chapterIndex) => {
-        // 弱锚点路径（同笔记面板）：按引文重锚，失败退回章级直接跳
-        const base = container.render.getPosition()
-        const anchor: TextAnchor = {
-          norm: {
-            chapterIndex: chapterIndex ?? base.chapterDocIndex,
-            progression: 0,
-            quote: { exact, prefix: '', suffix: '' }
-          },
-          fragment: null
-        }
-        const remeasured = await container.render.remeasureAnchor(anchor).catch(() => null)
-        await container.render.resolveAnchor(remeasured ?? anchor)
+        // 弱锚点路径（同笔记面板）：按引文重锚，失败退回章级直接跳。
+        // AI 引文 = 主动跳转 → 记入本书跳转历史（R4）
+        await navigateTo('AI 引文', async () => {
+          const base = container.render.getPosition()
+          const anchor: TextAnchor = {
+            norm: {
+              chapterIndex: chapterIndex ?? base.chapterDocIndex,
+              progression: 0,
+              quote: { exact, prefix: '', suffix: '' }
+            },
+            fragment: null
+          }
+          const remeasured = await container.render.remeasureAnchor(anchor).catch(() => null)
+          await container.render.resolveAnchor(remeasured ?? anchor)
+        })
       }
     }
-  }, [book, toc, container])
+  }, [book, toc, container, navigateTo])
 
   // 阅读上下文注册进插件信关（v2 沙箱模型）：插件的 ctx.reader / notes.read 由 broker
   // 按**当前注册**路由——换书即换注册（問 的对话经 api.storage 跨书持久，书换对话不换）。
@@ -342,18 +503,16 @@ export function ReaderFeature({
   )
 
   /** 目录跳转：透传到渲染层 goToChapter（chapterDocIndex 标尺）。
-   *  ⚠ **不收起目录**（目录默认展示，只有用户主动才隐藏）。 */
+   *  ⚠ **不收起目录**（目录默认展示，只有用户主动才隐藏）。
+   *  主动跳转 → 记入本书的跳转历史（R4，见 navigateTo）。 */
   const jumpChapter = useCallback(
     async (row: TocRow) => {
       if (row.chapterDocIndex === undefined || !book || opening) return
-      try {
-        await container.render.goToChapter(row.chapterDocIndex)
-        host.pushLog(`跳到：${row.label}`)
-      } catch (err) {
-        host.pushLog(`跳转失败：${(err as Error).message}`)
-      }
+      await navigateTo(`目錄：${row.label}`, () =>
+        container.render.goToChapter(row.chapterDocIndex as number)
+      )
     },
-    [container, book, opening, host]
+    [book, opening, navigateTo]
   )
 
   /**
@@ -393,7 +552,11 @@ export function ReaderFeature({
       if (readerMode === 'scroll') {
         if ((e.target as HTMLElement).closest('.reader-stage')) return
         const stage = stageRef.current
-        if (stage) stage.scrollTop += e.deltaY
+        if (!stage) return
+        stage.scrollTop += e.deltaY
+        // 固定页缩放超宽 → 纸容器横向滚动（委托 R1"超宽可横向查看，左右内容均须可达"：
+        // 触控板横扫 / Shift+滚轮的 deltaX 显式落给纸容器；滚轮竖向仍归正文列）
+        if (e.deltaX !== 0) stage.parentElement?.scrollBy({ left: e.deltaX })
         return
       }
       turnByWheel(e.deltaY)
@@ -567,6 +730,7 @@ export function ReaderFeature({
 
   return (
     <section
+      ref={sectionRef}
       className="relative h-full select-none"
       onWheel={onReaderWheel}
       // 宿主区（页边留白、点击带）的右键：正文内的右键走适配器的 context-menu 事件
@@ -582,8 +746,9 @@ export function ReaderFeature({
       }}
     >
       {/* 全屏纸（纸色铺满内容区）；正文列是它的子元素（宿主容器 = 正文列，见 styles.css .reader-stage）。
-          滚轮接管在整个 section 上（含左右点击翻页带），见 onReaderWheel 注释 */}
-      <div className="reader-paper absolute inset-0">
+          滚轮接管在整个 section 上（含左右点击翻页带），见 onReaderWheel 注释。
+          固定页缩放可超出视口 → 纸容器横向滚动（.reader-paper--scrollx） */}
+      <div className={`reader-paper absolute inset-0${isFixedPage ? ' reader-paper--scrollx' : ''}`}>
         {/* 正文列：id 是 kookit 硬编码契约；列宽 = --read-width（设置写入）→ 决定一行多长 */}
         <div className="reader-stage" id="page-area" ref={stageRef} />
       </div>
@@ -608,12 +773,13 @@ export function ReaderFeature({
       {/* 目录内嵌件 + 右欄卡片页 */}
       {book && (
         <ReaderRail
-          tocOpen={tocOpen}
+          tocOpen={tocOpen && !tocYielded}
+          tocYielded={tocYielded}
           onTocToggle={() => setTocOpen((v) => !v)}
           tocRows={toc}
           onTocJump={(r) => void jumpChapter(r)}
           notes={notes}
-          onNoteJump={(n) => void jumpNote(n)}
+          onNoteJump={(n) => void navigateTo(`筆記：${n.anchor.norm.quote.exact.slice(0, 12) || '劃線'}`, () => jumpNote(n))}
           onNoteRemove={(n) => void removeNote(n)}
           onNoteEdit={editNote}
           activeChapter={currentChapter}
@@ -622,10 +788,12 @@ export function ReaderFeature({
           onControlsToggle={() => setControlsOpen((v) => !v)}
           params={params}
           onParamsChange={changeParams}
+          capabilities={capabilities}
+          onFitPage={() => void fitPage()}
+          fitPageZoom={fitPageZoom}
           rightPanel={rightPanel}
           onRightPanelChange={setRightPanel}
           chat={railChat}
-          isPdf={book?.format === 'PDF'}
           pluginPanels={pluginPanels}
           cardSlot={cardSlot}
         />

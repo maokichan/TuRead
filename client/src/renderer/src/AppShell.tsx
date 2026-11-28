@@ -23,6 +23,7 @@ import { mountDebugBridge } from './dev/debugBridge'
 import { loadPlugins } from './plugins/runtime'
 import { ChromeControls } from './components/ChromeControls'
 import { TagRail, type ReaderTabItem } from './components/TagRail'
+import { disposeReaderJumpHistory } from './features/ReaderFeature/readerJumpHistory'
 import { ContextMenu } from './components/ContextMenu'
 import { FeatureCard } from './components/FeatureCard'
 import { CommandPalette } from './components/CommandPalette'
@@ -40,6 +41,7 @@ import { runLinkProbe } from './dev/linkProbe'
 import { runDemoProbe } from './dev/demoProbe'
 import { runPdfNoteProbe } from './dev/pdfNoteProbe'
 import { runPdfBakeProbe } from './dev/pdfBakeProbe'
+import { runPdfFlashProbe } from './dev/pdfFlashProbe'
 import { runRoomProbe } from './dev/roomProbe'
 import { runRoomPeer } from './dev/roomPeer'
 
@@ -188,6 +190,8 @@ export default function AppShell(): React.JSX.Element {
        */
       closeReader: () => {
         const finish = () => {
+          const closing = readerBookIdRef.current
+          if (closing) disposeReaderJumpHistory(closing) // 关标签销毁跳转历史（R4）
           const tabs = readerTabsRef.current
           const idx = tabs.findIndex((t) => t.editionId === readerBookIdRef.current)
           const next = tabs.filter((t) => t.editionId !== readerBookIdRef.current)
@@ -228,6 +232,7 @@ export default function AppShell(): React.JSX.Element {
           host.closeReader()
           return
         }
+        disposeReaderJumpHistory(editionId) // 关后台标签销毁跳转历史（R4）
         const next = readerTabsRef.current.filter((t) => t.editionId !== editionId)
         readerTabsRef.current = next
         setReaderTabs(next)
@@ -246,6 +251,11 @@ export default function AppShell(): React.JSX.Element {
   const closeOtherReaderTabs = useCallback(
     (keepId: string) => {
       if (readerTabsRef.current.length <= 1) return
+      for (const t of readerTabsRef.current) {
+        if (t.editionId !== keepId && t.editionId !== readerBookIdRef.current) {
+          disposeReaderJumpHistory(t.editionId) // 关其他标签销毁各自历史（R4）
+        }
+      }
       const keep = readerTabsRef.current.filter((t) => t.editionId === keepId)
       readerTabsRef.current = keep
       setReaderTabs(keep)
@@ -286,6 +296,10 @@ export default function AppShell(): React.JSX.Element {
     }
     if (window.turead.devProbe === 'pdf-bake') {
       runPdfBakeProbe(container, host)
+      return
+    }
+    if (window.turead.devProbe === 'pdf-flash') {
+      runPdfFlashProbe(container, host)
       return
     }
     if (window.turead.devProbe === 'room') {

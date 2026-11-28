@@ -133,6 +133,11 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   private strokeNotesById = new Map<string, Note>()
   /** 几何标注捕获器（框選/記號筆一次性拖曳；PDF 专用） */
   private readonly geom: PdfGeomCapturer
+  /** R3 闪白修复①：页画布烘焙观察器（外层文档 + 逐子文档两级；生命周期随 renderTo/close） */
+  private bakeWatchOuter: MutationObserver | null = null
+  private readonly bakeWatchInner = new Map<Document, MutationObserver>()
+  /** 已烘焙画布记账（WeakSet：reload 换新画布对象即自然出账，重复烘焙与漏换新画布都防住） */
+  private readonly bakedCanvases = new WeakSet<HTMLCanvasElement>()
 
   constructor(readFile: ReadBookFile) {
     super()
@@ -223,6 +228,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
 
   async close(): Promise<void> {
     this.openToken++ // 作废仍在进行的 open
+    this.teardownPdfBakeWatch()
     this.clearScrollWatch()
     this.detachSelectionWatch()
     this.detachLinkWatch()
@@ -303,6 +309,15 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       const iframe = element.querySelector('iframe')
       const doc = iframe?.contentDocument
       if (iframe && doc?.body) {
+        // R3 闪白修复②：页 iframe 的 about:blank 白底窗口封口——`createPDFIframe` 先挂
+        // iframe，页内容经一次异步 fetch 才填入，窗口期 Chromium 对空白 iframe 初始白底。
+        // 把 iframe 元素背景钉在纸色上（取宿主 --page-bg 内联；换主题本就要重开，不虑失配），
+        // 空白期透出的就是纸色。全模式生效（分页模式同样建子 iframe）。
+        const paper = readCssVar('--page-bg') || '#ffffff'
+        const bgStyle = doc.createElement('style')
+        bgStyle.id = 'turead-pdf-iframe-bg'
+        bgStyle.textContent = `iframe[id^="pdf-iframe-"]{background:${paper};}`
+        doc.head.appendChild(bgStyle)
         // PDF 滚动模式页卡边缘：页与页之间要有可见边界 —— 给每页
         // 容器描 1px 纸边（颜色取宿主 --page-edge，随主题；换主题本就要重开，不虑失配）。
         // 先注入后量高：边框 2px/页 要计入 iframe 总高。分页模式页本身占满视口，不注入。
@@ -313,6 +328,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
           style.textContent = `.pdf-container{border:1px solid ${edge};}`
           doc.head.appendChild(style)
         }
+        // R3 闪白修复①：烘焙前移到"画布插入的微任务"（见 setupPdfBakeWatch）
+        this.setupPdfBakeWatch(doc)
         iframe.height = `${doc.body.scrollHeight + 300}px`
       }
     }
@@ -358,27 +375,79 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * （contentDocument）→ 子 iframe `#pdf-iframe-<index>`（contentDocument）→ `#koodoPDFLayer`。
    * ⚠ 页 iframe 不是宿主 DOM 的后代——单跳 querySelector 永远够不到（真机实锤过）。
    * 纸/墨二色取宿主 token（open 时 data-theme 已落）。
+   * ⚠ R3 起 rendered 钩子只是**兜底**：主烘焙在 setupPdfBakeWatch 的观察器里（画布插入的
+   * 微任务，先于可见翻转）——kookit 的 `rendered` 事件经 setTimeout 派发（可见翻转之后的
+   * 下一宏任务），挂在这里必然让合成器先呈现 ≥1 帧未烘焙白页（真机复现实锤）。
    */
   private bakePdfPage(index: number): void {
     if (this.record?.format !== 'PDF') return
     const outer = this.element?.querySelector<HTMLIFrameElement>('iframe')
     const sub = outer?.contentDocument?.querySelector<HTMLIFrameElement>(`iframe[id="pdf-iframe-${index}"]`)
     const docLayer = sub?.contentDocument?.querySelector('#koodoPDFLayer')
-    console.warn(`[render] bake: idx=${index} fmt=${this.record?.format} theme=${this.theme} mode=${this.bakeMode} layer=${Boolean(docLayer)} el=${Boolean(this.element)}`)
     if (!docLayer) return
+    this.bakeDocLayerCanvases(docLayer)
+  }
+
+  /** 烘焙一层里全部主画布（跳过 fabric 批注画布与已烘焙画布——reload 换新画布会再入烤） */
+  private bakeDocLayerCanvases(docLayer: Element): void {
     const colors = { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text') }
     for (const canvas of Array.from(docLayer.querySelectorAll<HTMLCanvasElement>('canvas'))) {
       if (canvas.classList.contains('fabric')) continue
-      try {
-        const ctx2d = canvas.getContext('2d')
-        if (!ctx2d) continue
-        const image = ctx2d.getImageData(0, 0, canvas.width, canvas.height)
-        bakePagePixels(image.data, { theme: this.theme, mode: this.bakeMode, colors })
-        ctx2d.putImageData(image, 0, 0)
-      } catch (err) {
-        console.warn('[render] PDF 烘焙失败（跳过该画布）：', err)
-      }
+      this.bakeCanvas(canvas, colors)
     }
+  }
+
+  /** 单画布烘焙（幂等：WeakSet 记账——同一画布不重复烤；replaceChildren 换新画布即新对象，会再入烤） */
+  private bakeCanvas(canvas: HTMLCanvasElement, colors: { paper: string; ink: string }): void {
+    if (this.bakedCanvases.has(canvas)) return
+    try {
+      const ctx2d = canvas.getContext('2d')
+      if (!ctx2d) return
+      const image = ctx2d.getImageData(0, 0, canvas.width, canvas.height)
+      bakePagePixels(image.data, { theme: this.theme, mode: this.bakeMode, colors })
+      ctx2d.putImageData(image, 0, 0)
+      this.bakedCanvases.add(canvas)
+    } catch (err) {
+      console.warn('[render] PDF 烘焙失败（跳过该画布）：', err)
+    }
+  }
+
+  /**
+   * R3 闪白修复①：**烘焙观察器**——把像素烘焙从"rendered 事件（setTimeout 之后的宏任务）"
+   * 前移到**画布插入的微任务**。时序依据：kookit `handleRenderPDFChapter` 里 canvas 由 pdf.js
+   * 画完才 `replaceChildren` 进文档（此刻 docLayer 仍 hidden），可见翻转在其后的独立语句——
+   * 观察器微任务在两次批改之间运行，画布**在可见之前就已烤好**，合成器拿不到未烘焙帧。
+   * 结构：外层文档观察器发现新页 iframe → 给子文档挂二级观察器 → 任何批改到达即按当前
+   * DOM 状态烘焙未烤画布（懒渲染/预渲染/reload 统一覆盖）。rendered 钩子的 bakePdfPage
+   * 保留为兜底（幂等，WeakSet 去重）。
+   */
+  private setupPdfBakeWatch(outerDoc: Document): void {
+    this.teardownPdfBakeWatch()
+    this.bakeWatchOuter = new MutationObserver(() => {
+      for (const el of Array.from(outerDoc.querySelectorAll('iframe[id^="pdf-iframe-"]'))) {
+        const subDoc = (el as HTMLIFrameElement).contentDocument
+        if (!subDoc || this.bakeWatchInner.has(subDoc)) continue
+        const obs = new MutationObserver(() => {
+          const docLayer = subDoc.querySelector('#koodoPDFLayer')
+          if (docLayer) this.bakeDocLayerCanvases(docLayer)
+        })
+        obs.observe(subDoc, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style']
+        })
+        this.bakeWatchInner.set(subDoc, obs)
+      }
+    })
+    this.bakeWatchOuter.observe(outerDoc, { childList: true, subtree: true })
+  }
+
+  private teardownPdfBakeWatch(): void {
+    this.bakeWatchOuter?.disconnect()
+    this.bakeWatchOuter = null
+    for (const obs of this.bakeWatchInner.values()) obs.disconnect()
+    this.bakeWatchInner.clear()
   }
 
   private async applyStoredTheme(): Promise<void> {
@@ -390,6 +459,25 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     // ⚠ 注意：**排版参数（纸内边距）与主题无关，任何主题下都要注入** ——
     // 颜色部分四主题都注入（浅色范围 = 底色+文字色，见 readerCss.ts ③），不是整份样式照搬。
     rendition.setStyle(buildReaderCss(this.theme, this.typography))
+  }
+
+  /**
+   * 固定页（PDF）首页纵横比（委托 R1「適合整頁」的判据）：按 DOM 顺序找到**第一张已渲染**
+   * 的页画布（懒渲染下首页未必在），取像素尺寸比。三跳遍历同 bakePdfPage（页 iframe 不是
+   * 宿主 DOM 后代）。没有已渲染页 / 非固定页 → null（调用方给人话提示）。
+   */
+  async getFixedPageAspect(): Promise<number | null> {
+    if (this.record?.format !== 'PDF') return null
+    const outer = this.element?.querySelector<HTMLIFrameElement>('iframe')
+    const subs =
+      outer?.contentDocument?.querySelectorAll<HTMLIFrameElement>('iframe[id^="pdf-iframe-"]') ?? []
+    for (const sub of Array.from(subs)) {
+      const canvas = sub.contentDocument?.querySelector<HTMLCanvasElement>(
+        '#koodoPDFLayer canvas:not(.fabric)'
+      )
+      if (canvas && canvas.width > 0 && canvas.height > 0) return canvas.height / canvas.width
+    }
+    return null
   }
 
   async next(): Promise<void> {
@@ -774,6 +862,9 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       this.emit('link-external', { href })
       return
     }
+    // 内部跳转起跑哨（R4 跳转历史）：同步派发（TypedEmitter）——监听方此刻还能拿到
+    // 跳转前的位置作为"跳转源"；导航成败由监听方按到达点判定（失败不入栈）。
+    this.emit('link-navigated', { href })
     try {
       const hashAt = href.indexOf('#')
       if (hashAt === -1) {

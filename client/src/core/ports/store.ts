@@ -138,6 +138,16 @@ export interface ILibraryStore {
   listHoldings(libraryId: string): Promise<Holding[]>
   /** 标记「来源缺失」（映射库扫描对账的产物；**只影响可见性**） */
   setHoldingMissing(libraryId: string, editionId: string, missing: boolean): Promise<void>
+  /**
+   * 写收录的源文件 stat 快照（size+mtime；`ScanService` 在成功读入/确认未变化后调用）——
+   * 下次对账用它跳过未变化文件的整文件重读。**只动这两列**，不碰收录的其他字段
+   * （path/missing 的更新走 `addHolding`/`setHoldingMissing`，各走各的口子）。
+   */
+  setHoldingScanStat(
+    libraryId: string,
+    editionId: string,
+    stat: { size: number; mtimeMs: number }
+  ): Promise<void>
   /** 全部被收录的 edition（去重）——"全部书"顶层视角的读模型 */
   listAllHeldEditions(): Promise<EditionRecord[]>
 

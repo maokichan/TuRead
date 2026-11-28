@@ -19,7 +19,17 @@
 
 **导入**：文字按钮「導入」→ 小菜单「导入文件…/导入文件夹…」（Electron 不允许文件与目录同框选择，
 upstream issue #26885）；「含子文件夹」持久化 `librarySettings.importRecursive`；批量串行 + 进度 +
-可取消；失败逐条进日志；指纹去重持续生效；递归扫描上限 2000 本 / 12 层。
+可取消；失败逐条进日志；指纹去重持续生效；递归扫描上限 2000 本 / 12 层（命中即截断并**显式上报**，
+`EbookListing` 完整性语义见 [ports.md](../contracts/ports.md)）。
+
+**扫描对账（R5）**：手动「掃描」= `scanLibrary`（总是执行）；自动触发（进入映射库 / 回书库域 /
+窗口回焦点）= `reconcile`（**节流 10s + 同库单飞合并**，干净对账不打扰界面、有变化才重载层级）。
+一致性三纪律：① 缺失判定按**导入后的最终状态**（重读 holdings——同指纹移动已把收录指向新路径，
+不用扫描前旧路径快照再标缺失）；② 缺失判定**只对覆盖范围成立**（`coveredDirs`；根离线抛
+`BizError` 且缺失状态原样保留；截断/局部失败的范围保留原状态并给人话）；③ **未变化文件跳过
+整文件重读**（holdings 上的 stat 快照 `file_size/file_mtime` 比对，`ScanService` 写）。
+浏览健壮性：当前子目录被移动/删除 → `pathExists` 探测后回退最近仍有效祖先或库根（面包屑一次
+导航入历史栈）；点击旧书卡恰逢来源消失 → 打开失败按错误二分通道给人话弹窗（收录/笔记/进度保留）。
 
 **封面管线**：canvas 生成缩略图（目标宽 400px、JPEG q0.82，157KB 原图 → 38KB 实测）→
 `userData/covers/<bookId>.jpg`，`coverPath` 只存文件名——字节绝不进 JSON；渲染侧经 IPC 取字节 →
@@ -66,4 +76,8 @@ Blob → objectURL（CSP 放行 `blob:`），模块级缓存。提取时机 = �
 
 `dev/libraryProbe.ts`（TUREAD_DEV_PROBE=library，多库/收录/edition 复用断言）·
 [`scripts/style-gallery/`](../../scripts/style-gallery)（BookRow/BookTile/LibraryToolbar/FittedTitle 样张 + smoke）·
-单测 `CoverQueue.test.ts` / `ImportQueue.test.ts` · 渲染自检 `dev/selfCheck.ts` 的导入步。
+单测 `CoverQueue.test.ts` / `ImportQueue.test.ts` / **`ScanService.test.ts`**（R5 对账判据：同指纹移动不误标、
+覆盖范围收敛、未变化跳过、根离线保留、节流/单飞合并，临时目录夹具）/
+**[`src/main/fs/collectEbooks.test.ts`](../../src/main/fs/collectEbooks.test.ts)**（遍历完整性语义）·
+渲染自检 `dev/selfCheck.ts` 的导入步。stat 快照列（`file_size/file_mtime`）的真链路验证随
+library 探针 + 隔离 userData 跑（better-sqlite3 是 Electron ABI，vitest 不开真库）。

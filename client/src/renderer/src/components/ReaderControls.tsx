@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import type { PdfBakeMode } from '@core/domain/types'
+import type { ReaderCapabilities } from '@core/domain/readerCapability'
 import { paintVeil as paintVeilImpl } from './veil'
 
 /**
@@ -13,8 +14,11 @@ import { paintVeil as paintVeilImpl } from './veil'
  *   不用静态灰字。
  * - **内容统一中间对齐**：标签与选项都居中。
  * - **容器全透明**（与目录同一语言），行间用发丝分割线。
- * - 档位只是**呈现**：回调交出的是**数值**（字号 px / 行距倍数 / 段距 px / 纸宽 px / 内边距 px），
- *   缺省档 = 该参数**不注入**（尊重书自带排版）。
+ * - **按能力分组**（委托 R2）：面板行按 `ReaderCapabilities` 呈现——只显示该格式真正
+ *   支持的控制（PDF 固定页位图没有字号/行距/段距；漫画图页没有排版三件；依据 =
+ *   core/domain/readerCapability.ts 的渲染实现分组，不凭扩展名编造）。
+ * - **连续数值 + 精确输入**（委托 R1）：纸宽（重排）与缩放（PDF）= 步进按钮 + 数字输入行，
+ *   步长/范围见各自常量；预设只作快捷入口（PDF 的适宽/适页）。
  * - 组件是**纯 props**（值 + 回调），状态与持久化归 ReaderFeature —— 也方便样式样张直接复用。
  */
 export interface ReaderParams {
@@ -26,10 +30,10 @@ export interface ReaderParams {
   paragraphSpacing: number | null
   /** 纸内边距 px（宿主 token --page-pad-x） */
   pagePadX: number
-  /** 纸宽 px（宿主 token --read-width；文字类消费） */
+  /** 纸宽 px（宿主 token --read-width；重排类消费，连续调节） */
   readerWidth: number
-  /** **PDF 专属**纸宽 px（PDF 时面板显示这一行、`--read-width` 换用它；改 = 重开书） */
-  readerWidthPdf: number
+  /** **PDF 固定页缩放**百分比（100 = 适合宽度；渲染宽 = 视口可用宽 × zoom/100） */
+  pdfZoom: number
   /** 布局模式（kookit 渲染配置，**改 = 重开书生效**）。2026-09-13 用户定：从设置页移入参数栏（单一写者） */
   readerMode: ReaderModeValue
   /** **PDF 专属**烘焙模式（pdfBake.ts：保留色彩 = 各主题既定 profile；僅亮度 = 亮度映射到纸↔墨轴。改 = 重开书生效） */
@@ -44,10 +48,22 @@ export const DEFAULT_READER_PARAMS: ReaderParams = {
   paragraphSpacing: null,
   pagePadX: 44,
   readerWidth: 760,
-  readerWidthPdf: 1080,
+  pdfZoom: 100,
   readerMode: 'scroll',
   pdfBakeMode: 'color'
 }
+
+/** 纸宽可调范围（委托 R1：解除固定三档上限；范围/步长 = 执行者实测定）：
+ * 下限保住可读行长，上限覆盖大屏整页精读；步长 20px 让步进有手感、输入框不受限。 */
+export const READER_WIDTH_MIN = 360
+export const READER_WIDTH_MAX = 2400
+export const READER_WIDTH_STEP = 20
+
+/** PDF 缩放范围（%）：50% 缩小看整页梗概，400% 覆盖"现有最大档之后仍要继续放大"的验收
+ * （《斯图尔特微积分》小字样书：视口 1/4 宽的页面文字要能看清）；步长 5%。 */
+export const PDF_ZOOM_MIN = 50
+export const PDF_ZOOM_MAX = 400
+export const PDF_ZOOM_STEP = 5
 
 interface Option<T> {
   value: T
@@ -79,19 +95,6 @@ const PAGE_PAD: Option<number>[] = [
   { value: 24, label: '窄' },
   { value: 44, label: '中' },
   { value: 72, label: '寬' }
-]
-
-const READER_WIDTHS: Option<number>[] = [
-  { value: 620, label: '窄' },
-  { value: 760, label: '中' },
-  { value: 920, label: '寬' }
-]
-
-/** PDF 专属档位：PDF 是位图页，比文字列宽才舒服（2026-10-02 用户定"纸宽应进一步扩大"） */
-const READER_WIDTHS_PDF: Option<number>[] = [
-  { value: 840, label: '窄' },
-  { value: 1080, label: '中' },
-  { value: 1320, label: '寬' }
 ]
 
 const READER_MODES: Option<ReaderModeValue>[] = [
@@ -134,17 +137,92 @@ function Row<T>({ label, options, value, onPick }: {
   )
 }
 
+/**
+ * 连续数值行（委托 R1）：步进按钮 + **精确输入**（数字框）+ 单位。
+ * 输入越界即钳到范围（blur/Enter 提交时）；空/乱输入 = 还原当前值。
+ * ⚠ 输入框是**非受控**（defaultValue + key=value）：受控模型会在任何无关重渲染时
+ * 把进行中的键入打回 prop 值；key 让外部改值（适宽/适页快捷）可靠同步进输入框。
+ * 视觉同 Row 语汇（无边框文字按钮；输入框透明底、accent 光标）。
+ */
+function StepRow({ label, value, min, max, step, unit, onCommit }: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step: number
+  unit: string
+  onCommit: (v: number) => void
+}): React.JSX.Element {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const clamp = (v: number): number => Math.min(max, Math.max(min, v))
+  const commitInput = (): void => {
+    const el = inputRef.current
+    if (!el) return
+    const parsed = Number.parseInt(el.value, 10)
+    if (Number.isFinite(parsed)) onCommit(clamp(parsed))
+    else el.value = String(value) // 乱输入 = 还原当前值
+  }
+  return (
+    <section className="reader-controls__field">
+      <span className="reader-controls__label">{label}</span>
+      <div className="reader-controls__options reader-controls__stepper">
+        <button
+          className="text-action"
+          aria-label={`減少${label}`}
+          onClick={() => onCommit(clamp(value - step))}
+        >
+          −
+        </button>
+        <input
+          key={value}
+          ref={inputRef}
+          className="reader-controls__num"
+          inputMode="numeric"
+          defaultValue={String(value)}
+          aria-label={`${label}精確輸入`}
+          onChange={(e) => {
+            // 只挡非数字字符（直改 DOM，不触发重渲染——提交见 blur/Enter）
+            e.target.value = e.target.value.replace(/[^0-9]/g, '')
+          }}
+          onBlur={commitInput}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              commitInput()
+              inputRef.current?.blur()
+            }
+          }}
+        />
+        <span className="reader-controls__unit">{unit}</span>
+        <button
+          className="text-action"
+          aria-label={`增加${label}`}
+          onClick={() => onCommit(clamp(value + step))}
+        >
+          +
+        </button>
+      </div>
+      <span className="reader-controls__veil" aria-hidden="true" />
+    </section>
+  )
+}
+
 interface ReaderControlsProps {
   params: ReaderParams
   onChange: (patch: Partial<ReaderParams>) => void
-  /** 当前书是否 PDF：PDF 时「紙寬」行显示专属档位（readerWidthPdf） */
-  isPdf?: boolean
+  /** 当前书格式的能力面（按渲染实现分组；见 core/domain/readerCapability.ts） */
+  capabilities: ReaderCapabilities
+  /** 「適合整頁」：由 Feature 解析首页纵横比后算出缩放值（适配器没有现成入口时给人话日志） */
+  onFitPage: () => void
+  /** 当前已知的"适页缩放"快照（Feature 侧缓存；null = 尚未算过 → 適應行不亮适页选中态） */
+  fitPageZoom: number | null
 }
 
 export function ReaderControls({
   params,
   onChange,
-  isPdf
+  capabilities,
+  onFitPage,
+  fitPageZoom
 }: ReaderControlsProps): React.JSX.Element {
   const boxRef = useRef<HTMLDivElement | null>(null)
 
@@ -172,43 +250,88 @@ export function ReaderControls({
       onMouseLeave={() => paint(null, null)}
     >
       <div className="reader-controls__body">
-        <Row
-          label="字號"
-          options={FONT_SIZES}
-          value={params.fontSize}
-          onPick={(v) => onChange({ fontSize: v })}
-        />
-        <Row
-          label="行距"
-          options={LINE_HEIGHTS}
-          value={params.lineHeight}
-          onPick={(v) => onChange({ lineHeight: v })}
-        />
-        <Row
-          label="段距"
-          options={PARAGRAPH_SPACING}
-          value={params.paragraphSpacing}
-          onPick={(v) => onChange({ paragraphSpacing: v })}
-        />
-        <Row
-          label="紙寬"
-          options={isPdf ? READER_WIDTHS_PDF : READER_WIDTHS}
-          value={isPdf ? params.readerWidthPdf : params.readerWidth}
-          onPick={(v) => onChange(isPdf ? { readerWidthPdf: v } : { readerWidth: v })}
-        />
-        <Row
-          label="內邊距"
-          options={PAGE_PAD}
-          value={params.pagePadX}
-          onPick={(v) => onChange({ pagePadX: v })}
-        />
-        <Row
-          label="佈局"
-          options={READER_MODES}
-          value={params.readerMode}
-          onPick={(v) => onChange({ readerMode: v })}
-        />
-        {isPdf && (
+        {capabilities.pdfZoom && (
+          <>
+            <StepRow
+              label="縮放"
+              value={params.pdfZoom}
+              min={PDF_ZOOM_MIN}
+              max={PDF_ZOOM_MAX}
+              step={PDF_ZOOM_STEP}
+              unit="%"
+              onCommit={(v) => onChange({ pdfZoom: v })}
+            />
+            <Row
+              label="適應"
+              options={[
+                { value: 'width' as const, label: '適合寬度' },
+                { value: 'page' as const, label: '適合整頁' }
+              ]}
+              value={
+                params.pdfZoom === 100
+                  ? 'width'
+                  : fitPageZoom != null && Math.abs(params.pdfZoom - fitPageZoom) < 0.5
+                    ? 'page'
+                    : 'custom'
+              }
+              onPick={(v) => {
+                if (v === 'width') onChange({ pdfZoom: 100 })
+                else if (v === 'page') onFitPage()
+                // custom 无独立语义：用户用步进/输入改出非快捷值即自动呈现
+              }}
+            />
+          </>
+        )}
+        {capabilities.paperWidth && (
+          <StepRow
+            label="紙寬"
+            value={params.readerWidth}
+            min={READER_WIDTH_MIN}
+            max={READER_WIDTH_MAX}
+            step={READER_WIDTH_STEP}
+            unit="px"
+            onCommit={(v) => onChange({ readerWidth: v })}
+          />
+        )}
+        {capabilities.typography && (
+          <>
+            <Row
+              label="字號"
+              options={FONT_SIZES}
+              value={params.fontSize}
+              onPick={(v) => onChange({ fontSize: v })}
+            />
+            <Row
+              label="行距"
+              options={LINE_HEIGHTS}
+              value={params.lineHeight}
+              onPick={(v) => onChange({ lineHeight: v })}
+            />
+            <Row
+              label="段距"
+              options={PARAGRAPH_SPACING}
+              value={params.paragraphSpacing}
+              onPick={(v) => onChange({ paragraphSpacing: v })}
+            />
+          </>
+        )}
+        {capabilities.pagePad && (
+          <Row
+            label="內邊距"
+            options={PAGE_PAD}
+            value={params.pagePadX}
+            onPick={(v) => onChange({ pagePadX: v })}
+          />
+        )}
+        {capabilities.layout && (
+          <Row
+            label="佈局"
+            options={READER_MODES}
+            value={params.readerMode}
+            onPick={(v) => onChange({ readerMode: v })}
+          />
+        )}
+        {capabilities.bake && (
           <Row
             label="烘焙"
             options={BAKE_MODES}

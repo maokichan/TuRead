@@ -35,6 +35,7 @@ import { EditorState } from '@codemirror/state'
 import { ReadingStatsView } from '@renderer/components/ReadingStats'
 import type { ReadDayMinutes, TopReadEdition } from '@core/domain/types'
 import { DEFAULT_READER_PARAMS, type ReaderParams } from '@renderer/components/ReaderControls'
+import { readerCapabilities, type ReaderCapabilities } from '@core/domain/readerCapability'
 import { StatePill } from '@renderer/components/StatePill'
 import { ChatLog } from '@renderer/components/ChatLog'
 import { MemberList } from '@renderer/components/MemberList'
@@ -690,6 +691,11 @@ export function Gallery(): React.JSX.Element {
             withChat
             rightPanel="chat"
           />
+          <RailDemo
+            label="固定頁（PDF）參數卡片（縮放/適應/佈局/烘焙——排版項按能力隱藏）"
+            controlsOpen
+            caps={readerCapabilities('PDF')}
+          />
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-6">
           <StatePill state="connected" />
@@ -874,7 +880,8 @@ function RailDemo({
   controlsOpen = false,
   activeChapter = 12,
   rightPanel = 'params',
-  withChat = false
+  withChat = false,
+  caps = readerCapabilities('EPUB')
 }: {
   label: string
   leftOpen?: boolean
@@ -885,6 +892,8 @@ function RailDemo({
   rightPanel?: CardPageKind
   /** 是否带聊天室（= 经房间进入的这本书；不带则卡片页族不出现「聊天」页签） */
   withChat?: boolean
+  /** 参数面板按渲染能力分组（委托 R2）：演示 PDF 固定页参数时传 PDF 的能力面 */
+  caps?: ReaderCapabilities
 }): React.JSX.Element {
   const [tocOpen, setTocOpen] = useState(leftOpen)
   const [ctlOpen, setCtlOpen] = useState(controlsOpen)
@@ -934,7 +943,7 @@ function RailDemo({
                （见 styles.css 的 .reader-stage 与 smoke.cjs 的 paperClearOk）。
                ⚠ **这里必须钉 --page-w**：真机算式锚定视口（100vw），演示框不是视口，
                不钉就会量出窗口级的纸宽 */
-            '--page-w': '172px',
+            '--page-w': '150px',
             '--rail-panel-w': '120px',
             /* 左垂挂的高度上限（卡片页是全高兄弟卡，不再吃这个 token） */
             '--rail-panel-h': '260px'
@@ -960,6 +969,9 @@ function RailDemo({
             onControlsToggle={() => setCtlOpen((v) => !v)}
             params={params}
             onParamsChange={(patch) => setParams((p) => ({ ...p, ...patch }))}
+            capabilities={caps}
+            onFitPage={noop}
+            fitPageZoom={null}
             notes={NOTES}
             onNoteJump={noop}
             onNoteRemove={noop}

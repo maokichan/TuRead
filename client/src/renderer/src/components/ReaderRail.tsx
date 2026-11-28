@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatMessage, Note } from '@core/domain/types'
+import type { ReaderCapabilities } from '@core/domain/readerCapability'
 import type { TocRow } from './TocPanel'
 import { TocPanel } from './TocPanel'
 import { NotesPanel } from './NotesPanel'
@@ -47,6 +48,8 @@ export interface RailChatProps {
 
 interface ReaderRailProps {
   tocOpen: boolean
+  /** 目录已"退让"（正文占满、留白容不下收缩后的目录）：收起目录（空间恢复自动展开） */
+  tocYielded?: boolean
   onTocToggle: () => void
   tocRows: TocRow[]
   onTocJump: (row: TocRow) => void
@@ -55,6 +58,12 @@ interface ReaderRailProps {
   onControlsToggle: () => void
   params: ReaderParams
   onParamsChange: (patch: Partial<ReaderParams>) => void
+  /** 本书渲染能力面（参数面板按它分组呈现；见 core/domain/readerCapability.ts） */
+  capabilities: ReaderCapabilities
+  /** 「適合整頁」快捷回调（Feature 解析首页纵横比后折算缩放） */
+  onFitPage: () => void
+  /** 当前已知的适页缩放快照（適應行选中态判据） */
+  fitPageZoom: number | null
   notes: Note[]
   onNoteJump: (note: Note) => void
   onNoteRemove: (note: Note) => void
@@ -69,8 +78,6 @@ interface ReaderRailProps {
   onRightPanelChange: (kind: CardPageKind) => void
   /** 聊天室数据；null = 这本书没有房间会话 → 卡片页族不出现「聊天」页签 */
   chat: RailChatProps | null
-  /** 当前书是否 PDF：参数面板「紙寬」行换用 PDF 专属档位 */
-  isPdf?: boolean
   /** 已启用的插件面板格（页签追加在參數/筆記/聊天之后，按注册序） */
   pluginPanels?: RailPluginPanel[]
   /** 卡片页的槽位元素（AppShell 卡片区里的兄弟槽，portal 目标；null = 槽未就绪不渲染卡） */
@@ -148,6 +155,7 @@ function RailPluginMount({ panel }: { panel: RailPluginPanel }): React.JSX.Eleme
 
 export function ReaderRail({
   tocOpen,
+  tocYielded = false,
   onTocToggle,
   tocRows,
   onTocJump,
@@ -155,6 +163,9 @@ export function ReaderRail({
   onControlsToggle,
   params,
   onParamsChange,
+  capabilities,
+  onFitPage,
+  fitPageZoom,
   notes,
   onNoteJump,
   onNoteRemove,
@@ -164,7 +175,6 @@ export function ReaderRail({
   rightPanel,
   onRightPanelChange,
   chat,
-  isPdf,
   pluginPanels = [],
   cardSlot = null
 }: ReaderRailProps): React.JSX.Element {
@@ -259,7 +269,13 @@ export function ReaderRail({
                 focusNote={focusNote}
               />
             ) : (
-              <ReaderControls params={params} onChange={onParamsChange} isPdf={isPdf} />
+              <ReaderControls
+                params={params}
+                onChange={onParamsChange}
+                capabilities={capabilities}
+                onFitPage={onFitPage}
+                fitPageZoom={fitPageZoom}
+              />
             )}
             {/* 页签行钉在卡片底缘：顶缘让给「卡」按钮（双态同位，同一操作不改变位置） */}
             {rightTabs}

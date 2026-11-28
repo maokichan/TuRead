@@ -17,10 +17,12 @@
 
 ## 2. 实现细节
 
-**布局几何**：外层全屏「桌」（桌色 = 底板本色，用户定平压底板）+ 内层居中定宽「纸」（`--read-width` 档位 620/760/920，
-默认 760）；纸 1px `--page-edge` 边、`--page-pad-x` 内边距；宿主容器 `#page-area` 就是纸
+**布局几何**：外层全屏「桌」（桌色 = 底板本色，用户定平压底板）+ 内层居中定宽「纸」（`--read-width` =
+用户连续纸宽，默认 760；`--page-w` = min(纸宽, 视口可用宽)——R1 起**不再为两侧工具永久让位**，
+目录先收缩、再退让）；纸 1px `--page-edge` 边、`--page-pad-x` 内边距；宿主容器 `#page-area` 就是纸
 （kookit 硬契约，`clientWidth` 决定排版宽度，见渲染引擎逆向 §5）；桌容器把滚轮转发给列（鼠标停两侧
-留白也能滚）。滚动条 2px 静息几乎不可见；短章节（kookit 余量 +300px 内）整条隐藏。
+留白也能滚；PDF 缩放超宽时纸容器横向滚动，`deltaX` 显式转发）。滚动条 2px 静息几乎不可见；
+短章节（kookit 余量 +300px 内）整条隐藏。
 
 **iframe 事件桥**（`components/iframeBridge.ts`）：kookit 正文渲染在 iframe 独立 document，
 焦点进书页后键盘/滚轮到不了宿主 window——F11/Esc 失灵的根因。桥对同源 iframe 文档挂同一套监听
@@ -30,8 +32,13 @@
 目录/参数面板内部让位）；平滑滚轮短窗累积 + 过阈值翻页 + 冷却窗防连翻；scroll 模式不拦
 （iframe 内原生滚动自管）。
 
-**PDF 纸宽**：kookit PdfRender 渲染时刻定 canvas 像素、无重排入口 → 改纸宽 = 阅读器原地重开
-（同布局模式的 `reopenTick` 机制，位置自动恢复）。
+**PDF 缩放（R1）**：固定页用连续缩放 `readerSettings.pdfZoom`（%），渲染宽 = 视口可用宽算式 ×
+`--pdf-zoom`（CSS calc）→ stage 宽随缩放/窗口连续变化，由 `usePdfLayoutSync` 的宽度观察器统一接住
+（合并重开、续帧保落点）——参数面板改缩放**不直接触发重开**。缩放可超视口 → `.reader-paper--scrollx`
+横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷ `getFixedPageAspect()`（第一张已渲染页
+画布像素比）折算。参数按格式能力分组呈现 = `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/
+烘焙；重排文字类：紙寬/字號/行距/段距/內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit
+渲染实现，不凭扩展名编造）。
 
 **PDF 环境同步**（`usePdfLayoutSync`，仅 PDF）：窗口 resize 与切主题对位图页面都不生效
 （前者按渲染时刻定像素、后者烘焙按开书主题）→ 两事件汇入同一 350ms 防抖调度器：先把当前
@@ -58,6 +65,15 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 **跟随当前位置**：判据 = `components/readerFollow.ts` 纯函数（+单测），打开/换书瞬时落位、跨章平滑
 跟随；位置只到章（kookit 不给章内进度）。点正文高亮 = 卡片页切「筆記」定位（只读）。
 
+**跳转历史（R4）**：每本书独立、会话级线性后退/前进 = `readerJumpHistory.ts`（纯类 + 单测；
+模块登记表随关标签销毁，AppShell 关标签/关其他标签路径调 `disposeReaderJumpHistory`）。
+只记**主动跳转**——目录（`jumpChapter`）/ 笔记（`onNoteJump`）/ AI 引文（`ctx.reader.jumpToQuote`）/
+书内链接（适配器 `link-navigated` 起跑哨事件，位移前同步派发）——统一走 `navigateTo`：捕获跳转源 →
+执行 → 等落位（location-changed + 120ms）→ `commit(源, 到达点)`（同位去重、失败回滚、截断前进）。
+普通滚动/翻页、自动恢复、参数重开、房间跟随不经过 navigateTo；重放（后退/前进）持旗标不再入栈。
+底面后退/前进按激活域分流：阅读域 = `readerNavBus`（`featureNavBus` 工厂实例，与书库/笔记域总线
+互不覆盖）；阅读域鼠标侧键仍是翻页。
+
 **退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；离开阅读器若仍全屏 →
 退出全屏并保持最大化（`win:set-maximized`）；全屏状态由 main 在 `enter/leave-full-screen` 广播，
 渲染层只订阅跟随。
@@ -66,4 +82,6 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 
 `dev/selfCheck.ts`（TUREAD_DEV_BOOK 无头渲染自检：导入→打开→渲染→位置，退出码经 main）·
 `dev/pagedInteractProbe.ts`（分页交互）/ `dev/pdfWidthProbe.ts`（PDF 纸宽）——事实行探针 ·
-`dev/noteProbe.ts` 渲染半链 · 单测 `readerFollow.test.ts` · 样张：ReaderRail/批注输入栏段落。
+`dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（目录跳转闪白逐帧判据，见
+[TESTING.md](../../../docs/TESTING.md) 探针表）· `dev/noteProbe.ts` 渲染半链 ·
+单测 `readerFollow.test.ts` / `readerJumpHistory.test.ts` · 样张：ReaderRail/批注输入栏段落。

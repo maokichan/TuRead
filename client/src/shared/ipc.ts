@@ -27,6 +27,8 @@ export const IPC = {
   storeGetHolding: 'store:get-holding',
   storeListHoldings: 'store:list-holdings',
   storeSetHoldingMissing: 'store:set-holding-missing',
+  // 收录的文件 stat 快照（扫描对账"未变化跳过"）：上次扫描时的 size/mtime，未变即不重读整文件
+  storeSetHoldingScanStat: 'store:set-holding-scan-stat',
   storeListItemsAtLevel: 'store:list-items-at-level',
   storeSearchHoldings: 'store:search-holdings',
   storeListAllHeldEditions: 'store:list-all-held-editions',
@@ -73,6 +75,8 @@ export const IPC = {
   fsShowInFolder: 'fs:show-in-folder',
   // 列目录子目录（虚拟映射模式的层级浏览）
   fsListDirectories: 'fs:list-directories',
+  // 路径存在性探测（映射库浏览回退：当前子目录被移动/删除后回到仍有效的祖先）
+  fsPathExists: 'fs:path-exists',
   fsReadFile: 'fs:read-file',
   // 房间副本落盘（无书成员下载流程，v0.4.8）：渲染层给字节，main 写进托管的 downloads
   // 目录（路径由 main 决定，渲染层只给文件名 —— 不开"任意路径写"的口子）

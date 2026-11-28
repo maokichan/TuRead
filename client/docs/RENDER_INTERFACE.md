@@ -82,6 +82,7 @@
 | `getChapter` | `() => Chapter[]`（同步） | 目录（TOC） | 含 `label/href/chapterDocIndex/subitems`；`chapterDocIndex` 为目录项起始渲染节号、可缺省（无直达渲染节）；未 open 返回 `[]` |
 | `applyTheme` | `(theme: ResolvedTheme) => Promise<void>` | 向正文注入主题色 | 每次都经 `setStyle` 重建整份正文 CSS（纸内边距/`::selection`/底色+文字色四主题恒注入；**深色才追加深色补偿块**——链接下划线/代码底色/图片透明度/表格边框）；与 `applyTypography` 共用 `setStyle` 通道；PDF 无操作（正文颜色走像素烘焙）；未 open 只记录，renderTo 时生效 |
 | `applyTypography` | `(typography: ReaderTypography) => Promise<void>` | 向正文注入排版参数（字号/行距/段距） | 字段缺省 = 该项不注入；每次调用重建整份正文 style；PDF 无操作 |
+| `getFixedPageAspect` | `() => Promise<number \| null>` | 固定页（PDF）首页纵横比（高/宽） | 取第一张**已渲染**页画布的像素比（懒渲染下首页未必在）；「適合整頁」快捷的判据（渲染宽 = 视口可用高 ÷ 纵横比，R1）；无已渲染页 / 非固定页 → null（调用方给人话提示，不编造值） |
 | `getMetadata` | `(buffer: ArrayBuffer, format: BookFormat) => Promise<BookMetadata>` | 解析元数据 | **无状态**：内部构造临时 rendition，不碰当前阅读会话；cover 为 data URL；失败抛错，兜底在调用方 |
 | `search` | `(keyword: string) => Promise<unknown>` | 引擎内搜索 | 返回形状待定（[CONTRACTS](CONTRACTS.md) §7） |
 | `getSelectionAnchor` | `() => Promise<TextAnchor \| null>` | 取当前正文选区为统一锚点（`fromSelection`） | 只读、不落库；PDF = 子页选区 + 页+坐标载荷（笔记 v3 已落）；见 §5 |
@@ -107,6 +108,7 @@
 | `context-menu` | `RenderContextMenuRequest` = `{ x, y, anchor: TextAnchor \| null, noteId? }`（宿主视口坐标） | 阅读区右键（书文档 `contextmenu`，由适配器换算坐标并判定命中）；`noteId` = 右键落在已有笔记高亮上时给出其 id | UI 弹右键菜单；新建高亮/批注与编辑既有笔记的**主入口** |
 | `note-clicked` | `{ noteId: string; x?: number; y?: number }`（x/y = 高亮元素在宿主视口的**下沿左端**：`r.left` / `r.bottom`；量不到 = 缺省，调用方退安全位） | 点击某条已渲染高亮（kookit `handleNoteClick` 回调，从 `event.target.dataset.key` 取笔记 id，[KOOKIT.md](KOOKIT.md) §5 #14） | 批注面板就近弹出 |
 | `link-external` | `{ href: string }`（已核实 `http(s)://`/`mailto:`） | 点了书内**外部链接**（适配器在书文档 capture 拦截所有 `a[href]` 点击——不拦 = 浏览器默认导航把正文 iframe 带走 = 白屏，Issue #2）。书内链接（脚注/交叉引用等，术语见 [KOOKIT.md](KOOKIT.md) §7）不经事件：适配器自持跳转语义，原地完成 | UI `window.open` → 主进程 `shell.openExternal`（`useReaderLinks`） |
+| `link-navigated` | `{ href: string }` | 书内链接**内部跳转已开始**（R4）：`activateLink` 在任何位移前同步派发（TypedEmitter 同步语义）——监听方此刻取渲染位置作"跳转源"；导航本身仍归适配器自持，成败由监听方按到达点判 | 阅读跳转历史落账（`ReaderFeature.navigateTo`） |
 
 > 语义：`location-changed` 是同步的数据源。上层不得自行猜测位置，一律读事件/`getPosition()`；
 > 上报前用 `getOpenBook()` 校验事件属于哪本书。

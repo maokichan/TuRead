@@ -228,17 +228,13 @@ GeneralRender (GeneralRender.ts，事件基类)
 - **PDF 深色/主题色 = 逐像素烘焙（适配器层政策；四主题推广 + 仅亮度模式）**：PDF 页面是**位图**
   （pdfjs 渲染到 canvas），改 CSS 文字颜色对它无效。烘焙政策收进适配器（`pdfBake.ts`）：
   kookit config 对 PDF 恒 `isDarkMode:'no'`——内建 `PdfRender.bakeDarkModePixels` 唯一门控关闭、
-  成死代码（子模块禁提交，政策演进不再绑 vendor）；适配器在 rendered 钩子对每页 `#koodoPDFLayer`
-  主画布 `getImageData` → profile 变换 → `putImageData`（渲染收尾时机；`.fabric` 批注画布不烘焙）。
-  **保留色彩** = 纯色·浅恒等 / 羊皮纸·浅双色调 / 两套深色反色数学（invert(1) → hue-rotate(180deg)
-  规范矩阵（含钳制）→ contrast(0.95)，逐行移植内建实现）；**僅亮度** = 全主题统一——逐像素
-  Rec.709 亮度落到 纸↔墨 轴（二色 = `--page-bg/--page-text`）+ **整页判向**（移植内建
-  `isSelfDarkCanvas` 判据：覆盖率 > 0.6 且均亮度 < 0.35 = 深底页 → 反向映射），**无跳过**——
-  深底扫描页不再保留原色（用户裁定"不会部分烘培部分不烘培"）。**透明合成**：文字类 PDF 页 canvas
-  是透明底（白页 = body 透出的白），烘焙前按白合成全不透明化——否则透明区域永不落烤（实锤）。开关住参数面板
-  （`readerSettings.pdfBakeMode`）随 open 选项下发；运行时切主题 = UI 层原地重开
-  （`applyTheme` 对 PDF no-op，见 [features/reader.md](features/reader.md)「PDF 环境同步」）。
-  扫描版 OCR 路径（`PdfTextRender`）独立渲染、无烘焙，存量缺口另立项。
+  成死代码（子模块禁提交，政策演进不再绑 vendor）；适配器对每页 `#koodoPDFLayer` 主画布
+  `getImageData` → profile 变换 → `putImageData`（`.fabric` 批注画布不烘焙；**时机见下条**）。
+  **保留色彩** = 各主题既定 profile（浅恒等/羊皮纸双色调/深色反色矩阵，逐行移植内建）；**僅亮度** =
+  Rec.709 亮度落 纸↔墨 轴 + 整页判向（深底页反向映射），**无跳过**（用户裁定"不会部分烘焙"）。
+  **透明合成**：透明底 canvas 烘焙前按白合成全不透明化（否则透明区域永不落烤，实锤）。开关住
+  参数面板随 open 选项下发；运行时切主题 = UI 层原地重开（`applyTheme` 对 PDF no-op）。
+  扫描版 OCR 路径独立渲染、无烘焙，存量缺口另立项。
 - **PDF 滚动模式渲染调度（kookit 侧，； 收队列）**：滚动卡手根因在
   kookit `PdfRender`（旧写法滚动 debounce 100ms 即开火，当前页渲染 + 3 页预渲染并发抢主线程）。
   现为：① 滚动回调挂 `requestIdleCallback`（300ms 兜底），滚动帧先落地；
@@ -253,10 +249,14 @@ GeneralRender (GeneralRender.ts，事件基类)
   `.pdf-container{border:1px solid <--page-edge>}`（`turead-pdf-page-edge`，先注入后量
   iframe 总高）；分页模式不注入。页眉页脚**不裁**（用户 定：远期再议，候选 =
   kookit 现成 `pdfCrop` 百分比裁切 + 每书记忆）。
-- **PDF 专属纸宽档位（）**：`readerSettings.readerWidthPdf`（默认 1080，档位
-  840/1080/1320），仅 PDF 消费；`--read-width` 在**开书前**按本书格式切换（PDF canvas 按
-  渲染时刻容器宽定像素，晚切一帧就按旧宽画了）。仍受 `--page-w` 的挂件让位 `min()` 约束
-  （用户定：不动 §5.8 几何契约）。改 PDF 纸宽 = 原地重开（同文字纸宽口径）。
+- **PDF 缩放模型（R1 改判，原"专属纸宽档位"退役）**：固定页 = **连续缩放** `readerSettings.pdfZoom`（100
+  = 适合宽度；旧键 `readerWidthPdf` 退役不读）；渲染宽 = `--read-width` = 视口可用宽算式 × `--pdf-zoom`
+  （CSS calc）→ stage 宽变化由 `usePdfLayoutSync` 观察器统一接住（合并重开/续帧保落点）；超视口横向查看
+  （`.reader-paper--scrollx`）。"开书前切 `--read-width`"硬契约不变。
+- **PDF 像素烘焙时序（R3 改判）**：烘焙主路径 = 适配器 `setupPdfBakeWatch`（**画布插入的微任务**，
+  MutationObserver 两级）——`rendered` 事件经 setTimeout 派发（可见翻转后的下一宏任务），挂它必先呈现
+  ≥1 帧未烘焙白页（实锤，pdf-flash 探针钉住）；rendered 钩子只兜底（WeakSet 去重）。页 iframe 的
+  **about:blank 白底**由 `turead-pdf-iframe-bg` 封口（背景 = 纸色，renderTo 注入）。
 - **OCR 多端一致性**（已知边界）：页码跨端稳定；count/text/笔记 range 随 OCR 引擎变化，
   同步回跳与笔记回显只在同引擎族内有效。
 

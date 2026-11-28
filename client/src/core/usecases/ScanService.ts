@@ -1,23 +1,44 @@
 /**
- * IScanService —— **映射库与真实路径的对账**（应用服务 / 用例层，v0.4.0 新增）。
- * 依据：`client/docs/DATA_MODEL.md` §6.1（虚拟映射的写入语义）+ D5/F4。
+ * IScanService —— **映射库与真实路径的对账**（应用服务 / 用例层，v0.4.0 新增；v0.5 R5 重写对账核心）。
+ * 依据：`client/docs/DATA_MODEL.md` §6.1 + `client/docs/contracts/services-container.md` IScanService 节。
  *
  * **为什么需要它**：映射库（`mode='mapped'`）**不能导入** —— 书只能在真实路径上添加
  * （DATA_MODEL D5）。所以"让书库跟着文件夹走"的唯一入口就是**扫描对账**。
  *
  * **对账语义**（不是"重新导入一遍"）：
  * - 磁盘上有、库里没有 → 读文件 → `importBook(origin='scan')`（指纹去重仍生效）；
- * - 库里有、磁盘上没了 → **标 `missing`**（**不删收录、不删笔记、不删阅读状态**）；
+ * - 库里有、确认磁盘上没了 → **标 `missing`**（**不删收录、不删笔记、不删阅读状态**）；
  * - 又回来了 → 清掉 `missing`；
- * - 路径变了但指纹相同 → `importBook` 的 upsert 会更新 `file_path`，收录路径随之更新。
+ * - 路径变了但指纹相同 → `importBook` 的 upsert 更新 `file_path` 与收录路径。
  *
- * ⚠ **不做 `fs.watch`**（用户判断：监听开销不会更低；且与"阅读器不管理源文件"张力最大）——
- * 扫描是**显式动作**：① 用户在状态栏点「掃描」；② 建库后自动跑一次；③ 进库时惰性对账（后续接）。
+ * **R5 一致性三纪律**（委托定）：
+ * 1. **对账按本次最终状态**：缺失判定在导入阶段**之后**重读 holdings——同指纹移动在阶段①已把
+ *    收录指向新路径，不能用扫描前的旧路径快照再次把已更新的收录标 missing（交接时的实锤错误）。
+ * 2. **缺失判定只对覆盖范围成立**：遍历返回 `coveredDirs`（成功列过的目录）与截断/不可读标志；
+ *    根不可读 → 整次对账不改动任何缺失状态（BizError）；未覆盖范围的原状态**原样保留**。
+ * 3. **未变化文件跳过整文件重读**：收录上有 stat 快照（size+mtime，本服务写入），一致即跳过
+ *    readFile+importBook——大库反复对账不再读遍整库文件（性能口，委托 R5 实测项）。
+ *
+ * **触发**（`reconcile`）：进入映射库 / 返回书库域 / 窗口回焦点的自动对账走**节流 + 单飞合并**
+ * （AUTO_MIN_INTERVAL_MS 内跳过；在飞请求合并）；手动「掃描」与建库后扫描走 `scanLibrary`
+ * （总是执行）。⚠ **不做 `fs.watch`**（用户既定取舍：监听开销不会更低）。
  */
 import type { ILibraryStore } from '@core/ports/store'
+import type { EbookListing } from '@core/ports/picker'
 import type { Holding } from '@core/domain/types'
+import { BizError } from '@core/domain/errors'
 import { basename, extToFormat } from '@core/domain/format'
 import type { IBookService } from './BookService'
+
+/** 遍历不完整的细节（`coverage` 非 null 时缺失判定只对 coveredDirs 生效，UI 给可理解提示） */
+export interface ScanCoverageProblem {
+  /** 读不动而跳过的子目录数（权限/竞态删除）——其下收录保留原状态 */
+  unreadableDirs: number
+  /** 数量上限截断 */
+  truncatedByCount: boolean
+  /** 深度上限截断 */
+  truncatedByDepth: boolean
+}
 
 export interface ScanSummary {
   /** 本次扫到的磁盘文件数 */
@@ -26,6 +47,8 @@ export interface ScanSummary {
   added: number
   /** 指纹命中（已在库中）的数量 */
   reused: number
+  /** stat 未变跳过整文件重读的数量（性能口径；`found = added+reused+unchanged+failed 中实际处理的`） */
+  unchanged: number
   /** 标记为"来源缺失"的收录数 */
   missing: number
   /** 恢复（重新出现）的收录数 */
@@ -34,22 +57,67 @@ export interface ScanSummary {
   failed: number
   /** 每条失败的原因与路径（与 `failed` 同长；日志/诊断用，不进库） */
   failures: Array<{ path: string; reason: string }>
+  /** null = 完整覆盖；非 null = 遍历不完整（缺失判定已按覆盖范围收敛） */
+  coverage: ScanCoverageProblem | null
 }
 
 export interface IScanService {
-  /** 扫描一个映射库并对其收录做对账 */
+  /**
+   * 扫描一个映射库并对其收录做对账（**全量执行**：手动「掃描」/建库后扫描）。
+   * 根不可读 → 抛 `BizError`（缺失状态原样保留）。
+   */
   scanLibrary(libraryId: string): Promise<ScanSummary>
+  /**
+   * 自动触发的**有节制对账**（进入映射库 / 回书库域 / 窗口回焦点）：
+   * 同库在飞请求合并返回同一个 Promise；距上次执行不足 `AUTO_MIN_INTERVAL_MS` → 返回 null（跳过）。
+   * 需要立刻全量跑的场合（手动按钮）用 `scanLibrary`。
+   */
+  reconcile(libraryId: string): Promise<ScanSummary | null>
+  /** 自动对账的最小间隔（毫秒）；测试可注入更小值 */
+  readonly autoMinIntervalMs: number
 }
 
 export class ScanService implements IScanService {
+  private readonly inflight = new Map<string, Promise<ScanSummary>>()
+  private readonly lastRunAt = new Map<string, number>()
+  readonly autoMinIntervalMs: number
+
   constructor(
-    private listEbooks: (dir: string, recursive: boolean) => Promise<string[]>,
+    private listEbooks: (dir: string, recursive: boolean) => Promise<EbookListing>,
     private readFile: (path: string) => Promise<ArrayBuffer>,
     private books: IBookService,
-    private store: ILibraryStore
-  ) {}
+    private store: ILibraryStore,
+    /** 自动对账节流窗（默认 10s；"有节制"：不因每次小导航/焦点抖动读遍整库） */
+    autoMinIntervalMs = 10_000
+  ) {
+    this.autoMinIntervalMs = autoMinIntervalMs
+  }
 
   async scanLibrary(libraryId: string): Promise<ScanSummary> {
+    return this.runTracked(libraryId)
+  }
+
+  async reconcile(libraryId: string): Promise<ScanSummary | null> {
+    const inFlight = this.inflight.get(libraryId)
+    if (inFlight) return inFlight // 合并并发请求：在飞的那次就是结果
+    const last = this.lastRunAt.get(libraryId) ?? 0
+    if (Date.now() - last < this.autoMinIntervalMs) return null // 节流窗内跳过
+    return this.runTracked(libraryId)
+  }
+
+  /** 单飞：同库并发只跑一次；失败也记账（避免反复撞同一个错误） */
+  private runTracked(libraryId: string): Promise<ScanSummary> {
+    const existing = this.inflight.get(libraryId)
+    if (existing) return existing
+    const p = this.doScan(libraryId).finally(() => {
+      this.inflight.delete(libraryId)
+      this.lastRunAt.set(libraryId, Date.now())
+    })
+    this.inflight.set(libraryId, p)
+    return p
+  }
+
+  private async doScan(libraryId: string): Promise<ScanSummary> {
     const library = await this.store.getLibrary(libraryId)
     if (!library) throw new Error('書庫不存在')
     if (library.mode !== 'mapped') throw new Error('只有映射庫需要掃描（自建庫的書靠導入）')
@@ -60,52 +128,90 @@ export class ScanService implements IScanService {
       found: 0,
       added: 0,
       reused: 0,
+      unchanged: 0,
       missing: 0,
       restored: 0,
       failed: 0,
-      failures: []
+      failures: [],
+      coverage: null
     }
 
+    // ⓪ 遍历（完整性显式表达；本服务只信 coveredDirs 内的"没了"）
+    const listing = await this.listEbooks(root, true)
+    if (listing.rootError) {
+      // 根离线/权限失败 ≠ 全部删除：缺失状态原样保留，给人话
+      throw new BizError(
+        `跟蹤文件夾目前不可讀（離線或無權限）：${root}——本次對賬未改動任何缺失狀態`
+      )
+    }
+    summary.found = listing.files.length
+    const covered = new Set(listing.coveredDirs.map(normalizePath))
+    if (listing.unreadableDirs > 0 || listing.truncatedByCount || listing.truncatedByDepth) {
+      summary.coverage = {
+        unreadableDirs: listing.unreadableDirs,
+        truncatedByCount: listing.truncatedByCount,
+        truncatedByDepth: listing.truncatedByDepth
+      }
+    }
+
+    // 对账基线：扫描**开始时**的收录（路径 → 收录），用于"这条路径是否已有收录"与 stat 比对。
+    // ⚠ 只用它判断"路径已知"，**缺失判定不用它**（纪律 1：按导入后的最终状态）。
     const before = await this.store.listHoldings(libraryId)
     const byPath = new Map<string, Holding>()
     for (const h of before) if (h.path) byPath.set(normalizePath(h.path), h)
 
-    // ① 磁盘 → 库
-    const found = await this.listEbooks(root, true)
-    summary.found = found.length
+    // ① 磁盘 → 库（未变化跳过；变了/新文件才读）
     const seen = new Set<string>()
-    for (const path of found) {
-      const key = normalizePath(path)
+    for (const file of listing.files) {
+      const key = normalizePath(file.path)
       seen.add(key)
       const prev = byPath.get(key)
+      const snapshotUnchanged =
+        prev != null && prev.fileSize != null && prev.fileMtime != null &&
+        prev.fileSize === file.size && prev.fileMtime === Math.round(file.mtimeMs)
+      if (snapshotUnchanged) {
+        if (prev.missing) {
+          // 文件回来了且内容未变：只清缺失，不重读（笔记/进度本来就留着）
+          await this.store.setHoldingMissing(libraryId, prev.editionId, false)
+          summary.restored++
+        }
+        summary.unchanged++
+        continue
+      }
       try {
-        const buffer = await this.readFile(path)
+        const buffer = await this.readFile(file.path)
         const res = await this.books.importBook(
           buffer,
-          basename(path),
-          extToFormat(basename(path)),
-          path,
+          basename(file.path),
+          extToFormat(basename(file.path)),
+          file.path,
           libraryId,
           'scan'
         )
         if (res.reused) summary.reused++
         else summary.added++
-        // ② 曾经缺失、现在回来了 → 清标记
-        if (prev?.missing) {
-          await this.store.setHoldingMissing(libraryId, res.edition.id, false)
-          summary.restored++
-        }
+        // upsert（addHolding ON CONFLICT）已把 path 指到当前路径并清了 missing；
+        // 这里补记 stat 快照（下次未变化即跳过）。旧收录若原本缺失 → 视为恢复。
+        await this.store.setHoldingScanStat(libraryId, res.edition.id, {
+          size: file.size,
+          mtimeMs: file.mtimeMs
+        })
+        if (prev?.missing) summary.restored++
       } catch (err) {
         // 与 ImportQueue 的 import-failed 同口径：失败必须带"哪本、为什么"，只给个数字无法排查
         summary.failed++
-        summary.failures.push({ path, reason: (err as Error).message })
+        summary.failures.push({ path: file.path, reason: (err as Error).message })
       }
     }
 
-    // ③ 库 → 磁盘：不在本次扫描结果里的收录 → 标缺失（**只标不删**）
-    for (const h of before) {
+    // ② 库 → 磁盘：**重读 holdings**（阶段①的 upsert 已把移动/改名的收录指向最终路径）。
+    //    只有"父目录被本次成功覆盖 且 最终路径不在磁盘结果里"才标缺失（纪律 1 + 2）。
+    const current = await this.store.listHoldings(libraryId)
+    for (const h of current) {
       if (!h.path) continue
       if (seen.has(normalizePath(h.path))) continue
+      const parent = h.parentPath ?? parentDir(h.path)
+      if (!parent || !covered.has(normalizePath(parent))) continue // 未覆盖范围：保留原状态
       if (h.missing) continue // 已经是缺失态，不重复计数
       await this.store.setHoldingMissing(libraryId, h.editionId, true)
       summary.missing++
@@ -118,4 +224,11 @@ export class ScanService implements IScanService {
 /** 路径归一（与主进程 `holdings.parent_path` 同口径：去尾分隔符 + 统一反斜杠 + 小写比较） */
 function normalizePath(p: string): string {
   return p.replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase()
+}
+
+/** 父目录（对收录上没存 parent_path 的兜底；归一交给 normalizePath） */
+function parentDir(filePath: string): string | undefined {
+  const idx = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'))
+  if (idx <= 0) return undefined
+  return filePath.slice(0, idx)
 }

@@ -18,6 +18,7 @@
  *  当前层级显示在状态栏右端（面包屑，相对各自模式的根；自建库的路径名 = 書箱名）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import type {
   BookContainer,
   EditionRecord,
@@ -103,12 +104,27 @@ export function LibraryFeature({
   const [activeContainerId, setActiveContainerId] = useState<string | null>(null)
   const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null)
   const loadSeq = useRef(0)
+  /** 当前库模式与 id 的镜像（自动对账按激活态触发，读 ref 避免闭包过期） */
+  const libIdRef = useRef('')
+  const modeRef = useRef<LibraryEntry['mode']>('curated')
+  /** trail 镜像（子目录失效回退按路径映射面包屑层；setTrail 调用方统一走 setTrailBoth） */
+  const trailRef = useRef<TrailEntry[]>([])
+  const setTrailBoth = useCallback<Dispatch<SetStateAction<TrailEntry[]>>>(
+    (v) => {
+      setTrail((prev) => {
+        const next = typeof v === 'function' ? v(prev) : v
+        trailRef.current = next
+        return next
+      })
+    },
+    [setTrail]
+  )
 
   // 导航历史与层级动作（历史栈 / 后退前进 / 鼠标侧键 / libraryNavBus；见 navHistory.ts）
   const { commitNav, enterContainer, enterFolder, goToLevel, resetHistory } = useLibraryNavHistory({
     navRef,
     setNavKey,
-    setTrail,
+    setTrail: setTrailBoth,
     activeFeature
   })
 
@@ -139,8 +155,28 @@ export function LibraryFeature({
     const root = cur?.rootPath
     setLibMode(mode)
     setLibraryId(info.currentId)
+    libIdRef.current = info.currentId
+    modeRef.current = mode
     if (cur) setLibName(cur.name)
     const nav = navRef.current
+    // 映射库：当前浏览的子目录可能已被外部移动/删除（对账/焦点对账之间文件系统是自由的）——
+    // 失效则回退到**最近的仍有效祖先**（面包屑一次导航入历史栈，可前进回来）；
+    // 祖先也失效则下一轮继续向上（收敛到库根），避免保留无法操作的旧面包屑。
+    if (mode === 'mapped' && nav.folder && nav.folder !== root) {
+      if (!(await container.picker.pathExists(nav.folder))) {
+        if (seq !== loadSeq.current) return
+        const trailNow = trailRef.current
+        for (let i = trailNow.length - 1; i >= 0; i--) {
+          const f = trailNow[i].folder
+          if (f && (await container.picker.pathExists(f))) {
+            goToLevel(i)
+            return // goToLevel 已触发 navKey 重载，本轮作废
+          }
+        }
+        goToLevel(-1) // 面包屑里没有仍有效的祖先 → 库根
+        return
+      }
+    }
     const query: LibraryLevelQuery =
       mode === 'mapped'
         ? { libraryId: info.currentId, folder: nav.folder ?? root ?? '' }
@@ -159,7 +195,51 @@ export function LibraryFeature({
     const pairs = await coverUrlPairs(container.store, list)
     if (seq !== loadSeq.current) return
     setCovers(Object.fromEntries(pairs))
-  }, [container])
+  }, [container, goToLevel])
+
+  /**
+   * 自动对账（委托 R5 的"有节制"触发）：进入映射库 / 返回书库域 / 窗口回焦点。
+   * 节流与并发合并在 ScanService.reconcile 内（null = 节流窗内跳过，不必刷新）；
+   * 有实际变化才重载层级与记日志——干净的对账不打扰界面。
+   */
+  const reconcileAuto = useCallback(async (): Promise<void> => {
+    if (modeRef.current !== 'mapped' || !libIdRef.current) return
+    try {
+      const s = await container.scan.reconcile(libIdRef.current)
+      if (!s) return
+      const changed = s.added > 0 || s.restored > 0 || s.missing > 0 || s.failed > 0
+      if (changed) await loadLevel()
+      const parts: string[] = []
+      if (s.added > 0) parts.push(`新增 ${s.added}`)
+      if (s.restored > 0) parts.push(`恢復 ${s.restored}`)
+      if (s.missing > 0) parts.push(`來源缺失 ${s.missing}`)
+      if (s.failed > 0) parts.push(`讀取失敗 ${s.failed}（詳情見手動掃描）`)
+      if (s.coverage) {
+        const cov: string[] = []
+        if (s.coverage.unreadableDirs > 0) cov.push(`${s.coverage.unreadableDirs} 個子目錄讀不動`)
+        if (s.coverage.truncatedByCount) cov.push('數量截斷')
+        if (s.coverage.truncatedByDepth) cov.push('深度截斷')
+        parts.push(`未完整覆蓋（${cov.join('，')}），這些範圍的缺失狀態未改動`)
+      }
+      if (parts.length > 0) host.pushLog(`對賬：${parts.join('，')}`)
+    } catch (err) {
+      // 根离线等业务错误：日志给人话（自动触发不弹窗，弹窗留给手动扫描）
+      host.pushLog(`對賬未完成：${bizMessage(err)}`)
+    }
+  }, [container, host, loadLevel])
+
+  // 触发 ①：回到书库功能域（含首次进入）→ 若当前是映射库则有节制对账
+  useEffect(() => {
+    if (activeFeature === 'library') void reconcileAuto()
+  }, [activeFeature, reconcileAuto])
+
+  // 触发 ②：窗口重新获得焦点（仅书库功能域在场时；节流在 ScanService）
+  useEffect(() => {
+    if (activeFeature !== 'library') return
+    const onFocus = (): void => void reconcileAuto()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [activeFeature, reconcileAuto])
 
   // 启动 + 每次导航/切库：读设置 + 加载层级
   useEffect(() => {
@@ -187,7 +267,7 @@ export function LibraryFeature({
       setContainers([])
       setFolders([])
       navRef.current = { containerId: null, folder: null }
-      setTrail([])
+      setTrailBoth([])
       resetHistory()
       setRenamingContainerId(null)
       setActiveContainerId(null)
@@ -199,10 +279,12 @@ export function LibraryFeature({
         .getSetting<{ skip?: boolean }>('deleteNotice', {})
         .then((s) => setSkipDeleteNotice(s.skip === true))
       void loadLevel()
+      // 进入映射库 → 有节制对账（建库后扫描是显式的，不在这里重复；节流在 ScanService）
+      void reconcileAuto()
       host.pushLog(`已切换到書庫：${entry.name}`)
     })
     return off
-  }, [container, host, loadLevel, resetHistory])
+  }, [container, host, loadLevel, resetHistory, reconcileAuto])
 
   // 三条后台事件接线（封面提取 / 批量导入 / 存量补封面；见 queues.ts）
   useLibraryQueues({
@@ -257,12 +339,15 @@ export function LibraryFeature({
       DEFAULT_SETTINGS
     )
     const recursive = cfg.importRecursive === true
-    const paths = await container.picker.listEbooks(dir, recursive)
-    if (paths.length === 0) {
+    const listing = await container.picker.listEbooks(dir, recursive)
+    if (listing.files.length === 0) {
       host.pushLog(`该目录下没有可导入的电子书：${dir}${recursive ? '（含子目录）' : '（仅此节点）'}`)
       return
     }
-    container.imports.enqueue(paths, libraryId)
+    container.imports.enqueue(
+      listing.files.map((f) => f.path),
+      libraryId
+    )
   }, [container, host, libMode, libraryId])
 
   /** 映射库的「掃描」：与真实文件夹对账（DATA_MODEL §6.1 —— 映射库不能导入，只能扫描） */
@@ -272,9 +357,21 @@ export function LibraryFeature({
     try {
       const s = await container.scan.scanLibrary(libraryId)
       await loadLevel()
-      const parts = [`掃描 ${s.found} 本`, `新增 ${s.added}`, `已在庫 ${s.reused}`]
+      const parts = [
+        `掃描 ${s.found} 本`,
+        `新增 ${s.added}`,
+        `已在庫 ${s.reused}`,
+        ...(s.unchanged > 0 ? [`未變化 ${s.unchanged}`] : [])
+      ]
       if (s.missing > 0) parts.push(`來源缺失 ${s.missing}`)
       if (s.restored > 0) parts.push(`已恢復 ${s.restored}`)
+      if (s.coverage) {
+        const cov: string[] = []
+        if (s.coverage.unreadableDirs > 0) cov.push(`${s.coverage.unreadableDirs} 個子目錄讀不動`)
+        if (s.coverage.truncatedByCount) cov.push('數量達上限截斷')
+        if (s.coverage.truncatedByDepth) cov.push('深度達上限截斷')
+        parts.push(`⚠ 未完整覆蓋（${cov.join('，')}）——這些範圍的缺失狀態未改動`)
+      }
       if (s.failed > 0) {
         parts.push(`讀取失敗 ${s.failed}`)
         // 业务错误弹窗（错误二分通道首批实例）：对账有读不动的文件 = 必达用户的结果，

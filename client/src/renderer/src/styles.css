@@ -115,27 +115,22 @@
      按钮放在任何其放行的插件可以触及到的地方"——按钮区是卡片页的专属领地，
      四个内容家族（參數/筆記/聊天/插件格）一律从带下起排（插件面板冲突实锤后的结构修正）。 */
   --card-reserve-top: 44px;
-  /* 两挂件与纸之间必须留的缝隙 —— **纸宽会被它夹住**（见 .reader-stage）：
-     **纸给两挂件让位**——纸太宽会盖住两侧挂件的内容。 */
+  /* 两挂件与纸之间必须留的缝隙 —— 挂件浮层与纸之间的一眼间距（目录内嵌件的落点）。
+     ⚠ R1 起**纸宽不再按它钳制**（正文不再为未呼出的两侧工具永久预留固定宽度；
+     目录先收缩、再退让，见 components-reader.md §空间优先级）。 */
   --rail-gap: 16px;
-  /* **纸宽的生效值**（唯一定义处）：用户选的档位 ∩ "给两侧让位后的可用宽"。
-     `.reader-stage` 与 `.note-composer`（宽 = 它的 0.9）**都读这一个值**，不许各自再算一次
-     （v1.9 就是两处各算一次 → 输入栏比被夹窄的纸还宽，被探针抓出来）。
-     下限 160px：窗口窄到极限时宁可重叠，也要保住可读的正文列。
-     **算式锚定视口**（100vw − 侧边栏 − 两侧 inset − 两侧让位区，全是固定 token）——
-     纸宽与卡片页的开合、阅读卡的任何布局状态**彻底无关**，呼出/收起零重排
-     （准绳：**没有直接影响到显示内容区的时候，就不要改变显示内容区的宽度**；
-     容器相对版会跟着阅读卡宽度走：并排结构一呼出纸就被夹窄、正文全重排）。 */
-  --page-w: min(
-    var(--read-width, 760px),
-    max(
-      160px,
-      calc(
-        100vw - var(--sidebar-w, 56px) - 2 * var(--inset-x, 20px) -
-          2 * (var(--rail-panel-w, 280px) + var(--rail-gap, 16px))
-      )
-    )
-  );
+  /* 视口可用宽（唯一定义处）：100vw − 侧边栏 − 两侧 inset —— 重排纸宽与 PDF 渲染宽的公共底座 */
+  --flow-w: max(160px, calc(100vw - var(--sidebar-w, 56px) - 2 * var(--inset-x, 20px)));
+  /* **纸宽的生效值**（唯一定义处）：用户纸宽 ∩ 视口可用宽。
+     `.reader-stage` 与 `.note-composer`（宽 = 它的 0.9）**都读这一个值**，不许各自再算一次。
+     R1：**不再为两侧挂件让位**（旧算式的 2×(挂件+缝) 预留已退役——目录先收缩、再退让，
+     未呼出的右卡本就不占位）。下限 160px：窗口窄到极限时宁可重叠，也要保住可读的正文列。
+     `--page-w-cap` = 钳制上限（:root 默认 = 视口可用宽；PDF 固定页缩放时由
+     useReaderParams 抬到无穷——渲染宽可超出视口 → 横向查看）。
+     **算式锚定视口**——纸宽与卡片页的开合、阅读卡的任何布局状态**彻底无关**，呼出/收起零重排
+     （准绳：**没有直接影响到显示内容区的时候，就不要改变显示内容区的宽度**）。 */
+  --page-w-cap: var(--flow-w, 1500px);
+  --page-w: min(var(--read-width, 760px), var(--page-w-cap));
   /* 内嵌目录的**压印字**（拟物 letterpress）：
      --toc-press-ink = 条目文字静息的**整色**（淡字，与 --text 静态 mix）——
      静息近乎隐没，靠两道边缘阴影读出字形；显影由 .toc-row__fill 的字色层承担（--row-near 因子）。
@@ -1079,6 +1074,24 @@ textarea {
   overflow: hidden;
 }
 
+/* 固定页（PDF）缩放超宽 → 正文列宽于纸容器，横向滚动查看（委托 R1"超宽可横向查看，
+   左右内容均须可达"）。仅 PDF 挂此修饰类（ReaderFeature 按能力面切换）；
+   纵向滚动仍在 .reader-stage（kookit 契约），横向滚动条同款 2px 发丝样式。 */
+.reader-paper--scrollx {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.reader-paper--scrollx::-webkit-scrollbar {
+  width: 2px;
+  height: 2px;
+}
+
+.reader-paper--scrollx::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--page-text) 10%, transparent);
+  border-radius: 2px;
+}
+
 /* 卡片层浮起（批1.5 初探 → 批1.7c 全界面卡片化，docs/DIRECTION.md §2）：
    界面 = 浮在 chrome 底面之上的卡片层。进场 = 自下 8px 浮起 + 显影
    （--dur-panel 强 ease-out）；display:none → 显示即触发（@starting-style）。
@@ -1247,6 +1260,45 @@ textarea {
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 12px;
+}
+
+/* 连续数值行（委托 R1：步进 + 精确输入）：−/值/+ 一行，单位缀右。
+   输入框透明底无边框（文字即界面语汇）、右对齐数字、宽度按四位数预留；
+   焦点态用 accent 下划线声明"这里可编辑"，不引入底色。 */
+.reader-controls__stepper {
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.reader-controls__num {
+  width: 4.2em;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+  caret-color: var(--accent);
+  outline: none;
+  transition: border-color var(--dur-hover) ease-out;
+}
+
+.reader-controls__num:focus {
+  border-bottom-color: var(--accent);
+}
+
+/* Firefox/其他引擎的数字框 spin 按钮关掉（本项目只出 Electron/Chromium，保险一并写） */
+.reader-controls__num::-webkit-outer-spin-button,
+.reader-controls__num::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.reader-controls__unit {
+  font-size: 11px;
+  color: var(--muted);
 }
 
 
@@ -1424,7 +1476,16 @@ textarea {
   top: 50%;
   bottom: 16px;
   left: 0;
-  width: var(--rail-panel-w, 280px);
+  /* **先收缩、再退让**（委托 R1，components-reader.md §空间优先级）：宽度 = 档位 ∩ 左侧留白
+     （rail-hang 铺满阅读卡，纸列居中 → 左留白 = (卡宽 − 纸宽)/2）。纸加宽挤到留白时目录
+     先连续收缩；留白小于收缩下限（160px，ReaderFeature 同值判退让）→ 整体收起
+     （Feature 经 tocOpen 卸载，等价 `t` 强隐藏、空间恢复自动展开）。
+     正文不再为目录永久预留宽度。⚠ max(0px,…) 防负宽（负值会让整条 width 声明失效回 auto，
+     目录反而撑满——比退化到 0 更糟）。 */
+  width: min(
+    var(--rail-panel-w, 280px),
+    max(0px, calc((100% - var(--page-w, 760px)) / 2 - 8px))
+  );
   z-index: 15;
   display: flex;
   flex-direction: column;
@@ -1778,8 +1839,9 @@ textarea {
    直角（正文上的动作浮层属直角族，style/tokens.md 的圆角规则不适用于本形态）。焦点态由容器自身给强调边。 */
 .note-composer {
   /* 宽 = **纸宽的 0.9**（两侧各 5% 缝）—— 读的是 `--page-w`（纸宽的**生效值**，见 :root），
-     不是原始的 `--read-width`：纸被挂件夹窄时输入栏必须跟着窄（否则比纸还宽）。 */
-  width: calc(var(--page-w, 760px) * 0.9);
+     不是原始的 `--read-width`；并钳在**视口可用宽**的 0.9 内（PDF 缩放时 --page-w 是
+     可超出视口的渲染宽，输入栏不得跟着超出）。 */
+  width: min(calc(var(--page-w, 760px) * 0.9), calc(var(--flow-w, 1500px) * 0.9));
   background: var(--panel-2);
   border: 1px solid var(--border);
   padding: 6px;

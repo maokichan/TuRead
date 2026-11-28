@@ -129,6 +129,12 @@ export interface Holding {
   parentPath?: string
   /** 来源缺失（映射库对账产物）：**只影响可见性，不影响笔记与阅读状态**（DATA_MODEL §6.1） */
   missing: boolean
+  /**
+   * 上次扫描对账时源文件的 stat 快照（`ScanService` 写入）——size+mtime 未变 → 下次对账
+   * 跳过整文件重读（大库重复扫描的性能口）。可选：历史行 / 自建库收录没有它（= 总是重读）。
+   */
+  fileSize?: number
+  fileMtime?: number
   sort: number
   addedAt: number
 }
@@ -258,10 +264,13 @@ export interface ReaderTypography {
 export interface ReaderSettings {
   /** 布局模式（低频参数，设置页管；重开书生效） */
   readerMode?: RenderOptions['readerMode']
-  /** 纸宽 px（宿主 token `--read-width`；文字类消费） */
+  /** 纸宽 px（宿主 token `--read-width`；重排类消费，连续调节） */
   readerWidth?: number
-  /** **PDF 专属**纸宽 px（PDF 位图页比文字列宽才舒服，2026-10-02 用户定；仍受挂件让位约束） */
-  readerWidthPdf?: number
+  /**
+   * **PDF 固定页缩放**（百分比，100 = 适合宽度；渲染宽 = 视口可用宽 × zoom）。
+   * 旧键 `readerWidthPdf`（绝对 px 档位）随 R1 缩放模型退役：读取侧不再消费，存量值留在库里无害。
+   */
+  pdfZoom?: number
   /** 纸内边距 px（宿主 token `--page-pad-x`） */
   pagePadX?: number
   /** 正文排版三件套（语义同 `ReaderTypography`，拍平存储） */

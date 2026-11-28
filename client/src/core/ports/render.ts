@@ -47,6 +47,12 @@ export interface RenderServiceEvents {
   rendered: (chapterDocIndex: number) => void
   'location-changed': (location: BookLocation) => void
   /**
+   * 书内链接的**内部跳转**已开始（R4 跳转历史）：适配器 `activateLink` 在任何位移发生前
+   * 同步派发（TypedEmitter 同步语义 = 监听方还能拿到跳转前的位置做"跳转源"）。
+   * 外部链接走 `link-external`（不产生书内历史）；导航本身仍归适配器自持。
+   */
+  'link-navigated': (payload: { href: string }) => void
+  /**
    * 正文选区变化（v0.3.9；v0.3.11 补 `rect`）—— 有选区给出锚点 + 宿主坐标矩形，
    * 清空/取不到给 null（UI 据此收起色板）。
    * 为什么由适配器发这条事件：选区落在**书的 iframe 内文档**里，事件跨不过文档边界
@@ -110,6 +116,12 @@ export interface IRenderService extends EventEmitter<RenderServiceEvents> {
    * PDF 无操作（位图，后置像素处理）。可调参数清单见 `STYLE.md` §5.9。
    */
   applyTypography(typography: ReaderTypography): Promise<void>
+  /**
+   * 固定页（PDF）**首页纵横比**（高/宽，来自已渲染首页 canvas 的像素尺寸）——
+   * 「適合整頁」快捷的判据：渲染宽 = 视口可用高 ÷ 纵横比（委托 R1）。
+   * 尚无已渲染页 / 非固定页格式 → null（调用方给人话提示，不编造值）。
+   */
+  getFixedPageAspect(): Promise<number | null>
   /**
    * 解析元数据（v0.1.8）—— kookit 是唯一解析器，故能力挂在渲染端口上。
    * **无状态**：内部构造临时 rendition（不 renderTo、不碰当前阅读会话），cover 为 data URL。

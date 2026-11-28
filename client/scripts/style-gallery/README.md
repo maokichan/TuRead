@@ -51,9 +51,13 @@ node_modules\electron\dist\electron.exe scripts\style-gallery\smoke.cjs [url]  #
 
 | 判据 | 量什么 | 通过条件 |
 |---|---|---|
-| `mirrorOk` | 两挂件（目录/笔记 ｜ 阅读参数）的外缘到页面中线、宽度、`max-height` | 两侧 gap 相等 ±2px、**同宽** ±1px、**高度上限同值** |
+| `cardOk` | 右欄卡片页（兄弟卡）+ **目录收缩量算吻合**（R1） | 目录宽 = min(档位, max(0,(主区宽−纸宽)/2−8)) 实测吻合、目录贴阅读区左缘 ±1px、卡贴演示框右缘 ±1px、**与阅读区的沟 = `--rail-gap`** ±1px、圆角 = `--radius-panel`、**1px 边**（>0 且 ≤1.5px） |
+| `widthIndependentOk` | 把演示框的 `--read-width` 改掉后再量**卡宽** | **一点不变**（卡宽不许是纸宽的函数；目录宽随留白收缩是 R1 的既定语义，由 `cardOk` 的量算吻合覆盖） |
+| `paperClearOk` | 目录右缘 vs 纸左缘（工具不遮可见正文，R1 新语义） | 目录收缩到左侧留白内（`toc.right ≤ paper.left + 1px`；旧"纸让位净空"判据随让位算式退役） |
 | `followedOk` | 目录滚动容器与"当前条目"（样张钉在第 12 章）的中心 | **先要求容器真能滚**（否则平凡成立 = 假通过），再要求偏差 ≤ 8px |
-| `composerOk` | 批注输入栏（点 `#demo-composer-toggle` 挂载后量） | 零可见文字 + 无 placeholder + 非透明底 + 发丝描边 + 水平居中 ±2px + 挂载即聚焦 |
+| `composerOk` | 批注输入栏（点 `#demo-composer-toggle` 挂载后量） | 零可见文字 + 无 placeholder + 非透明底 + 发丝描边 + 水平居中 ±2px + 挂载即聚焦（宽 = min(纸宽×0.9, 视口可用宽×0.9)，R1 起 PDF 缩放不撑破输入栏） |
+
+> ⚠ （历史）`mirrorOk` = 两挂件镜像，随右段换形退役（现行判据见上表）。
 
 > ⚠ **两个会造成假 FAIL 的量法坑**（已写进脚本注释，别踩第二次）：
 > ① **描边宽度不能断言字面 `1px`** —— 本机 DPR = 1.25（Windows 125% 缩放），1 CSS px 吸附成 1 设备 px，

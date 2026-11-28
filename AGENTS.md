@@ -15,7 +15,7 @@
 > **子树入口**：进入 [`docs/`](docs)、[`client/`](client) 或 [`ops/`](ops/AGENTS.md)（仓库门控：守卫链 / 路径红线 /
 > 跟踪声明）工作前，先读该子树自己的 `AGENTS.md`（只放该域的地图与增量红线，全局内容不重复）。
 
-1. [`TODO.md`](TODO.md) —— 唯一待办清单；当前已授权工作按 [`DELEGATION.md`](DELEGATION.md) 执行（范围、读序、验收与自主边界）
+1. [`TODO.md`](TODO.md) —— 唯一待办清单（[DELEGATION.md](DELEGATION.md) = 历史批次的委托记录，交付后仅存档）
 2. [`docs/DIRECTION.md`](docs/DIRECTION.md) —— 产品方向（批次的先验；条款改动须用户明示）
 3. [`client/docs/CONTRACTS.md`](client/docs/CONTRACTS.md) —— 契约（领域类型 / 定位系统 §2 / 锚点 / [ports](client/docs/contracts/ports.md)）；插件归 [`PLUGINS.md`](client/plugins/PLUGINS.md)
 4. [`client/docs/DATA_MODEL.md`](client/docs/DATA_MODEL.md) —— 数据建模（全局 SQLite 单库）

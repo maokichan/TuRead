@@ -91,8 +91,6 @@ go build -o turead-server ./cmd/server
 
 ### 给 agent 与贡献者的入口
 
-当前开发按已确认的 [阅读器与映射书库委托](DELEGATION.md) 执行；其中功能尚待实现，完成状态归唯一待办。
-
 **根目录[`AGENTS.md`](AGENTS.md)** = agent 会话的强制注入上下文（渐进式披露）：
 文档阅读顺序、红线、验证工具链（`npm test` / `typecheck:all` / 样张机检 / 蜂群）、
 无头探针用法、版本与提交约定 —— 都在那里，本文不再复读。
