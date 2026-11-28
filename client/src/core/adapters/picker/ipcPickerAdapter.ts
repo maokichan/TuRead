@@ -1,6 +1,6 @@
 /**
  * IBookPicker 适配器（渲染进程侧）—— 经桥转发到主进程的 Electron 对话框与目录扫描。
- * 依据：client/docs/FEATURES.md §10；端口契约见 core/ports/picker.ts。
+ * 依据：client/docs/interactions.md §10；端口契约见 core/ports/picker.ts。
  */
 import type { IBookPicker, EbookListing } from '@core/ports/picker'
 import { IPC, type TureadBridge } from '@shared/ipc'

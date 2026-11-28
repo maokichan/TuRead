@@ -8,7 +8,7 @@ interface RoomRowProps {
 }
 
 /** 大厅房间行（RoomFeature 大厅列表）—— 纯展示；点击整行进入。
- *  STYLE.md §5.1：大厅行是**导航文字**，不是按钮 —— 无边框、靠留白分行；
+ *  style.md §5.1：大厅行是**导航文字**，不是按钮 —— 无边框、靠留白分行；
  *  hover = 全应用统一的悬浮隐喻（底色轻叠加，§3.4），五列对齐关系保持不变，便于扫读。 */
 export function RoomRow({ room, onEnter, disabled }: RoomRowProps): React.JSX.Element {
   return (

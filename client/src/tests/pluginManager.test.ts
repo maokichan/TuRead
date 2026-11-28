@@ -2,7 +2,7 @@
  * 插件管理器（主进程）单测：syncFrom（dev 同步：覆盖、不删多余、缺源目录正常）/
  * 扫描（坏 manifest 跳过不中断）/ 入口读取（只认扫描结果、越界在 manifest 校验阶段就被拒）/
  * installZip（根/文件夹形态、防降级、路径围栏、形态拒绝）/ 卸载（目录围栏、卸后可重装）。
- * 契约 = client/plugins/PLUGINS.md；PluginManager 只依赖 node:fs + fflate + shared/plugin（纯逻辑可无书跑）。
+ * 契约 = client/plugins/plugins.md；PluginManager 只依赖 node:fs + fflate + shared/plugin（纯逻辑可无书跑）。
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

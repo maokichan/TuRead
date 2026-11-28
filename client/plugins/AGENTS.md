@@ -7,7 +7,7 @@
 
 ## 本子树地图
 
-- [`PLUGINS.md`](PLUGINS.md) —— **规范权威（v2 沙箱模型）**：信任模型、开发标准、能力网关、
+- [`plugins.md`](plugins.md) —— **规范权威（v2 沙箱模型）**：信任模型、开发标准、能力网关、
   贡献点体系、生命周期、数据落点。先读它，读完即可写插件；宿主实现细节 =
   [`src/renderer/src/plugins/broker.ts`](../src/renderer/src/plugins/broker.ts)（信关）+
   [`src/main/plugins.ts`](../src/main/plugins.ts)（扫描/安装/协议）+
@@ -27,7 +27,7 @@
 - **注册在 activate 内同步完成**（boot-ok 前必已送达，异步注册不挂载）；`mount` 返回清理函数；
   定时器与订阅挂 `ctx.signal` 自清。
 - **渲染权在宿主**：插件只拿帧内 `#root`；样式走本插件 `styles.css`，颜色/字号/圆角/动效
-  **只准引用宿主注入的 token 与 `.text-action` 公共层**，不写死色值（[STYLE](../docs/STYLE.md)
+  **只准引用宿主注入的 token 与 `.text-action` 公共层**，不写死色值（[风格规范](../docs/style.md)
   §5.8 红线同样约束插件）。
 - **联网只走 `api.net`（https-only，主进程代理）**；密钥只走 `api.secrets`（落库即密文）；
   私有数据只走 `api.storage`；笔记/文档只读走 `api.notes` / `api.docs`——不碰文件系统、
@@ -43,12 +43,12 @@
 - 实机验证 = dev 启动后设置页「插件」注册表（能力授权面一行可见）+ 右欄卡片页页签；
   帧内错误/越权调用进 logStore（探针态经统一日志落盘）。
 - 打包**不随**插件（安装包零插件；分发 = GitHub Release zip 走设置页手动安装，配方与滚版本 =
-  [`client/docs/BUILD.md`](../docs/BUILD.md)）。
+  [`client/docs/build.md`](../docs/build.md)）。
 
 ## 宿主侧牵连时的读序（按需，不属于本子树日常）
 
 manifest/api 形状变更 → [`src/shared/plugin.ts`](../src/shared/plugin.ts) +
-[`client/docs/CONTRACTS.md`](../docs/CONTRACTS.md)（总纲）；数据落点 →
-[`client/docs/DATA_MODEL.md`](../docs/DATA_MODEL.md) §1；卡片页插槽 →
+[`client/docs/contracts.md`](../docs/contracts.md)（总纲）；数据落点 →
+[`client/docs/data-model.md`](../docs/data-model.md) §1；卡片页插槽 →
 [`client/docs/features/reader.md`](../docs/features/reader.md)；设置页注册表 →
 [`client/docs/features/settings.md`](../docs/features/settings.md)。

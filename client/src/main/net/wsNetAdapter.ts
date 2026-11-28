@@ -1,7 +1,7 @@
 /**
  * INetService 适配器（主进程侧，真实实现）—— WS（ws 包，握手带 token 双闸头）+ REST（fetch）。
  * 渲染进程通过 IPC 桥（core/adapters/net/ipcNetAdapter）调用本实现。
- * 依据：server/docs/API.md（认证 / REST / WebSocket / 同步协议）。
+ * 依据：server/docs/api.md（认证 / REST / WebSocket / 同步协议）。
  *
  * ⚠ **v0.4.3：连接模型改成"按房间建连"**（原来是一条通用连接 + room.join）—— 服务器在
  * **WS 握手时**就取 `room` 与 `nick`（`transport/ws.go`：缺任一或昵称超长 → 直接关连接），
@@ -58,7 +58,7 @@ export class WsNetAdapter extends TypedEmitter<NetServiceEvents> {
      * dev-only **双开联调**（2026-09-17）：服务器按 IP 签发成员 token（同一 IP 7 天内复用同一把），
      * 而"同一 token 的新连接会踢掉旧连接"（单设备登录）→ **同机两个 client 会互相踢**。
      * `TUREAD_DEV_MEMBER_TOKEN` 让第二个实例显式用另一个 token（格式同服务端：7 位字母数字）。
-     * 这是服务器已登记的 NAT 限制（`API.md`「NAT 限制（已知接受）」）在开发期的绕行手段 —— 不进产品 UI。
+     * 这是服务器已登记的 NAT 限制（`api.md`「NAT 限制（已知接受）」）在开发期的绕行手段 —— 不进产品 UI。
      */
     const devToken = process.env['TUREAD_DEV_MEMBER_TOKEN']
     if (devToken) {

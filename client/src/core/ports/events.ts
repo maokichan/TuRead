@@ -1,5 +1,5 @@
 /**
- * 端口层基础：事件机制（CONTRACTS.md §3，所有服务通用）。
+ * 端口层基础：事件机制（contracts.md §3，所有服务通用）。
  */
 export type Listener = (...args: any[]) => void
 export type Unsubscribe = () => void

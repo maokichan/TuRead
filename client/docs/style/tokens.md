@@ -11,7 +11,7 @@
 ## §3.1 字体（全局统一）
 
 **界面 chrome 只有一套字体**：西文/数字 = Times New Roman（印刷体），中文 = 源流明體（打包，OFL 1.1，
-许可语境见 [`client/src/renderer/src/assets/fonts/NOTICE.md`](../../src/renderer/src/assets/fonts/NOTICE.md)）。栈值 = `styles.css` 的 `--font-ui`，
+许可语境见 [`client/src/renderer/src/assets/fonts/notice.md`](../../src/renderer/src/assets/fonts/notice.md)）。栈值 = `styles.css` 的 `--font-ui`，
 `body` 继承；`--font-serif-cn` 为同值别名。
 
 > ⚠ **顺序不可反**：Times New Roman 无 CJK 字形 → 汉字自动回退到源流明體；

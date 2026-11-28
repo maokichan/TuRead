@@ -25,10 +25,9 @@
 **两类文件**：彙編（用户所有，`![[note-<id>]]` 引用）与筆記檔案（生成物，每书一份，
 节标题 = `note-<id>` = 引用解析目标，重生成整体覆盖——"生成物勿手改"写进文件头注释）。
 
-**编辑器三态**：源碼（textarea）/ 預覽（`renderNoteMarkdown` 渲染子集）/
-所見即所得（contenteditable，**失焦/切态时序列化回源码**——源码是唯一真相，进入时从源码建 DOM、
-编辑期 state 更新不重建 DOM 防光标跳动）。渲染子集与序列化 = `noteMarkdown.tsx`
-（段落/标题/粗斜体/行内码/链接/列表/引用，双向一致）。
+**编辑器三态**：源碼／實時／預覽。源碼与實時复用 CodeMirror 6 实例，通过 compartment
+切换实时装饰；预览使用既有 Markdown 渲染器。源码文档始终是真相，不再通过 contenteditable 失焦反序列化。
+实现 = [编辑器](../../src/renderer/src/components/mdEditor.ts) 与 [实时装饰](../../src/renderer/src/components/mdEditorLive.ts)。
 
 ## 3. 验证路径
 

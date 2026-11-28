@@ -1,7 +1,7 @@
 /**
  * dev-only 无头探针：书内链接点击回归（Issue #2「epub 脚注跳转白屏」，2026-11-09 修复）。
  *
- * 病根回顾：正文 iframe 沙箱内 kookit 的链接处理是死代码（KOOKIT.md §5 #15），无人拦截的
+ * 病根回顾：正文 iframe 沙箱内 kookit 的链接处理是死代码（kookit.md §5 #15），无人拦截的
  * 点击落到浏览器默认行为——iframe 被导航到「宿主相对路径解析出的 URL」→ 正文文档被销毁
  * （白屏）。修复 = 适配器在书文档 capture 拦截 + 自持跳转语义（attachLinkWatch/activateLink）。
  *

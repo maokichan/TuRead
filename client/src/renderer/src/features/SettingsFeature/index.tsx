@@ -111,7 +111,7 @@ export function SettingsFeature({ container }: FeatureProps): React.JSX.Element 
   const [themePref, setThemePref] = useState<ThemePreference>({ tone: 'solid', mode: 'system' })
   const [importRecursive, setImportRecursive] = useState(false)
   const [readerFullscreen, setReaderFullscreen] = useState(false)
-  // 插件（v1.13，契约 = client/plugins/PLUGINS.md）：订阅插件运行时的"已安装清单"（含被禁用的）
+  // 插件（v1.13，契约 = client/plugins/plugins.md）：订阅插件运行时的"已安装清单"（含被禁用的）
   const plugins = useSyncExternalStore(subscribePlugins, getPluginState)
   const [pluginActionError, setPluginActionError] = useState<string | null>(null)
   const themePrefRef = useRef<ThemePreference>({ tone: 'solid', mode: 'system' })
@@ -223,7 +223,7 @@ export function SettingsFeature({ container }: FeatureProps): React.JSX.Element 
       </Group>
 
       <Group title="插件">
-        {/* 安裝（生命周期，PLUGINS.md §4）：唯一获取管道 = zip 导入，对话框收在主进程；错误就地可见 */}
+        {/* 安裝（生命周期，plugins.md §4）：唯一获取管道 = zip 导入，对话框收在主进程；错误就地可见 */}
         <div className="flex items-center gap-4">
           <button
             className="text-action"
@@ -263,7 +263,7 @@ export function SettingsFeature({ container }: FeatureProps): React.JSX.Element 
                     value={p.enabled}
                     onPick={() => void setPluginEnabled(container, p.id, !p.enabled)}
                   />
-                  {/* 卸載（PLUGINS.md §4）：无图标、无二次确认——启停可逆兜底（不想要可停用，不必卸） */}
+                  {/* 卸載（plugins.md §4）：无图标、无二次确认——启停可逆兜底（不想要可停用，不必卸） */}
                   <button className="text-action text-action--danger" onClick={() => void uninstallPlugin(container, p.id)}>
                     卸載
                   </button>

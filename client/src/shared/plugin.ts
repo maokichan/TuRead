@@ -1,5 +1,5 @@
 /**
- * 插件 manifest 契约与校验（纯函数，零依赖）—— 契约 = `client/plugins/PLUGINS.md`。
+ * 插件 manifest 契约与校验（纯函数，零依赖）—— 契约 = `client/plugins/plugins.md`。
  * 主进程（扫描/安装运行时插件）与渲染层（展示）共用同一份判据；坏 manifest 一律拒绝并进日志，
  * **不静默**（缺失要可见）。
  */
@@ -233,7 +233,7 @@ export function validatePluginManifest(raw: unknown): PluginManifestResult {
 /**
  * 插件版本比较（semver 形态字符串的宽松数值序）：逐段数值比、段数不足按 0 补、非数字段按 0
  * （manifest 校验只查非空不查 semver 合法，这里必须容错）。返回 -1/0/1 = a 先于/等于/后于 b。
- * 安装管道的防降级判据（PLUGINS.md §4）——安全判据收纯函数，不散落在 handler 里。
+ * 安装管道的防降级判据（plugins.md §4）——安全判据收纯函数，不散落在 handler 里。
  */
 export function comparePluginVersions(a: string, b: string): -1 | 0 | 1 {
   const pa = a.split('.').map((s) => Number.parseInt(s, 10) || 0)

@@ -1,5 +1,5 @@
 /**
- * 插件管理（主进程）：扫描 / 入口读取 / zip 安装 / 卸载——契约 = `client/plugins/PLUGINS.md`。
+ * 插件管理（主进程）：扫描 / 入口读取 / zip 安装 / 卸载——契约 = `client/plugins/plugins.md`。
  *
  * 信任边界收在这里：渲染层只发 id，入口路径由本管理器**按自己的扫描结果**解析，
  * 渲染层传什么都不被采信（见 readEntry）；zip 安装的文件对话框同样收在主进程，渲染层零参数
@@ -142,8 +142,8 @@ export class PluginManager {
   private static readonly ZIP_MAX_UNCOMPRESSED = 100 * 1024 * 1024
 
   /**
-   * 安装（唯一产品获取管道，PLUGINS.md §4）：本地 zip → 双校验 → 原子落位 → 刷新清单。
-   * zip 形态（PLUGINS.md §2）：根直接含 `plugin.json`（目录名 = manifest.id），或**恰好一个**
+   * 安装（唯一产品获取管道，plugins.md §4）：本地 zip → 双校验 → 原子落位 → 刷新清单。
+   * zip 形态（plugins.md §2）：根直接含 `plugin.json`（目录名 = manifest.id），或**恰好一个**
    * 顶层文件夹且其名 = manifest.id；其余形态（0/多顶层目录、无 manifest、路径穿越）一律拒绝。
    * 版本比较（comparePluginVersions）：与已装同版本拒（重装先卸载）、已装更新拒（防降级）、
    * 已装较旧 = 覆盖安装（= 升级路径）；已装 manifest 损坏按 0.0.0 处理（修复通道）。
@@ -169,7 +169,7 @@ export class PluginManager {
     if (total > PluginManager.ZIP_MAX_UNCOMPRESSED) {
       throw new Error(`插件包解压后超过 ${PluginManager.ZIP_MAX_UNCOMPRESSED / 1024 / 1024}MB 上限`)
     }
-    // 定位 manifest：根形态或唯一顶层文件夹形态（PLUGINS.md §2 的两种合法打包形态）
+    // 定位 manifest：根形态或唯一顶层文件夹形态（plugins.md §2 的两种合法打包形态）
     const topLevel = new Set<string>()
     for (const key of Object.keys(entries)) {
       if (key.includes('/')) topLevel.add(key.split('/')[0])
@@ -259,7 +259,7 @@ export class PluginManager {
   }
 
   /**
-   * 卸载（PLUGINS.md §3）：删 `<userData>/plugins/<id>/`。围栏判据——
+   * 卸载（plugins.md §3）：删 `<userData>/plugins/<id>/`。围栏判据——
    * ① id 过 manifest 同款格式（不含路径分隔符与点）；② 目录包含校验（纵深防御）；
    * ③ 只认最近一次 list() 的扫描结果（同 readEntry 信任边界）。
    * 无自动补齐（获取形态 = 手动安装）→ 卸载即卸载，不存在「复活」问题。

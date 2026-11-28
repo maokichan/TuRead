@@ -1,7 +1,7 @@
 /**
  * IBookIdentityService 适配器（真实实现）。
  * 指纹算法 md5-sample3-v1：头 64KB + 中点 64KB + 尾 64KB 三点采样拼接后计算 md5（配合 size 防碰撞）。
- * 依据：docs/ARCHITECTURE.md §1 + server/docs/API.md。
+ * 依据：docs/architecture.md §1 + server/docs/api.md。
  * 实现：spark-md5（MIT，支持 ArrayBuffer 增量/拼接哈希）。
  */
 import SparkMD5 from 'spark-md5'

@@ -32,14 +32,14 @@
 目录/参数面板内部让位）；平滑滚轮短窗累积 + 过阈值翻页 + 冷却窗防连翻；scroll 模式不拦
 （iframe 内原生滚动自管）。
 
-**PDF 缩放（R1；验收 f264bd1b 返工后口径）**：固定页用连续缩放 `readerSettings.pdfZoom`（%）。
+**PDF 缩放**：固定页用连续缩放 `readerSettings.pdfZoom`（%）。
 **scroll 模式**：渲染宽 = 视口可用宽算式 × `--pdf-zoom`（CSS calc），stage 宽随缩放/窗口连续变化，
-由 `usePdfLayoutSync` 的宽度观察器统一接住（合并重开、续帧保落点）。**single/double 模式**：引擎
+由 `usePdfLayoutSync` 的宽度观察器统一接住（合并重开、续帧遮挡）。**single/double 模式**：引擎
 `getPdfScale` 受 min(宽/页宽, 高/页高) 高度约束、宽度档对页面无效——由 kookit 本地补丁
 `config.pdfZoomFactor` 乘进非滚动分支（fit 比例 × 因子，vendor 随补丁重打）。缩放可超视口 →
 `.reader-paper--scrollx` 横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷
-`getFixedPageAspect()` 折算。**页内落点**：close 捕获 stage scrollTop − 当前页容器顶、renderTo 定位后
-回放（会话内）；PDF 页级恢复不符时按章号兜底再定位。参数按格式能力分组呈现 =
+`getFixedPageAspect()` 折算。**位置恢复尝试**：close 捕获 stage scrollTop − 当前页容器顶、renderTo 定位后
+回放；页级不符时按章号兜底。实测布局切换仍可回到封面，页内恢复也未稳定，剩余工作归唯一待办。参数分组 =
 `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
 內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit 渲染实现，不凭扩展名编造）。
 
@@ -68,7 +68,7 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 **跟随当前位置**：判据 = `components/readerFollow.ts` 纯函数（+单测），打开/换书瞬时落位、跨章平滑
 跟随；位置只到章（kookit 不给章内进度）。点正文高亮 = 卡片页切「筆記」定位（只读）。
 
-**跳转历史（R4；验收返工后口径）**：每本书独立、会话级线性后退/前进 = `readerJumpHistory.ts`（纯类
+**跳转历史**：每本书独立、会话级线性后退/前进 = `readerJumpHistory.ts`（纯类
 + 单测；模块登记表随关标签销毁，AppShell 关标签/关其他标签路径调 `disposeReaderJumpHistory`）。
 只记**主动跳转**——目录（`jumpChapter`）/ 笔记（`onNoteJump`）/ AI 引文（`ctx.reader.jumpToQuote`）/
 书内链接（适配器 `link-navigated` 起跑哨事件，位移前同步派发）——统一走 `navigateTo`：捕获跳转源 →
@@ -76,8 +76,8 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交**不截断**前进分支；回放失败
 `cancelReplay` 拨回指针）。普通滚动/翻页、自动恢复、参数重开、房间跟随不经过 navigateTo；重放持旗标
 不再入栈。底面后退/前进按激活域分流：阅读域 = `readerNavBus`（`featureNavBus` 工厂实例，与书库/
-笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可**强制呼出**（退让只管自动收起，
-不没收显式意图；空间恢复自动解除强制态）。
+笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可切到强制挂载态，空间恢复后解除强制态；
+全宽时的容器宽度仍受留白算式钳制，挂载不代表条目已有可读宽度。
 
 **退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；离开阅读器若仍全屏 →
 退出全屏并保持最大化（`win:set-maximized`）；全屏状态由 main 在 `enter/leave-full-screen` 广播，
@@ -88,5 +88,5 @@ chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交*
 `dev/selfCheck.ts`（TUREAD_DEV_BOOK 无头渲染自检：导入→打开→渲染→位置，退出码经 main）·
 `dev/pagedInteractProbe.ts`（分页交互）/ `dev/pdfWidthProbe.ts`（PDF 纸宽）——事实行探针 ·
 `dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（目录跳转闪白逐帧判据，见
-[TESTING.md](../../../docs/TESTING.md) 探针表）· `dev/noteProbe.ts` 渲染半链 ·
+[testing.md](../../../docs/testing.md) 探针表）· `dev/noteProbe.ts` 渲染半链 ·
 单测 `readerFollow.test.ts` / `readerJumpHistory.test.ts` · 样张：ReaderRail/批注输入栏段落。

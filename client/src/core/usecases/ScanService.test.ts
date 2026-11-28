@@ -1,6 +1,6 @@
 /**
  * ScanService 单测 —— R5「映射书库与磁盘状态同步」的对账判据。
- * 依据：DELEGATION.md R5 + services-container.md IScanService 节（完整性/最终状态/未变化跳过）。
+ * 依据：delegation.md R5 + services-container.md IScanService 节（完整性/最终状态/未变化跳过）。
  *
  * 分工口径（migrate.test.ts 先例）：**单测验判据**（对账语义、覆盖范围收敛、节流合并），
  * 真实文件系统夹具只用来喂 `listEbooks`/`readFile` 注入件；SQLite 侧（stat 快照列、

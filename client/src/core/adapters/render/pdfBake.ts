@@ -1,7 +1,7 @@
 /**
  * PDF 像素烘焙（四主题 profile × 保留色彩/仅亮度两模式；适配器层政策）。
  *
- * 为什么在适配器而不是 kookit：子模块禁提交（KOOKIT.md §9），烘焙政策收进自己代码——
+ * 为什么在适配器而不是 kookit：子模块禁提交（kookit.md §9），烘焙政策收进自己代码——
  * kookit config 对 PDF 恒 `isDarkMode:'no'`（内建 `bakeDarkModePixels` 停用为死代码），
  * 本模块在 rendered 钩子上对每页 canvas 做同型逐像素处理。时机 = kookit 渲染收尾
  * （canvas 已完整）；排除 `.fabric` 批注画布（口径与 pdfContinuityOverlay 快照一致）。

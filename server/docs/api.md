@@ -1,8 +1,8 @@
 # server API 契约（REST + WebSocket，v0.2.1）
 
 > **形状权威 = Go struct 的 json tag**：[`server/internal/domain/types.go`](../internal/domain/types.go)（BookLocation / Fingerprint / Edition / Member / PresencePayload / ChatMessage / MessageEnvelope / JoinAck）、[`server/internal/transport/rest.go`](../internal/transport/rest.go) 与 [`server/internal/transport/ws.go`](../internal/transport/ws.go)（请求/响应与 WS 载荷）、[`server/internal/room/manager.go`](../internal/room/manager.go)（join-ack reason 串与房间语义）。本文只留代码不能自证的：协议语义、应然与 why。
-> 客户端侧适配入口：[`client/docs/CONTRACTS.md`](../../client/docs/CONTRACTS.md) 的 `INetService`（信封搬运，不理解语义）与 `IRoomSession`（业务语义）。
-> 配置与运维：见 [`OPS.md`](OPS.md)。**同步协议与转发规范**（转发语义权威）见下文。
+> 客户端侧适配入口：[`client/docs/contracts.md`](../../client/docs/contracts.md) 的 `INetService`（信封搬运，不理解语义）与 `IRoomSession`（业务语义）。
+> 配置与运维：见 [`operations.md`](operations.md)。**同步协议与转发规范**（转发语义权威）见下文。
 
 ## 基础约定
 
@@ -11,7 +11,7 @@
 - **文件分发走内容寻址**：`<dataDir>/books/<hash>.<ext>`，文件名即指纹，同一电子版天然去重。
 - **edition.url（下载来源）**：`editions.url` 存"这本书可以从哪下"——外部平台（zlib / Anna's Archive 等）链接，或本机地址；可选，创建房间时由客户端提供。**本机下载地址不落库**：`local_copy = 1` 时下载即派生的 `GET /books/{editionID}/file`，绝对地址由客户端用其配置的 server 地址拼接。
 - **edition.local_copy（本机副本状态）**：`0` = 本机（server 内容寻址存储）无副本，`1` = 已存副本（`POST /books/{editionID}/file` 上传成功后 server 自动置 1）。与 `url` **正交**：外部源 + 本机有副本可同时成立，也可只有其一。
-- **配置**：TOML 配置文件（路径由 `TUREAD_CONFIG` 指定）+ 环境变量覆盖（`TUREAD_*`），见 [`OPS.md`](OPS.md)；策略类字段（access_token / admin_tokens / room_ttl / max_upload_mb）支持**热重载**。
+- **配置**：TOML 配置文件（路径由 `TUREAD_CONFIG` 指定）+ 环境变量覆盖（`TUREAD_*`），见 [`operations.md`](operations.md)；策略类字段（access_token / admin_tokens / room_ttl / max_upload_mb）支持**热重载**。
 
 ## 数据形状参考（Wire Shapes —— 语义钉子）
 
@@ -172,7 +172,7 @@
 
 ## 同步协议与转发规范（转发语义权威，v0.1.5）
 
-> 目标：把"服务器转什么、怎么转"钉死，**与客户端交互方式解耦**——客户端无论用点击/滚轮/键盘哪种方式翻页，最终都归一为位置状态（`room.location`）上报；server 只转发**状态**，不转发操作动作。改协议 = 契约先行（同 commit 改本文 + [`client/docs/CONTRACTS.md`](../../client/docs/CONTRACTS.md)）。
+> 目标：把"服务器转什么、怎么转"钉死，**与客户端交互方式解耦**——客户端无论用点击/滚轮/键盘哪种方式翻页，最终都归一为位置状态（`room.location`）上报；server 只转发**状态**，不转发操作动作。改协议 = 契约先行（同 commit 改本文 + [`client/docs/contracts.md`](../../client/docs/contracts.md)）。
 
 **信封**（transport 只搬运，不理解语义）：
 
@@ -200,7 +200,7 @@
 4. **离开必须广播**：成员断线/离开 → server 移除成员后立即广播 presence，其余成员不残留离线成员
 5. **加入即全量同步**：join-ack 携带 members 快照，新成员拿到当前房间状态
 6. **背压**：广播非阻塞入队（每连接队列 32），队列满或写失败即断开慢客户端（不拖垮房间）
-7. **广播频率**：位置上报的节流是 client 职责（见 [CONTRACTS](../../client/docs/CONTRACTS.md) IRoomSession"节流 → send"）
+7. **广播频率**：位置上报的节流是 client 职责（见 [契约](../../client/docs/contracts.md) IRoomSession"节流 → send"）
 
 ## WebSocket —— `GET /ws?room=<id>&nick=<name>`
 

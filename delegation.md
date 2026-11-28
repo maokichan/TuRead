@@ -1,22 +1,22 @@
 # 阅读器与映射书库开发委托
 
 本委托已经用户确认，可直接实施，无需另行索取开工指令。交付目标是完成下列五项并通过真实链路验收；
-当前仅完成需求与文档交接，功能尚未实现。工作状态只在 [TODO.md](TODO.md) 维护，勿把本文件变成第二份待办。
+本文保留本批授权范围、执行边界与验收条件。剩余工作只在 [todo.md](todo.md) 维护，勿把本文件变成第二份待办。
 
 ## 1. 阅读路径与文档职能
 
-先读 [AGENTS.md](AGENTS.md)、[TODO.md](TODO.md) 与 [产品方向](docs/DIRECTION.md)，再按工作域加载：
+先读 [AGENTS.md](AGENTS.md)、[todo.md](todo.md) 与 [产品方向](docs/direction.md)，再按工作域加载：
 
 | 需要决定什么 | 权威文档 |
 |---|---|
-| 交互行为、格式差异、跳转历史、映射库刷新 | [FEATURES.md](client/docs/FEATURES.md) §8、§9 |
-| 纸与工具区的空间关系、参数入口 | [STYLE.md](client/docs/STYLE.md)、[阅读器视觉细则](client/docs/style/components-reader.md) |
-| 定位、锚点与层边界 | [CONTRACTS.md](client/docs/CONTRACTS.md)、[端口契约](client/docs/contracts/ports.md) |
-| 文件与书籍身份、缺失状态、用户数据 | [DATA_MODEL.md](client/docs/DATA_MODEL.md) |
+| 交互行为、格式差异、跳转历史、映射库刷新 | [interactions.md](client/docs/interactions.md) §8、§9 |
+| 纸与工具区的空间关系、参数入口 | [style.md](client/docs/style.md)、[阅读器视觉细则](client/docs/style/components-reader.md) |
+| 定位、锚点与层边界 | [contracts.md](client/docs/contracts.md)、[端口契约](client/docs/contracts/ports.md) |
+| 文件与书籍身份、缺失状态、用户数据 | [data-model.md](client/docs/data-model.md) |
 | 扫描对账的语义 | [用例契约](client/docs/contracts/services-container.md) 的映射库对账节 |
-| 构件与代码落点 | [客户端架构](client/docs/ARCHITECTURE.md)、[阅读域](client/docs/features/reader.md)、[书库域](client/docs/features/library.md) |
-| 渲染引擎事实、vendor 更新 | [KOOKIT.md](client/docs/KOOKIT.md)、[渲染接口](client/docs/RENDER_INTERFACE.md) |
-| 验证工具、沙箱、隔离数据 | [TESTING.md](docs/TESTING.md)、[样式验收](client/docs/style/acceptance.md) |
+| 构件与代码落点 | [客户端架构](client/docs/architecture.md)、[阅读域](client/docs/features/reader.md)、[书库域](client/docs/features/library.md) |
+| 渲染引擎事实、vendor 更新 | [kookit.md](client/docs/kookit.md)、[渲染接口](client/docs/render-interface.md) |
+| 验证工具、沙箱、隔离数据 | [testing.md](docs/testing.md)、[样式验收](client/docs/style/acceptance.md) |
 
 本委托负责范围、实施次序、执行默认与完成条件，不替代上述文档。类型签名以源码为准；
 产品语义按正式文档实现，发现矛盾主动对表。用户已经裁定的五项不得因旧文档写着“远期／待议”而再次搁置。
@@ -44,9 +44,9 @@
 
 ### R3 目录跳转闪白
 
-- 必须先复现与定位，再修复；当前只有源码检查，尚无真窗口定因。不要把候选原因写成已经确认的根因。
+- 必须先复现与定位，再修复；不得用源码候选替代真窗口定因。显示时序的事实参照归 [渲染引擎](client/docs/kookit.md)。
 - 重点对照新页容器的背景、画布替换、预渲染、烘焙与最终显示的顺序。
-  当前烘焙挂在渲染完成事件；事件已到达不等于此前没有显示过白色中间帧。
+  交接基线的烘焙挂在渲染完成事件；事件已到达不等于此前没有显示过白色中间帧。
 - 保留现行四主题与两种烘焙的颜色政策；本批修显示时序与状态衔接，不重新裁定颜色数学。
 - 覆盖未加载远页、已缓存页、连续跳转、前后跳回；检查是否重复烘焙同一画布或遗漏替换后的新画布。
 
@@ -113,7 +113,7 @@
 
 本批源码提交前依次运行 [引用检查](ops/scripts/docIndex.mjs)、[仓库卫生检查](ops/scripts/repoGuard.mjs) 与 [文档检查](ops/scripts/docGuard.mjs)，不绕过提交钩子。
 
-验收场景的单一落点为 [测试职能文档](docs/TESTING.md) 的“阅读器与映射书库专项验收”；
+验收场景的单一落点为 [测试职能文档](docs/testing.md) 的“阅读器与映射书库专项验收”；
 几何判据归 [样式验收](client/docs/style/acceptance.md)。五项功能与连动回归均须达标。
 
 验证按测试职能文档执行：至少单元测试、四配置 typecheck、受影响真实渲染探针及样式样张机检。

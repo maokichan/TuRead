@@ -1,5 +1,5 @@
 /**
- * 功能组件（Feature）标准容器契约 —— 依据：client/docs/FEATURES.md（UI 功能组件设计）。
+ * 功能组件（Feature）标准容器契约 —— 依据：client/docs/interactions.md（UI 功能组件设计）。
  * 目的：为「官方插件」铺路的 UI 侧边界 —— 一个功能插件 = 实现某端口的适配器
  * （进 ServiceContainer）+ 一个 FeatureDescriptor（进 registry，Shell 自动发现）。
  * 约定：功能组件只依赖 ServiceContainer / 领域类型 / components/*，不直接 import
@@ -39,7 +39,7 @@ export interface FeatureHost {
    * 打开阅读器并打开指定书（本地打开 / 房间加入后的状态继承都走这里）。
    * `target` = 可选的"打开后跳到哪"载荷（笔记管理跳转用），见 `ReaderTarget`。
    * 副作用：把该书设为当前选中书 + 切到阅读功能组件。
-   * 进出场动效与打开来源解耦（暗场浮现，见 `docs/DIRECTION.md` §2）——
+   * 进出场动效与打开来源解耦（暗场浮现，见 `docs/direction.md` §2）——
    * 原「进场锚点 origin（从被点封面长大）」随批1.9 退役（scale 长大观感生硬，见 git 历史）。
    */
   openReader(editionId: string, target?: Omit<ReaderTarget, 'editionId' | 'tick'>): void

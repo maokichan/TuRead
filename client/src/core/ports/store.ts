@@ -73,7 +73,7 @@ export interface NoteQuery {
   /**
    * 关键词：对 `excerpt`（摘录）+ `body`（批注）做**子串**匹配。
    * v1 = `LIKE '%q%'`（2000 条中文笔记实测 0.32 ms）；**将来换 FTS5 时签名与语义都不变**
-   * （换装条件与两个静默坑见 `DATA_MODEL.md` §5 问题 6）。
+   * （换装条件与两个静默坑见 `data-model.md` §5 问题 6）。
    */
   text?: string | null
   /** 排序：`updated`（默认，最近改动在前）/ `created` / `edition`（书内阅读序） */
@@ -84,7 +84,7 @@ export interface NoteQuery {
 }
 
 /** 跨书列表项 = 笔记本体 + **展示投影**（列表要显示书名，而笔记自己不存书名）。
- *  ⚠ 不含章标题：v1 只显示「書名 · 節 N」（章标题冗余存列**已定不做**，见 `DATA_MODEL.md` §5 问题 6）。 */
+ *  ⚠ 不含章标题：v1 只显示「書名 · 節 N」（章标题冗余存列**已定不做**，见 `data-model.md` §5 问题 6）。 */
 export interface NoteListItem {
   note: Note
   editionTitle: string

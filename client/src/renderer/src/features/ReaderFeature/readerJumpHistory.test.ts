@@ -1,5 +1,5 @@
 /**
- * ReaderJumpHistory 单测 —— R4「跳转后返回原处」的语义判据（FEATURES.md §9）：
+ * ReaderJumpHistory 单测 —— R4「跳转后返回原处」的语义判据（interactions.md §9）：
  * 源/到达成对落账、同位去重、失败不入栈、新分支截断前进、重放不产生新历史。
  */
 import { describe, expect, it } from 'vitest'

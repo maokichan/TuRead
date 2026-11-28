@@ -1,6 +1,6 @@
 /**
  * 房间协议词汇（领域层，纯函数，零依赖）—— **唯一解释处**。
- * 依据：`server/docs/API.md`「同步协议与转发规范」「WebSocket」「认证」与 `client/docs/CONTRACTS.md` §4.2/§5.1。
+ * 依据：`server/docs/api.md`「同步协议与转发规范」「WebSocket」「认证」与 `client/docs/contracts.md` §4.2/§5.1。
  *
  * 为什么要专门一个文件（Rule of Three）：
  * 信封 type 字符串、失败 reason 的判定、昵称长度约束、房间 WS 的握手地址、聊天历史的路径与合并
@@ -12,8 +12,8 @@
 import type { ChatMessage, RoomMember } from './types'
 
 /**
- * 信封 type 常量（`server/docs/API.md`「消息类型清单」）。
- * ⚠ 改这里 = 改协议 → 契约先行（同 commit 改 `server/docs/API.md` + `client/docs/CONTRACTS.md`）。
+ * 信封 type 常量（`server/docs/api.md`「消息类型清单」）。
+ * ⚠ 改这里 = 改协议 → 契约先行（同 commit 改 `server/docs/api.md` + `client/docs/contracts.md`）。
  */
 export const ROOM_MSG = {
   /** client → server：加入房间（上报指纹标定） */
@@ -49,7 +49,7 @@ export type JoinFailureReason =
 
 /**
  * 服务端允许的最大昵称长度（按"字"计，rune 数）。
- * 权威 = `server/internal/transport/ws.go` 的 `maxNickLen = 12`（`API.md`「用户」：昵称 ≤12 字，
+ * 权威 = `server/internal/transport/ws.go` 的 `maxNickLen = 12`（`api.md`「用户」：昵称 ≤12 字，
  * **超长直接拒绝连接**）。客户端必须先自查 —— 否则超长昵称的表现是"连接被服务器静默关掉"，
  * 用户看到的是随机断线，而不是"昵称太长"。
  */
@@ -64,7 +64,7 @@ export function isValidNick(nick: string): boolean {
 /**
  * 判定服务端下发的 `join-ack.reason`（**精确匹配**契约串，未知一律 `server-error`）。
  *
- * 契约串 = `server/internal/room/manager.go` 的错误常量（与 `API.md` 逐字一致，连字符形式）。
+ * 契约串 = `server/internal/room/manager.go` 的错误常量（与 `api.md` 逐字一致，连字符形式）。
  * 服务器与客户端**同仓同版本走**，不存在"旧部署"——不做任何大小写/分词容错：
  * reason 串若偏离契约，蜂群与 room 探针会当场红（响亮的失败优于容错的静默）。
  * ⚠ 历史教训：这里曾有"空格/下划线/大小写都认"的容错，它本身就是当年"空格串 vs 连字符
@@ -86,7 +86,7 @@ export function normalizeJoinReason(reason: string | undefined | null): JoinFail
 /**
  * 房间 WebSocket 握手地址：`ws(s)://host:port/ws?room=<id>&nick=<name>`。
  *
- * ⚠ **这是"按房间建连"的依据**（`API.md`「WebSocket —— GET /ws?room=<id>&nick=<name>」）：
+ * ⚠ **这是"按房间建连"的依据**（`api.md`「WebSocket —— GET /ws?room=<id>&nick=<name>」）：
  * 服务器在**握手时**就取 `room` 与 `nick`，缺任一或昵称超长 → 直接关连接（`transport/ws.go`）。
  * 所以正确的模型是"进房间才建连、离开就断开"，而不是"先连一条通用连接、再发 room.join"
  * —— 后者在服务器上根本走不到 `room.join`（连接已关）。握手之后才发 `room.join` 做指纹标定。
@@ -99,7 +99,7 @@ export function buildRoomWsUrl(serverUrl: string, roomId: string, nick: string):
   return u.toString()
 }
 
-/** 聊天历史条数：`API.md` 规定默认 50、上限 500（越界 → 400，故这里先夹取） */
+/** 聊天历史条数：`api.md` 规定默认 50、上限 500（越界 → 400，故这里先夹取） */
 export function clampChatHistoryLimit(limit?: number): number {
   if (limit == null || !Number.isFinite(limit)) return 50
   return Math.min(500, Math.max(1, Math.floor(limit)))

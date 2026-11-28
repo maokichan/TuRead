@@ -1,7 +1,7 @@
 # 契约 · 领域类型（domain types）
 
 > 形状权威 = [`src/core/domain/types.ts`](../../src/core/domain/types.ts)（1:1，字段与注释以此为准；本页不复读形状）。本页只留代码**不能**自证的：语义、应然、用户裁决、why。
-> 定位/锚点的语义权威 = 契约总纲；数据表结构、schema 迁移、列口径 = 数据建模；wire 形状权威 = [`server/docs/API.md`](../../../server/docs/API.md)。
+> 定位/锚点的语义权威 = 契约总纲；数据表结构、schema 迁移、列口径 = 数据建模；wire 形状权威 = [`server/docs/api.md`](../../../server/docs/api.md)。
 
 ## 阅读位置与指纹
 
@@ -19,7 +19,7 @@
 3. 删除收录（holding）**不得级联**删除 `notes` / reading_state（笔记与阅读状态是用户资产）；
 4. 笔记的锚点是在某个 edition 里量出来的 → **禁止**把笔记归属挂到 work 上（否则跨版解析必然失准）。
 
-- **EditionRecord** —— 本地持久化的 edition 行，**不是** server 的 wire `Edition` 载荷（后者见 [`server/docs/API.md`](../../../server/docs/API.md)）。`coverPath` 是 **edition 级**（封面由内容决定，跨库一致；字节落盘不进 JSON）；`coverFailed` 是「确认无内嵌封面」的负缓存（只试一次；重试 = 删除本字段；瞬态失败——解析窗崩溃/超时——不落本字段，下次补封面自然重试）。`work` 可空 = 尚未标准化（完整标准化后置，见唯一待办清单「标准化」）。
+- **EditionRecord** —— 本地持久化的 edition 行，**不是** server 的 wire `Edition` 载荷（后者见 [`server/docs/api.md`](../../../server/docs/api.md)）。`coverPath` 是 **edition 级**（封面由内容决定，跨库一致；字节落盘不进 JSON）；`coverFailed` 是「确认无内嵌封面」的负缓存（只试一次；重试 = 删除本字段；瞬态失败——解析窗崩溃/超时——不落本字段，下次补封面自然重试）。`work` 可空 = 尚未标准化（完整标准化后置，见唯一待办清单「标准化」）。
 - **Holding** —— 「哪个书库里有这本书」。同一 edition 可被**多库**收录（多行）→ 跨库共享天然成立；库内**单亲归属**（一个书箱）。`missing`（来源缺失，映射库对账产物）**只影响可见性**，不影响笔记与阅读状态。`parentPath` 是层级浏览的 SQL 过滤列（写入时维护）。
 - **WorkIdentity** —— 只留接口、不做完整标准化（D11/F9）：阅读时间按 work 汇总依赖它（同一本书的不同电子版合并计时）。
 - **BookRecord**（⚠ 退役别名 = EditionRecord）—— 保留只为压住渲染层爆炸半径（`IRenderService.open` 仍收它）；**新代码不得用它表达「属于哪个库」**（那是 Holding）。收尾时删除。
@@ -54,7 +54,7 @@
 
 ## 房间与聊天（wire 镜像）
 
-> 协议权威 = [`server/docs/API.md`](../../../server/docs/API.md)；RoomInfo / Edition / JoinAck / TokenResponse / ApiError 等 wire 镜像类型以 server 文档为准。协议词汇（信封 type 常量 / reason 归一 / 昵称 ≤12 字 / 握手地址 / 历史路径与合并）的**唯一解释处** = [`src/core/domain/protocol.ts`](../../src/core/domain/protocol.ts)（含单测），适配器与用例不得自行解释字符串。
+> 协议权威 = [`server/docs/api.md`](../../../server/docs/api.md)；RoomInfo / Edition / JoinAck / TokenResponse / ApiError 等 wire 镜像类型以 server 文档为准。协议词汇（信封 type 常量 / reason 归一 / 昵称 ≤12 字 / 握手地址 / 历史路径与合并）的**唯一解释处** = [`src/core/domain/protocol.ts`](../../src/core/domain/protocol.ts)（含单测），适配器与用例不得自行解释字符串。
 
 - **ChatMessage** —— 追加日志模型；`id` = server 分配的追加序号（去重与排序的天然键，合并一律走 `mergeChatMessages`）。时间戳是 unix 秒。
 - **RoomInfo** —— roomId = 8 位 hex（server `newID` 4 字节随机）。

@@ -1,5 +1,5 @@
 /**
- * 服务装配（ServiceContainer）—— 依据：client/docs/CONTRACTS.md §6。
+ * 服务装配（ServiceContainer）—— 依据：client/docs/contracts.md §6。
  * 规则：
  * - 构造函数注入依赖（RoomSession(net, render, identity)；BookService(identity, store)）。
  * - UI 只依赖 ServiceContainer，不直接 import kookit / better-sqlite3 / WebSocket 实现。

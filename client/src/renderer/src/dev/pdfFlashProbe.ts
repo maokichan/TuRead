@@ -12,7 +12,7 @@
  * ② **about:blank 白底**：`createPDFIframe` 先挂 iframe，页内容经一次异步 fetch 才填入
  *    body——窗口期 Chromium 对空白 iframe 初始白底渲染。
  *
- * 断言 = **可靠逐帧判据**（TESTING.md 口径；非渲染后单截图）：
+ * 断言 = **可靠逐帧判据**（testing.md 口径；非渲染后单截图）：
  *   事件级仪器（MutationObserver 微任务）在**可见翻转的那一拍**当场读画布像素——
  *   "合成器将要呈现的那一帧是什么颜色"没有采样间隙。
  *   四主题 × 两烘焙 × 新远页／缓存页回跳／快速连跳：

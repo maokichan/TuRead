@@ -1,7 +1,7 @@
 # server 架构（模块 / 通讯模型 / 数据模型）
 
-> 归属：**server 专属**。跨端共同内容（书籍标定 / 仓库布局）见 [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)；
-> REST / WS 接口契约与转发规范见 [`API.md`](API.md)；配置与运维见 [`OPS.md`](OPS.md)；待办见唯一待办清单。
+> 归属：**server 专属**。跨端共同内容（书籍标定 / 仓库布局）见 [`../../docs/architecture.md`](../../docs/architecture.md)；
+> REST / WS 接口契约与转发规范见 [`api.md`](api.md)；配置与运维见 [`operations.md`](operations.md)；待办见唯一待办清单。
 
 ## 1. 服务端模块与数据模型（Go，v0.2.0）
 
@@ -108,7 +108,7 @@ internal/transport   REST + WebSocket（信封收发 / 认证 / 管理）
 
 **结论：不增加分层/抽象，维持当前包结构；只做文件级整理。**
 
-- 现有分层已正确：`cmd → transport → room → store → domain`，依赖方向单向，domain 零依赖——**server 是简单分层，不是六边形**（六边形是 client 的选型，见 [`../../client/docs/ARCHITECTURE.md`](../../client/docs/ARCHITECTURE.md)）
+- 现有分层已正确：`cmd → transport → room → store → domain`，依赖方向单向，domain 零依赖——**server 是简单分层，不是六边形**（六边形是 client 的选型，见 [`../../client/docs/architecture.md`](../../client/docs/architecture.md)）
 - 核心业务（房间转发）简单且不会再膨胀；复杂度集中在横切关注点（认证 / 背压 / 管理 / 并发安全），已各归其位
 - 过早抽象是负债（YAGNI / Rule of Three）：当前每个抽象只有 1 个实现（SQLite / WebSocket / REST），没有第二个实现方，抽 interface 没有对象
 - **文件级划分**（transport 包）：`server.go`（装配+路由）/ `rest.go`（业务 REST）/ `ws.go`（WS+背压）/ `admin.go`（管理接口）/ `auth.go`（双闸）/ `utils.go`
@@ -117,5 +117,5 @@ internal/transport   REST + WebSocket（信封收发 / 认证 / 管理）
 
 1. 出现第二个传输（HTTP 轮询 / 自定义协议 / gRPC）——先抽 `transport` 接口
 2. 出现第二个存储（PostgreSQL / 内存态可切换）——先抽 `store` 接口
-3. 出现第二个调用方（Web 壳 / 移动端 [API](API.md) 复用）——先立 `usecases` 层
+3. 出现第二个调用方（Web 壳 / 移动端 [API](api.md) 复用）——先立 `usecases` 层
 4. `transport` 包再次超过 ~800 行或 handler 数量翻倍——先拆文件

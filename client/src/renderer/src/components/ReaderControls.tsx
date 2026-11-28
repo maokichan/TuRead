@@ -5,7 +5,7 @@ import { paintVeil as paintVeilImpl } from './veil'
 
 /**
  * 阅读参数面板内容（右欄卡片页的「參數」页；宿主与开合在 `ReaderRail`）——
- * 阅读参数分工 = STYLE.md §5.9，视觉 = style/components-reader.md。
+ * 阅读参数分工 = style.md §5.9，视觉 = style/components-reader.md。
  *
  * 设计口径：
  * - **纯文字选项**（文字即界面）：无边框无底色，选中态靠 `--accent` 色温；每一行 = 小标签 + 若干文字按钮。

@@ -56,10 +56,18 @@ const DOC_LIMITS = {
 const DEFAULT_LIMIT = 300
 
 /** git 追踪的全部 .md（含暂存区新文件；submodule/trash 之外不会混进别的） */
-const tracked = execSync('git ls-files -- "*.md"', { encoding: 'utf8' })
+const tracked = execSync('git ls-files', { encoding: 'utf8' })
   .split('\n')
   .map((p) => p.trim())
-  .filter((p) => p.endsWith('.md') && p !== '' && !p.startsWith('trash/'))
+  .filter((p) => /\.md$/i.test(p) && !p.startsWith('trash/'))
+
+/** 约定入口保留大写；普通英文说明文档使用小写连字符名。 */
+const validName = (p) => {
+  const name = p.split('/').at(-1)
+  if (name === 'AGENTS.md' || name === 'README.md') return true
+  if (/[A-Z]/.test(name) || !name.endsWith('.md')) return false
+  return /[^\x00-\x7f]/.test(name) || /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(name)
+}
 
 /** 散文日期退役（用户 2026-11-10 结构治理批裁）：入库文档正文禁 yyyy-mm-dd——日期归 git
  *  历史与笔记文件名；.agents/notes/** 是事件日志（路径即元数据），放行。围栏代码块不算正文。 */
@@ -107,6 +115,7 @@ const rows = tracked
     const limit = DOC_LIMITS[p] ?? DEFAULT_LIMIT
     return {
       p,
+      invalidName: !validName(p),
       lines: text.split('\n').length - (text.endsWith('\n') ? 1 : 0),
       limit,
       unregistered: !(p in DOC_LIMITS),
@@ -127,12 +136,17 @@ if (report) {
   console.log('docGuard --report：全量文档体检（行数/上限/占用率）\n')
   for (const r of rows) {
     const pct = Math.round((r.lines / r.limit) * 100)
-    const mark = r.lines > r.limit ? red('✗') : pct >= 90 ? yellow('△') : green('✓')
+    const mark = r.lines > r.limit || r.invalidName ? red('✗') : pct >= 90 ? yellow('△') : green('✓')
     console.log(
       `${mark} ${String(r.lines).padStart(5)} / ${String(r.limit).padStart(5)}  ${String(pct).padStart(3)}%  ${r.p}${
         r.unregistered ? dim('  （未登记，按默认上限）') : ''
       }`
     )
+  }
+  const names = rows.filter((r) => r.invalidName)
+  if (names.length > 0) {
+    console.log('\n命名不合规：')
+    for (const r of names) console.log(`  ${r.p} —— 普通英文文档使用小写连字符名，保留约定入口`)
   }
   const softRows = rows.filter((r) => r.long.soft.length > 0)
   if (softRows.length > 0) {
@@ -142,7 +156,7 @@ if (report) {
     }
   }
   console.log(
-    `\n${rows.length} 个文档。✓ 达标  △ ≥90%（只许降）  ✗ 超限。上限表与口径见本脚本头注。`
+    `\n${rows.length} 个文档。✓ 达标  △ ≥90%（容量提醒）  ✗ 超限或命名不合规。上限表与口径见本脚本头注。`
   )
   process.exit(0)
 }
@@ -150,10 +164,14 @@ if (report) {
 const over = rows.filter((r) => r.lines > r.limit)
 const datedRows = rows.filter((r) => r.dates.length > 0)
 const longRows = rows.filter((r) => r.long.hard.length > 0)
-if (over.length > 0 || datedRows.length > 0 || longRows.length > 0) {
+const namedRows = rows.filter((r) => r.invalidName)
+if (over.length > 0 || datedRows.length > 0 || longRows.length > 0 || namedRows.length > 0) {
   console.error(red('docGuard：以下文档违规，提交被挡。\n'))
   for (const r of over) {
     console.error(`  ${r.p}  ${r.lines} 行 / 上限 ${r.limit} 行（超 ${r.lines - r.limit} 行）`)
+  }
+  for (const r of namedRows) {
+    console.error(`  ${r.p}  命名不合规：普通英文文档改用小写连字符名，约定入口保留 AGENTS.md / README.md`)
   }
   for (const r of datedRows) {
     const sample = r.dates.slice(0, 5).join(',')

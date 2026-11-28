@@ -1,5 +1,5 @@
 /**
- * ChromeControls —— chrome 底面全局件（批1.7，docs/DIRECTION.md §2 / STYLE.md §1.1）。
+ * ChromeControls —— chrome 底面全局件（批1.7，docs/direction.md §2 / style.md §1.1）。
  *
  * 背景融为连续底面后，全局件都悬浮在 --inset-top 顶条带里（z = --z-chrome，
  * 压在卡片之上但让位给一切浮层）：

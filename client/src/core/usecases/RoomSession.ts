@@ -1,6 +1,6 @@
 /**
  * IRoomSession —— 房间会话（同步业务逻辑本体，用例层）。
- * 依据：client/docs/CONTRACTS.md §5.1 + server/docs/API.md「同步协议与转发规范」「WebSocket」。
+ * 依据：client/docs/contracts.md §5.1 + server/docs/api.md「同步协议与转发规范」「WebSocket」。
  * 编排：INetService（传输）+ IRenderService（渲染位置事件）+ IBookIdentityService（标定校验）。
  * 关键语义：
  * - 状态转发而非操作转发：只同步 BookLocation 与聊天；翻页/滚动操作不转发。
@@ -88,7 +88,7 @@ export interface IRoomSession {
 
   /** 加入房间并完成标定：按房间建连（握手带 room+nick）→ 上报本地指纹 → 通过则订阅房间状态。
    *  `book` 允许 `null` = **无书成员**（服务器明确支持：`fingerprint: null` 可加入并拿回 edition
-   *  供下载，见 `API.md`「room.join」）——UI 入口待定。
+   *  供下载，见 `api.md`「room.join」）——UI 入口待定。
    *  `lastLocation` 由调用方给（阅读状态住 `ReadingState`）。 */
   joinRoom(roomId: string, book: BookRecord | null, lastLocation?: BookLocation | null): Promise<JoinResult>
   leaveRoom(): Promise<void>
@@ -349,7 +349,7 @@ export class RoomSession extends TypedEmitter<RoomSessionEvents> implements IRoo
       await this.net.send({
         type: ROOM_MSG.join,
         // 无书成员（joinedBook = null）= fingerprint: null —— 服务器允许加入并返回 edition
-        // 供下载（API.md「room.join」）。
+        // 供下载（api.md「room.join」）。
         payload: { fingerprint: this.joinedBook?.fingerprint ?? null }
       })
     } catch (err) {

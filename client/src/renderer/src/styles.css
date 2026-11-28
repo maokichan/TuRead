@@ -1,6 +1,6 @@
 /* Tailwind v4 入口。布局与组件样式走 utility class（见各功能组件 / 展示组件），
    本文件只保留：字体、主题变量（语义 token，第三方可整套覆盖建自定义主题）、全局 base、
-   滚动条、以及 kookit 硬编码契约样式（见 KOOKIT.md §5）。 */
+   滚动条、以及 kookit 硬编码契约样式（见 kookit.md §5）。 */
 
 @import 'tailwindcss';
 
@@ -9,7 +9,7 @@
    用途：侧边栏功能符号（書/閱/房/設）+ 无封面时的"文字封面"。
    子集化：BMP CJK（U+4E00–9FFF）+ 拉丁 + 常用标点，去提示指令/布局表 → 18.8MB → 10.95MB。
    ⚠ 极生僻字（Ext-A/B 等）不在子集内，会回退到字栈里的下一个字体。
-   许可与来源见 src/renderer/src/assets/fonts/NOTICE.md。
+   许可与来源见 src/renderer/src/assets/fonts/notice.md。
 ------------------------------------------------------------------- */
 @font-face {
   font-family: 'GenRyuMin TW';
@@ -98,7 +98,7 @@
   --page-pad-x: 44px;
   /* 侧边栏图标栏宽度：目录左缘对齐它（= 侧边栏展开时的右缘），AppShell 也读这个值 */
   --sidebar-w: 56px;
-  /* 卡片层 inset（批1.7，STYLE.md §1.1）：chrome 底面与卡片之间**不可见的沟**（gutter）。
+  /* 卡片层 inset（批1.7，style.md §1.1）：chrome 底面与卡片之间**不可见的沟**（gutter）。
      顶条 = 底面全局件（窗控/后退前进）的悬浮带；左 = rail 右缘再让一道沟；
      右/下 = 统一沟宽。卡片区（.card-region）是这组值的唯一消费方，几何不许在别处重算。 */
   --inset-top: 44px;
@@ -183,10 +183,10 @@
   --negative-bg: var(--text);
   --negative-text: var(--bg);
   /* 浮层压暗遮罩（确认弹窗 / 書庫管理 / 拖拽提示）：黑度不随主题变 → 单点定义一份即可。
-     此前三处组件各写一个 bg-black/NN（三个不同黑度），收敛到这里（STYLE.md §3 颜色唯一来源）。 */
+     此前三处组件各写一个 bg-black/NN（三个不同黑度），收敛到这里（style.md §3 颜色唯一来源）。 */
   --overlay-dim: rgb(0 0 0 / 0.55);
   --overlay-soft: rgb(0 0 0 / 0.3);
-  /* 暗场浮现（批1.9，docs/DIRECTION.md §2）：开书瞬间压深一档的峰值（叠加在 scrim 之上），
+  /* 暗场浮现（批1.9，docs/direction.md §2）：开书瞬间压深一档的峰值（叠加在 scrim 之上），
      只往深里走、不随主题反光 —— 深色主题下是"更暗一瞬"，不是闪光弹。 */
   --reader-dip-peak: 0.32;
   /* 侧栏标签揭示胶囊的宽度上限（2026-11-03 用户定：胶囊宽随标题自适应，上限"适当增长"
@@ -456,7 +456,7 @@ textarea {
     stroke var(--dur-view) var(--ease-inout) !important;
 }
 
-/* ---------- kookit 硬编码契约（KOOKIT.md §5）: 宿主容器必须可滚动、iframe 不设 height:100% ----------
+/* ---------- kookit 硬编码契约（kookit.md §5）: 宿主容器必须可滚动、iframe 不设 height:100% ----------
    宿主容器 = **正文列**（style/components-reader.md）：它的 clientWidth 就是 kookit 的排版宽度依据
    （getPageWidth / handleImageSize），所以"一行多长"由列宽决定 —— 不需要新端口。
    列宽 = min(用户选的 `--read-width`（默认 760px）, 可用宽) —— **必须给两侧挂件让位**
@@ -484,7 +484,7 @@ textarea {
   background: var(--page-bg);
   border: 1px solid var(--page-edge);
   /* kookit scroll 模式的滚动发生在宿主元素上（iframe 被拉到正文高度，
-     见 client/docs/KOOKIT.md §5.10）→ 宿主必须可纵向滚动，否则正文裁切无法滚动 */
+     见 client/docs/kookit.md §5.10）→ 宿主必须可纵向滚动，否则正文裁切无法滚动 */
   overflow-y: auto;
   overflow-x: hidden;
   /* 滚动条：**只写 ::-webkit-scrollbar，绝不写 scrollbar-width/scrollbar-color** ——
@@ -737,7 +737,7 @@ textarea {
    同特异性下后声明的基础 transition/transform 会把它整个盖掉，等于从未生效；
    批1.19 排查补偿动画时发现）。reduced-motion 的裁决见块内注释。 */
 
-/* ── 命令面板（Ctrl+Shift+P，2026-10-24 用户定；FEATURES.md §14）──────────────
+/* ── 命令面板（Ctrl+Shift+P，2026-10-24 用户定；interactions.md §14）──────────────
    VSCode 式：顶部悬停的**非模态**浮层 —— 输入即筛（子串）、↑↓ 选择、Enter 执行、Esc 关闭、
    外点关闭。语汇（批1.11 圆角裁定，style/tokens.md）：它是**全局工具浮层**，不是挂载线家族
    （例外⑥只管阅读器正文上的右键菜单与批注输入栏）→ 圆角族 = `--radius-panel` + `--shadow-panel`
@@ -819,7 +819,7 @@ textarea {
   color: var(--muted);
 }
 
-/* ---------- 文字动作按钮（STYLE.md §5.1）----------
+/* ---------- 文字动作按钮（style.md §5.1）----------
    动作即文字：18px 加粗衬线、无框无底色。主/次动作靠**色温**区分（accent / muted），
    破坏性动作仍是文字，只在 hover 时转 err —— 全应用唯一定义处，组件只挂类名。 */
 .text-action {
@@ -932,7 +932,7 @@ textarea {
   transform: translateY(1px);
 }
 
-/* ---------- 书库底部：视图切换按钮（STYLE.md §5.1 / §5.4）----------
+/* ---------- 书库底部：视图切换按钮（style.md §5.1 / §5.4）----------
    这是**唯一**带"三角负片标记"的按钮：它的职责是引导用户点击切换视图。
    盒子必须**紧贴文字**（padding 0 + line-height 紧）—— 否则动画时背景块远大于文字，
    三角也就落不到字上（2026-09-09 修：原来 padding-right/bottom 把三角推到了字外）。
@@ -1013,7 +1013,7 @@ textarea {
   animation: view-switch-flash var(--dur-flash) ease-out both;
 }
 
-/* ---------- 中文排版（STYLE.md §4）----------
+/* ---------- 中文排版（style.md §4）----------
    规则集中在此，组件不得自行设置 letter-spacing / text-indent / line-break（§6 禁区）。
    .cjk-ui  = 界面文字块；.cjk-body = 中文正文块（阅读页/长文）。
    混排间距与标点挤压属**渐进增强**：浏览器不支持时静默跳过，禁止用 JS 插空格。 */
@@ -1063,7 +1063,7 @@ textarea {
   background: transparent;
 }
 
-/* ---------- 阅读器沉浸态（style/components-reader.md / FEATURES.md §11，2026-09-11 二次修订 v0.4） ----------
+/* ---------- 阅读器沉浸态（style/components-reader.md / interactions.md §11，2026-09-11 二次修订 v0.4） ----------
    **全屏的是"纸"不是"正文"**：外层全屏纸铺开（退场多余信息），正文只占居中定宽列。
    **阅读页上没有任何栏**（无顶栏/状态栏/功能键；浮动出来的栏同样是状态栏）。 */
 
@@ -1092,7 +1092,7 @@ textarea {
   border-radius: 2px;
 }
 
-/* 卡片层浮起（批1.5 初探 → 批1.7c 全界面卡片化，docs/DIRECTION.md §2）：
+/* 卡片层浮起（批1.5 初探 → 批1.7c 全界面卡片化，docs/direction.md §2）：
    界面 = 浮在 chrome 底面之上的卡片层。进场 = 自下 8px 浮起 + 显影
    （--dur-panel 强 ease-out）；display:none → 显示即触发（@starting-style）。
    原阅读卡的"自封面长大"（scale 0.5，批1.8）随批1.9 退役 —— 大比例缩放让文字参与形变，
@@ -1121,7 +1121,7 @@ textarea {
     transform var(--dur-veil) var(--ease-out);
 }
 
-/* 暗场（批1.9，docs/DIRECTION.md §2"暗场浮现"）：开书时现场先沉入暗场、再松开回静息。
+/* 暗场（批1.9，docs/direction.md §2"暗场浮现"）：开书时现场先沉入暗场、再松开回静息。
    ⚠ 只往深里走（黑场叠加），深色主题下是"更暗一瞬"而不是亮块 —— 不做闪光弹；
    峰值 = scrim（0.55）+ 本层（--reader-dip-peak）≈ 七成黑，幅度刻意温和。
    节奏（真机反馈"太快"后放慢）：全程 = --dur-view × 2（600ms），40% 处到峰 ——
@@ -1875,7 +1875,7 @@ textarea {
 }
 
 /* ── 抽屉顶部的内容开关（左：目錄 / 筆記；右：參數 / 聊天）──────────────────
-   两格都是文字（STYLE.md §5.1）；当前格用 --accent（与全站"当前选中"同一语汇）。
+   两格都是文字（style.md §5.1）；当前格用 --accent（与全站"当前选中"同一语汇）。
    放在卡片页顶部、列表上方，占位不参与滚动。
    ⚠ 两格**等分宽度、文字各自居中** → **关于容器几何中心对称**——
    中点必须正好落在容器中心上，故不加 gap。
@@ -2091,7 +2091,7 @@ textarea {
 /* 笔记流：**自己装箱 + 绝对定位**（几何在 `components/noteLayout.ts`，纯函数、有单测）。
    ⚠ 为什么不用 CSS grid 的 `span`（2026-09-16 改）：窗口化要求"不渲染就知道第 i 条在哪"，
    而 grid 的自动布局把位置算在浏览器里、取不回来 → 无法只渲染视口内的条目（1000 条实测
-   一次整片重渲染 1.6s，见 `STYLE.md` §5.10）。故位置由 JS 给，CSS 只负责"盒子怎么长"。
+   一次整片重渲染 1.6s，见 `style.md` §5.10）。故位置由 JS 给，CSS 只负责"盒子怎么长"。
    顺带也甩掉了 `grid-auto-rows` + `gap` 那套行跨算术（`N×8+(N−1)×16` 会让空隙随内容漂移）。 */
 .note-flow {
   position: relative;
@@ -2358,7 +2358,7 @@ textarea {
   color: var(--text);
 }
 
-/* ── 窗口拖拽身份（STYLE.md §1.1；用户定：逻辑顶条带独占）──────────
+/* ── 窗口拖拽身份（style.md §1.1；用户定：逻辑顶条带独占）──────────
    "标题栏行为"（拖动移动 / 双击最大化 / 右键原生系统菜单）只属于**逻辑顶条带**
    （窗控/后退/搜索住的那条）；底板在视觉上是连续一体的底面，逻辑上**不是窗口镶边**——
    右键底板不得弹原生系统菜单。卡片区域同为内容区（no-drag）。
@@ -2374,7 +2374,7 @@ textarea {
   -webkit-app-region: no-drag;
 }
 
-/* ---------- 插件面板格（契约 = client/plugins/PLUGINS.md；v2 沙箱模型）----------
+/* ---------- 插件面板格（契约 = client/plugins/plugins.md；v2 沙箱模型）----------
    渲染权在宿主：外壳几何 token 与参数面板同款（--rail-panel-w / --rail-panel-h）。
    height:100% = 面板格**吃满卡片高**；v2 起插件内容 = 沙箱 iframe（.plugin-panel__frame），
    插件自有样式住各插件 styles.css（宿主只注入 token 与 .text-action 公共层）。 */

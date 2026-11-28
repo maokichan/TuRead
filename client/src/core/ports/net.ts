@@ -1,7 +1,7 @@
 /**
  * INetService —— 传输能力（端口）。
  * 适配器：主进程 wsNetAdapter（真实 WS + REST）↔ 渲染进程 ipcNetAdapter（IPC 桥）。
- * 依据：client/docs/CONTRACTS.md §4.2 + server/docs/API.md（协议已定）。
+ * 依据：client/docs/contracts.md §4.2 + server/docs/api.md（协议已定）。
  *
  * v0.2.1 修订：端口增加 `request()`（REST），服务仍"只搬运信封、不理解业务语义"——
  * REST（auth/token、rooms、books、messages）同样只是传输，业务语义在用例层解释。
@@ -43,7 +43,7 @@ export interface INetService extends EventEmitter<NetServiceEvents> {
   connect(config: NetConfig): Promise<void>
   /**
    * 按房间建立 WebSocket（v0.4.3）—— 握手 = `GET /ws?room=<id>&nick=<name>`（token 双闸走 header）。
-   * 依据 `server/docs/API.md`「WebSocket」与 `transport/ws.go`（缺 room/nick 或昵称 >12 字 → 直接关连接）。
+   * 依据 `server/docs/api.md`「WebSocket」与 `transport/ws.go`（缺 room/nick 或昵称 >12 字 → 直接关连接）。
    * ⚠ 同一成员 token 的新连接会**踢掉旧连接**（单设备登录）→ 换房前必须先 `closeRoom()`。
    * 连接身份（nick）取自 `connect()` 时的 `NetConfig.nickName`。
    */

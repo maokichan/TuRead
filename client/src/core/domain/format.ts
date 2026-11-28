@@ -1,6 +1,6 @@
 /**
  * 文件扩展名 → BookFormat（领域词汇映射，纯函数）。
- * 依据：client/docs/CONTRACTS.md §2 BookFormat。
+ * 依据：client/docs/contracts.md §2 BookFormat。
  *
  * 为什么放在领域层：导入用例（ImportQueue）需要它，而用例不得依赖 UI 层工具
  * （此前在 `renderer/src/features/util.ts`，随导入编排下沉到 core 一起搬过来）。

@@ -1,13 +1,13 @@
 /**
  * dev-only 无头自检（TUREAD_DEV_BOOK）—— 从 AppShell 抽出（v0.1.7）。
  *
- * 为什么独立成文件：AppShell 的职责是"谁在哪个模式"（FEATURES.md §3），此前它内嵌了约 155 行
+ * 为什么独立成文件：AppShell 的职责是"谁在哪个模式"（interactions.md §3），此前它内嵌了约 155 行
  * 渲染自检代码（DOM 探测 + 滚动停稳轮询 + PDF canvas 计数），既是 UI 层最大的技术债，
  * 也让"shell 只做组合"这条纪律名存实亡。
  *
  * 归属：**开发工具，不是产品代码**。走真实交互链路（books.importBook → host.openReader →
  * ReaderFeature 渲染），以 `[TUREAD-TEST-OK/FAIL]` 标记结束（main/index.ts 捕获后 app.exit(0/1/2)）。
- * 已知例外：直接用 `window.turead` 桥读文件（与 LibraryFeature 选文件同类，见 FEATURES.md §8）。
+ * 已知例外：直接用 `window.turead` 桥读文件（与 LibraryFeature 选文件同类，见 interactions.md §8）。
  */
 import type { ServiceContainer } from '@core/container'
 import { sameLocation } from '@core/domain/location'
@@ -235,7 +235,7 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
          * ⚠ 内容量一律用 **textContent**（上文的 contentLen），不用 innerText：
          *   innerText 是"排版后可见文本"，依赖布局与时机 —— 同一本书、同一模式、同一章，
          *   两次运行实测给过 70 与 109 两个值（2026-09-11），拿它当"正文长度"会自己造出
-         *   假异常（2026-09-11 销案，见 `STYLE.md` §5.6：
+         *   假异常（2026-09-11 销案，见 `style.md` §5.6：
          *   "深色正文长度偏低"就是这样来的 —— 浅色 70 / 深色 109，
          *   而 `bodyHtml` 两侧同为 704 = 内容其实一模一样）。
          *   innerText 仅作参考值随行输出。
@@ -331,7 +331,7 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
       })()
 
       /**
-       * 正文注入回归断言（`STYLE.md` §8.1 / §5.6 的机器化；原「夜間注入」扩展为四主题口径）
+       * 正文注入回归断言（`style.md` §8.1 / §5.6 的机器化；原「夜間注入」扩展为四主题口径）
        * 症状假设："注入把正文吞掉了"（曾表现为深色下正文长度骤降）。
        * 做法：对**当前已渲染的正文**先后落 深色/浅色（宿主 data-theme 与 applyTheme 同步）
        * → 等一帧 → 比较 textContent 与子元素数。
@@ -426,7 +426,7 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
        * 漏清 = 重开全按首开缩放画页（真机实锤的回归，且是现行探针的盲区）。
        * 判据 = 首个可见 canvas 宽 ≈ stage 宽：scroll 口径下 canvas = 容器宽 −10px
        * （kookit getPdfScale 的 scroll 分支），容差给到 max(16, 4%)；单页/双页按高度
-       * 适配不适用（自检默认档即 scroll）。耦合面 = KOOKIT.md §5 #16。
+       * 适配不适用（自检默认档即 scroll）。耦合面 = kookit.md §5 #16。
        */
       const scaleLine = await (async (): Promise<string> => {
         try {

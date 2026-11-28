@@ -7,7 +7,7 @@
  * **坐标口径**：Fragment 存 **pdf 用户空间点**（`convertToPdfPoint`，缩放无关）——
  * 纸宽改变 = 原地重开（新 scale）后按新 viewport 换算回显，位置不失准；
  * 存 CSS 像素则重开即错位。捕获（屏→点）与渲染（点→屏）都经 pdfjs viewport 换算
- * （`chapterDocList[page].text.getPage()` + `getPdfScale()`，升级敏感面，见 KOOKIT.md §9）。
+ * （`chapterDocList[page].text.getPage()` + `getPdfScale()`，升级敏感面，见 kookit.md §9）。
  *
  * **渲染分工**：框选（rect）与文字选区同形状 `{page, coords}` → 走 kookit `showPDFHighlight`
  * 现成路径；记号笔（stroke）是 polyline，kookit 不解释 → 本模块自绘 SVG 层（`.turead-note-stroke`，

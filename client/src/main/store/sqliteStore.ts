@@ -1,7 +1,7 @@
 /**
  * ILibraryStore 适配器（主进程侧，真实实现）—— better-sqlite3 **全局单库** + 封面目录。
  *
- * 数据建模依据：`client/docs/DATA_MODEL.md` §1/§2（v3，「书的身份」）。
+ * 数据建模依据：`client/docs/data-model.md` §1/§2（v3，「书的身份」）。
  *
  * ⚠ **相对 v2 的根本变化**：v2 是"一个 .db = 一份书库"；v3 是
  * **全应用一个 .db = 一份用户数据**（书库降为**组织模式**，成员关系 = **收录 holdings**）。
@@ -1123,7 +1123,7 @@ const ITEM_FROM =
 /**
  * 路径父目录归一：去尾分隔符 + 统一为**反斜杠**（Windows 主导）。
  * ⚠ 只做这个程度：**不做大小写归一**（Windows 文件系统大小写不敏感，但用户可能用不同大小写
- * 登记同一目录 → 会各自成为一层。这是已知边界，登记在 `TODO.md` 工程组的规模条目里）。
+ * 登记同一目录 → 会各自成为一层。这是已知边界，登记在 `todo.md` 工程组的规模条目里）。
  */
 function normalizeDir(p: string | null | undefined): string | null {
   if (p == null) return null

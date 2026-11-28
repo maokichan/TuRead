@@ -1,13 +1,13 @@
 /**
  * 领域层（core/domain）—— 纯类型与规则，零依赖、零副作用。
- * 依据：client/docs/CONTRACTS.md §2（权威）+ server/docs/API.md「数据形状参考」（wire 形状）。
+ * 依据：client/docs/contracts.md §2（权威）+ server/docs/api.md「数据形状参考」（wire 形状）。
  * 共享词汇 = 领域层，被所有层共享。
  */
 import type { JoinFailureReason } from './protocol'
 
 /**
  * 阅读位置 —— 房间同步的最小载荷，与 kookit getPosition() 对齐。
- * ⚠ 字段语义与比较规则以 §2.1 定位标准为权威（client/docs/CONTRACTS.md + ./location.ts）：
+ * ⚠ 字段语义与比较规则以 §2.1 定位标准为权威（client/docs/contracts.md + ./location.ts）：
  *   任何组件不得自行比较/解释字段，一律走 domain/location.ts 原语。
  */
 export interface BookLocation {
@@ -68,7 +68,7 @@ export interface BookMetadata {
 
 /**
  * 作品身份（Work）——"这是哪本书"：`protocol` + `code`（如 ISBN）。
- * 权威口径见 `../../docs/ARCHITECTURE.md` §1；**本次只留接口、不做完整标准化**（DATA_MODEL D11/F9）。
+ * 权威口径见 `../../docs/architecture.md` §1；**本次只留接口、不做完整标准化**（DATA_MODEL D11/F9）。
  * 为什么要留：**阅读时间按 work 汇总**依赖它（同一本书的不同电子版合并计时）。
  */
 export interface WorkIdentity {
@@ -85,7 +85,7 @@ export interface WorkIdentity {
  * `ReadingState`。**跨库共享的根就是本类型**：同一文件 → 同一指纹 → 同一 edition 行
  * （**不需要 work 也成立**；work 只用于"不同文件但同一本书"的聚合）。
  *
- * ⚠ 与 `CONTRACTS.md` §2 的 wire `Edition`（server 载荷 `{id, workId, ext, hashAlgo, …}`）
+ * ⚠ 与 `contracts.md` §2 的 wire `Edition`（server 载荷 `{id, workId, ext, hashAlgo, …}`）
  * **不是同一个类型**：本类型是**本地持久化的 edition 行**（多出 title/metadata/封面等本地字段）。
  */
 export interface EditionRecord {
@@ -107,7 +107,7 @@ export interface EditionRecord {
   /**
    * 封面提取失败负缓存（永久性失败只试一次）。
    * ⚠ 已知缺陷：**瞬态故障与永久故障未区分**，会把解析窗崩溃/超时也永久缓存 ——
-   * 见 `TODO.md`「工程与测试设施」组的行为审查条目。重试 = 删除本字段。
+   * 见 `todo.md`「工程与测试设施」组的行为审查条目。重试 = 删除本字段。
    */
   coverFailed?: boolean
 }
@@ -239,12 +239,12 @@ export interface BookContainer {
 /**
  * 阅读排版参数（v0.3.3 新增；持久化于 config.json 的 readerSettings）。
  *
- * 与"宿主几何"分工（`STYLE.md` §5.9）：
+ * 与"宿主几何"分工（`style.md` §5.9）：
  * - **宿主几何** = 纸宽 `--read-width` / 纸内边距 `--page-pad-x` → 走 CSS 变量（kookit 排版宽度依据）
  * - **正文排版** = 本类型 → 走 `IRenderService.applyTypography` 注入正文 iframe（`setStyle`）
  *
  * 三态约定：字段**缺省 = 不改**（尊重书自带排版，UI 上是「默認」档）；给值才覆盖。
- * 存**数值**不存档位名 —— 档位只是控件的呈现（`CONTRACTS.md` §2）。
+ * 存**数值**不存档位名 —— 档位只是控件的呈现（`contracts.md` §2）。
  */
 export interface ReaderTypography {
   /** 正文字号（px） */
@@ -256,7 +256,7 @@ export interface ReaderTypography {
 }
 
 /**
- * 阅读器持久化设置（v0.3.1 起契约在 `CONTRACTS.md` §2；2026-09-12 架构审查补立为领域类型）。
+ * 阅读器持久化设置（v0.3.1 起契约在 `contracts.md` §2；2026-09-12 架构审查补立为领域类型）。
  * 此前该形状只存在于 UI（ReaderFeature 的本地 interface）——契约有、领域无，实体未提升。
  * 持久化于 config.json 的 `readerSettings` 键；字段缺省 = 不改/用默认（尊重书自带排版）。
  * ⚠ 运行时值可能为 `null`（控件三态「默認」存的就是 null），读取侧用 `?? 默认值` 兜底。
@@ -395,12 +395,12 @@ export type AnchorMatch =
  *  的唯一差别是"怎么被创建的"，标签取决于历史而非当前状态；呈现只按有无 body 区分） */
 export type NoteKind = 'highlight' | 'bookmark' | 'ink'
 
-/** 高亮色**语义名**（不是 hex）：UI 按主题 token 渲染，库内不存颜色字面量（`STYLE.md` 视觉语汇纪律） */
+/** 高亮色**语义名**（不是 hex）：UI 按主题 token 渲染，库内不存颜色字面量（`style.md` 视觉语汇纪律） */
 export type NoteColor = 'red' | 'yellow' | 'green' | 'blue'
 
 /**
  * 线样（笔记 v3 新增；与色**正交**两维，4 样 × 4 色）。缺省 `background` = 历史行为。
- * kookit `buildHighlightStyleForType` 原生支持四样（PDF 覆盖层走内联 SVG，`KOOKIT.md`）；
+ * kookit `buildHighlightStyleForType` 原生支持四样（PDF 覆盖层走内联 SVG，`kookit.md`）；
  * ⚠ 描边类线样不能共用 `--note-*`（那族按"叠正文 0.8 透明"取值，描边色不透明）——
  * 用独立 token 族（`--mark-line-*`，落点 STYLE §3.4）。
  */
@@ -423,7 +423,7 @@ export interface Note {
   /**
    * ⚠ **v0.4.0：原 `bookId` → `editionId`**（DATA_MODEL D8）——
    * 笔记挂**内容（edition）**：跨库共享、不随"移除收录"消失；且**各版各一份**、
-   * **不做自动跨版迁移**（跨版搬运是用户的主动动作，Pro 候选，见 TODO.md）。
+   * **不做自动跨版迁移**（跨版搬运是用户的主动动作，Pro 候选，见 todo.md）。
    */
   editionId: string
   /** 成员 token；**本地笔记为 null/缺省**（同步上线后回填，DATA_MODEL §4 决定 5 预留） */
@@ -438,7 +438,7 @@ export interface Note {
   /** 用户批注正文（**只有这里住批注内容**）—— v1 的 `notes` 更名而来。
    *  笔记 v3 起为**原生 Markdown**（Markdown 对纯文本透明，旧内容原样可读）。
    *  ⚠ kookit `createOneNote` 用它判定"是否带批注"且当字符串用（`item.notes !== ""`）：
-   *  传给引擎时必须是 **string**（2026-09-14 逆向核实，见 `KOOKIT.md`） */
+   *  传给引擎时必须是 **string**（2026-09-14 逆向核实，见 `kookit.md`） */
   body: string
   /** `kind='ink'`：InkStroke[] JSON；其余缺省（墨迹与划线的本质差异见 DATA_MODEL §3.3） */
   ink?: string
@@ -513,7 +513,7 @@ export interface SystemMessage {
 
 /**
  * 加入结果（v0.4.3 收敛到领域层：原来 domain 与 `RoomSession` 各留一份、reason 枚举还不一致 ——
- * 见 `TODO.md` 的 P3「JoinResult 类型重复」）。失败原因的词汇与归一判据在 `protocol.ts`。
+ * 见 `todo.md` 的 P3「JoinResult 类型重复」）。失败原因的词汇与归一判据在 `protocol.ts`。
  */
 export type JoinResult =
   | { ok: true; room: RoomState }
@@ -521,7 +521,7 @@ export type JoinResult =
 
 /**
  * 消息信封：传输层只搬运信封，不理解语义 —— 语义由上层用例解释。
- * type 枚举见 server/docs/API.md（消息类型清单）。
+ * type 枚举见 server/docs/api.md（消息类型清单）。
  */
 export interface MessageEnvelope {
   type: string
@@ -548,7 +548,7 @@ export interface NetConfig {
   transport?: 'websocket'
 }
 
-/** 房间列表项（GET /rooms，server/docs/API.md RoomInfo） */
+/** 房间列表项（GET /rooms，server/docs/api.md RoomInfo） */
 export interface RoomInfo {
   roomId: string
   editionId: number
@@ -560,7 +560,7 @@ export interface RoomInfo {
   createdAt: number
 }
 
-/** 电子版（server/docs/API.md Edition 完整字段；source/url 可选；createdAt 为 RFC3339 字符串） */
+/** 电子版（server/docs/api.md Edition 完整字段；source/url 可选；createdAt 为 RFC3339 字符串） */
 export interface Edition {
   id: number
   workId: number
@@ -581,7 +581,7 @@ export interface JoinAck {
   ok: boolean
   /**
    * **按字符串收，不收窄成字面量联合**（归一交给 `protocol.ts` 的 `normalizeJoinReason`）。
-   * server v0.2.1 起发连字符形式（`"room-not-found"` 等，与 `API.md` 一致）；历史部署可能仍发
+   * server v0.2.1 起发连字符形式（`"room-not-found"` 等，与 `api.md` 一致）；历史部署可能仍发
    * 空格分词（`"room not found"`）—— 归一函数两种都认。
    */
   reason?: string

@@ -1,6 +1,6 @@
 /**
  * IScanService —— **映射库与真实路径的对账**（应用服务 / 用例层，v0.4.0 新增；v0.5 R5 重写对账核心）。
- * 依据：`client/docs/DATA_MODEL.md` §6.1 + `client/docs/contracts/services-container.md` IScanService 节。
+ * 依据：`client/docs/data-model.md` §6.1 + `client/docs/contracts/services-container.md` IScanService 节。
  *
  * **为什么需要它**：映射库（`mode='mapped'`）**不能导入** —— 书只能在真实路径上添加
  * （DATA_MODEL D5）。所以"让书库跟着文件夹走"的唯一入口就是**扫描对账**。

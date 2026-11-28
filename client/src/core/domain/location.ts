@@ -1,6 +1,6 @@
 /**
  * BookLocation 语义标准 —— 定位系统的唯一权威实现（纯函数，零依赖零副作用）。
- * 契约：client/docs/CONTRACTS.md §2.1；字段逆向依据：client/docs/KOOKIT.md §6。
+ * 契约：client/docs/contracts.md §2.1；字段逆向依据：client/docs/kookit.md §6。
  *
  * 为什么存在：位置不只是笔记需要 —— 房间同步回跳、进度条、lastLocation 恢复、
  * 将来的 TTS/跳转引用/测试断言都要"比较/归一/排序位置"。
@@ -64,7 +64,7 @@ export function normalizeLocation(raw?: LocationInput | null): BookLocation {
 /**
  * PDF 的有效页序：kookit PDF scroll 模式的 record() **page 恒为 0/空**（验收 f264bd1b 实锤：
  * 真书目录跳 chapterDocIndex 0→108 前后 page 都是 0）——page >0 时用 page（分页模式页码，
- * 跨端稳定）；否则回退 chapterDocIndex（PDF 的目录项起始渲染节号 = 页序，KOOKIT.md §8.1）。
+ * 跨端稳定）；否则回退 chapterDocIndex（PDF 的目录项起始渲染节号 = 页序，kookit.md §8.1）。
  */
 function pdfPageOrdinal(n: ReturnType<typeof normalizeLocation>): number {
   return n.page > 0 ? n.page : n.chapterDocIndex

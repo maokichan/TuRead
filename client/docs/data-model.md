@@ -1,6 +1,6 @@
 # 客户端数据建模（DATA MODEL）
 
-> **性质**：活文档。数据持久化的建模与库设计；讨论增量直接补节；结论回写 [`CONTRACTS.md`](CONTRACTS.md)。
+> **性质**：活文档。数据持久化的建模与库设计；讨论增量直接补节；结论回写 [`contracts.md`](contracts.md)。
 > 阅读顺序：§1 总构 → §2 schema → §3 实体与锚点 → §4 已批复 → §5 开放问题 → §6 术语与状态转移。
 > 「书的身份」定案权威 = §4.2（D1–D12）。**形状一律以代码为权威**——本文代码块只做速览与裁决注记，不复读形状。
 
@@ -15,7 +15,7 @@
   store.db               ← 一切数据（§2）；路径由引导文件指向，可配置
                          ⚠ **不能叫 `turead.db`**（旧版默认库文件名）——同名会静默跳过建表，见 §2
   covers/<editionId>.jpg ← 封面缩略图（随库目录；携带 = 拷目录）
-  plugins/<id>/          ← 官方插件（运行时文件夹；契约 = client/plugins/PLUGINS.md）
+  plugins/<id>/          ← 官方插件（运行时文件夹；契约 = client/plugins/plugins.md）
   config.json            ← 引导文件（极小）：{ version, dbPath, 窗口状态 }
 ```
 
@@ -76,7 +76,7 @@ config.json         // 极小（D1+D9 推论）：库注册表进库、当前库
 **3.1 跨格式锚点（判断：可行且必要——统一接口，不统一编码）**
 
 ```ts
-// 进度级（CONTRACTS §2.1）与选区级（纯函数权威 = src/core/domain/anchor.ts）：
+// 进度级（定位契约 §2）与选区级（纯函数权威 = src/core/domain/anchor.ts）：
 BookLocation { … }                                        // "读到哪"——进度语义
 TextAnchor {                                              // "标在哪"——选区语义（两者是不同的物）
   norm:     { chapterIndex, progression(0~1), quote{exact, prefix, suffix} }, // 归一化层：笔记层/存储/同步只看这层
@@ -90,7 +90,7 @@ TextAnchor {                                              // "标在哪"——�
 > edition → 同一解释器）。**换渲染内核的爆炸半径** = 重写适配器的载荷生成/解释 + 跑一次
 > `remeasure`；锚点实体、`notes` 表、笔记 UI、同步协议**零改动**。
 >
-> ⚠ **文字类载荷 = rangy 字符范围，不是 CFI**（逆向核实；引擎侧细节见 [`KOOKIT.md`](KOOKIT.md) §5 #14）：
+> ⚠ **文字类载荷 = rangy 字符范围，不是 CFI**（逆向核实；引擎侧细节见 [`kookit.md`](kookit.md) §5 #14）：
 > vendored kookit 的 `libs/cfi` 存在但笔记链路**完全没用到**。字符偏移 = 同 edition 同解析器内的
 > 精确键（跨解析器版本可能漂移），跨引擎/跨解析器一律靠 Norm 层重建（`remeasure`）——两层结构
 > 的价值所在。PDF = 页+坐标载荷（`'kookit-pdf-rect'`，rect/stroke、quote 可空——位图载体无文本
@@ -133,7 +133,7 @@ NoteKind = 'highlight'（锚在正文范围）| 'bookmark'（标位置无文本�
 版式固定载体。真开销在渲染（连续滚动/缩放全量重绘）→ 按页懒取 + **覆盖层位图缓存** + 写入抽稀。
 
 > ⚠ **"覆盖层" = 墨迹的渲染优化手段**（矢量笔画→位图缓存层），**不是**自建一层覆盖渲染接管正文。
-> 架构分工（[`RENDER_INTERFACE.md`](RENDER_INTERFACE.md) §1/§5）：正文排版与高亮的绘制都是 **kookit 的**（高亮 = 行内
+> 架构分工（[`render-interface.md`](render-interface.md) §1/§5）：正文排版与高亮的绘制都是 **kookit 的**（高亮 = 行内
 > span，随重排自然对齐），我们只提供宿主容器 + 注入样式 + 调用引擎原语；**只有墨迹/几何标记
 > 将来需要我们自己画**（几何锚点，布局引擎管不了）——那时才轮到覆盖层。
 
@@ -195,7 +195,7 @@ F10 Pro 功能边界（详见 §6.4）。
 ## 5. 开放问题（待批复）
 
 > 第 6 条**已批复**（用户定）：v1 检索用 `LIKE` 子串、不引入 FTS5，范围 = 只搜笔记；
-> 契约 = [`CONTRACTS.md`](CONTRACTS.md) §4.4 + 形态 = [`FEATURES.md`](FEATURES.md) §12。详见该条末尾。
+> 契约 = [存储端口](contracts/ports.md) + 形态 = [笔记交互](interactions.md) §10。详见该条末尾。
 
 1. ~~better-sqlite3 vs sql.js~~ **已解（spike 全绿，见 §1）**：走 better-sqlite3@12 原生 +
    prebuild（electron-v130 = Electron 33）+ asarUnpack。待办收敛为一件小事：新机器 `npm install`

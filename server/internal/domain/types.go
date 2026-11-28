@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-// BookLocation 阅读位置 —— 房间同步的最小载荷，与 client 契约 client/docs/CONTRACTS.md 对齐
+// BookLocation 阅读位置 —— 房间同步的最小载荷，与 client 契约 client/docs/contracts.md 对齐
 type BookLocation struct {
 	ChapterDocIndex any     `json:"chapterDocIndex"`
 	ChapterHref     string  `json:"chapterHref"`
@@ -59,7 +59,7 @@ type Member struct {
 	Location *BookLocation  `json:"location,omitempty"`
 }
 
-// PresencePayload room.presence 的载荷形状（API.md「数据形状参考」：{"members": [...]}）。
+// PresencePayload room.presence 的载荷形状（api.md「数据形状参考」：{"members": [...]}）。
 // ⚠ v0.2.1 修正：server 此前把裸数组直接当 payload 发，而 client 按 {members} 解析 ——
 // 双方"各自自洽"导致成员快照在真客户端上恒为空（位置派生/离房清理/跟随全部失效）。
 // 蜂群首跑抓出（client/tools/swarm）。client 侧对两种形状都兼容（normalizePresenceMembers）。

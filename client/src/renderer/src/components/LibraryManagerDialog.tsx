@@ -6,7 +6,7 @@
  * 移除引用不在本弹窗（语义待定，见 TODO「书库管理完善」）。
  *
  * 风格：ConfirmDialog 同款骨架（遮罩点击/Esc 关闭、面板 = token 边框 + panel 底），
- * 行内操作一律文字按钮（STYLE.md：文字即界面）。列表打开时现取（库可能随时被建/切/更名）。
+ * 行内操作一律文字按钮（style.md：文字即界面）。列表打开时现取（库可能随时被建/切/更名）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LibraryEntry } from '@core/domain/types'
