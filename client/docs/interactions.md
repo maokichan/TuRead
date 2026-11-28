@@ -162,6 +162,8 @@ src/renderer/src/
 - **不做的**：PDF 像素反相（方案见 [kookit.md](kookit.md) §7）；剩余阅读参数（字距/字体/对齐等，改法已定 =
   注入，按频率进参数页或设置页）；右侧"模型阅读"容器（预留，原则 = 只占留白不挤压纸）。
 
+尺寸、导航与映射来源的方案取舍见 [产品决策](../../.agents/notes/implemented/product/2026-11-28-reader-sizing-and-library-consistency.md)。
+
 ## 10. 笔记管理——交互裁决
 
 > 实现参照 = [笔记](features/notes.md) 与其内的 [文档视图](features/documents.md)；

@@ -18,7 +18,7 @@
 ## 2. 实现细节
 
 **布局几何**：外层全屏「桌」（桌色 = 底板本色，用户定平压底板）+ 内层居中定宽「纸」（`--read-width` =
-用户连续纸宽，默认 760；`--page-w` = min(纸宽, 视口可用宽)——R1 起**不再为两侧工具永久让位**，
+用户连续纸宽，默认 760；`--page-w` = min(纸宽, 视口可用宽)，不为未呼出的两侧工具永久让位，
 目录先收缩、再退让）；纸 1px `--page-edge` 边、`--page-pad-x` 内边距；宿主容器 `#page-area` 就是纸
 （kookit 硬契约，`clientWidth` 决定排版宽度，见渲染引擎逆向 §5）；桌容器把滚轮转发给列（鼠标停两侧
 留白也能滚；PDF 缩放超宽时纸容器横向滚动，`deltaX` 显式转发）。滚动条 2px 静息几乎不可见；
@@ -38,8 +38,9 @@
 `getPdfScale` 受 min(宽/页宽, 高/页高) 高度约束、宽度档对页面无效——由 kookit 本地补丁
 `config.pdfZoomFactor` 乘进非滚动分支（fit 比例 × 因子，vendor 随补丁重打）。缩放可超视口 →
 `.reader-paper--scrollx` 横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷
-`getFixedPageAspect()` 折算。**位置恢复尝试**：close 捕获 stage scrollTop − 当前页容器顶、renderTo 定位后
-回放；页级不符时按章号兜底。实测布局切换仍可回到封面，页内恢复也未稳定，剩余工作归唯一待办。参数分组 =
+`getFixedPageAspect()` 折算。**位置恢复链路**：`changeParams`／尺寸观察点调用 `captureScrollAnchor`，close 保留
+页内位移；`renderTo` 按 lastLocation 定位，页级不符时按章号兜底，再由 `restoreInPageOffset` 回放位移。
+该链路的存在不保证恢复正确；已知缺陷与暂缓边界归唯一待办，页级与页内的验证分别按测试口径执行。参数分组 =
 `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
 內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit 渲染实现，不凭扩展名编造）。
 

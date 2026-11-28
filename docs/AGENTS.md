@@ -11,7 +11,6 @@
 2. [`direction.md`](direction.md) —— 产品方向（批次的先验）。**条款改动须用户明示**。
 3. [`architecture.md`](architecture.md) —— 顶层架构（三端关系、数据流；刻意保持轻）。
 4. [documentation.md](documentation.md) —— 全项目文档维护、命名、引用与对表规则。
-5. [documentation-health.md](documentation-health.md) —— 文档健康审查，区分结构检查与事实抽查。
 
 [`prototypes/`](prototypes) = 交互原型（**不进产品构建**；本地静态服务器打开，ESM 不走 file://）：
 `toc-final-home.html` = 内嵌目录 + 权重模型样张（批1.20）。
