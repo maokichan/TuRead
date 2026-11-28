@@ -138,6 +138,13 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   private readonly bakeWatchInner = new Map<Document, MutationObserver>()
   /** 已烘焙画布记账（WeakSet：reload 换新画布对象即自然出账，重复烘焙与漏换新画布都防住） */
   private readonly bakedCanvases = new WeakSet<HTMLCanvasElement>()
+  /**
+   * PDF scroll 模式的**页内落点**（位移 px + 捕获时 stage 宽）：
+   * captureScrollAnchor 在几何变化前调（changeParams / resize 观察点），renderTo 定位后
+   * 回放并按宽度比缩放（验收 f264bd1b 问题3——引擎位置只有页号，缩放/重开会把页内位移
+   * 丢回页顶）。会话内有效；跨会话恢复 = 页首（引擎位置语义）。
+   */
+  private pendingInPageOffset: { offset: number; stageW: number } | null = null
 
   constructor(readFile: ReadBookFile) {
     super()
@@ -173,7 +180,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
         readerMode: this.readerMode,
         // PDF 恒 'no'（内建烘焙停用，烘焙政策在适配器——与 toKookitConfig 同口径）
         isDarkMode: (record.format === 'PDF' ? false : KookitRenderAdapter.resolveIsDark(options)) ? 'yes' : 'no',
-        backgroundColor: options?.backgroundColor || readCssVar('--page-bg')
+        backgroundColor: options?.backgroundColor || readCssVar('--page-bg'),
+        pdfZoomFactor: (options?.pdfZoom ?? 100) / 100
       })
     } else {
       const tRead = perfNow()
@@ -228,6 +236,9 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
 
   async close(): Promise<void> {
     this.openToken++ // 作废仍在进行的 open
+    // 页内落点：changeParams / resize 观察点已在几何变化前捕获（captureScrollAnchor）；
+    // 这里仅在尚无捕获时兜底一次（纯 closeReader 路径没有前置捕获点）。
+    if (this.pendingInPageOffset == null) this.captureScrollAnchor()
     this.teardownPdfBakeWatch()
     this.clearScrollWatch()
     this.detachSelectionWatch()
@@ -341,9 +352,20 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     await rendition.record()
     if (this.lastLocation) {
       await rendition.goToPosition(JSON.stringify(this.lastLocation))
+      // PDF 页级恢复兜底（验收 f264bd1b 问题3 第二部分）：引擎 goToPosition 对 PDF 的落点
+      // 依赖页容器在场/模式语义，实测切布局重开会落在第 0 页——结果与目标不符时
+      // 直接按章号（PDF=页序）再定位一次，保证恢复到位。
+      if (this.record?.format === 'PDF') {
+        const target = Number(this.lastLocation.chapterDocIndex) || 0
+        if (target > 0) {
+          const cur = Number(rendition.getPosition?.()?.chapterDocIndex ?? 0) || 0
+          if (cur !== target) await rendition.goToChapterDocIndex(target)
+        }
+      }
     } else {
       await rendition.goToChapterIndex(0)
     }
+    this.restoreInPageOffset()
     // 坑 §5.10：文字类渲染【不监听宿主容器 scroll】—— 用户手动滚动既不触发位置事件，
     // 也不会有人补 record()，位置永远停在"上一次翻页/初始定位"的旧值（进度条、lastLocation
     // 持久化、房间同步全跟着错）。这里在宿主容器上自建滚动监听：停稳 400ms 后补一次 record()。
@@ -448,6 +470,49 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     this.bakeWatchOuter = null
     for (const obs of this.bakeWatchInner.values()) obs.disconnect()
     this.bakeWatchInner.clear()
+  }
+
+  /** 捕获 PDF scroll 模式的页内位移（几何变化前调；坐标 = stage scrollTop − 当前页容器顶）。
+   *  记录 {位移, stage 宽}——恢复按宽度比缩放（200% 下同逻辑位移 ≈ ×2）。 */
+  captureScrollAnchor(): void {
+    if (this.record?.format !== 'PDF' || this.readerMode !== 'scroll') return
+    try {
+      const stage = this.element
+      const outer = stage?.querySelector<HTMLIFrameElement>('iframe')
+      const doc = outer?.contentDocument
+      const chapter = this.renderedChapter
+      const container = chapter != null ? doc?.getElementById(`pdf-container-${chapter}`) : null
+      if (!stage || !doc || !container) return
+      const docTop = doc.documentElement.getBoundingClientRect().top
+      const containerTop = (container as HTMLElement).getBoundingClientRect().top - docTop
+      const offset = stage.scrollTop - containerTop
+      this.pendingInPageOffset =
+        Number.isFinite(offset) && offset > 0 ? { offset, stageW: stage.clientWidth } : null
+    } catch {
+      // 尽力而为：拿不到就按页首恢复
+    }
+  }
+
+  /** 回放页内位移（renderTo 定位完成后调；按宽度比缩放位移，钳在当前页容器顶之下不越界） */
+  private restoreInPageOffset(): void {
+    const anchor = this.pendingInPageOffset
+    this.pendingInPageOffset = null
+    if (anchor == null) return
+    if (this.record?.format !== 'PDF' || this.readerMode !== 'scroll') return
+    try {
+      const stage = this.element
+      const outer = stage?.querySelector<HTMLIFrameElement>('iframe')
+      const doc = outer?.contentDocument
+      const chapter = this.renderedChapter
+      const container = chapter != null ? doc?.getElementById(`pdf-container-${chapter}`) : null
+      if (!stage || !doc || !container) return
+      const docTop = doc.documentElement.getBoundingClientRect().top
+      const containerTop = (container as HTMLElement).getBoundingClientRect().top - docTop
+      const ratio = stage.clientWidth > 0 && anchor.stageW > 0 ? stage.clientWidth / anchor.stageW : 1
+      stage.scrollTop = Math.max(containerTop, containerTop + anchor.offset * ratio)
+    } catch {
+      // 尽力而为
+    }
   }
 
   private async applyStoredTheme(): Promise<void> {
@@ -1088,13 +1153,15 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    */
   private static mutateRenderConfig(
     render: KookitRendition,
-    values: { readerMode: string; isDarkMode: string; backgroundColor: string }
+    values: { readerMode: string; isDarkMode: string; backgroundColor: string; pdfZoomFactor: number }
   ): void {
     const r = render as unknown as Record<string, unknown>
     r.readerMode = values.readerMode
     ;(window as unknown as { readerMode: string }).readerMode = values.readerMode
     r.isDarkMode = values.isDarkMode
     r.backgroundColor = values.backgroundColor
+    // 缩放因子（TuRead 本地补丁）：单/双页非滚动分支乘它；pdfScale memo 下方统一清零
+    r.pdfZoomFactor = values.pdfZoomFactor
     // `pdfScale` 是**渲染期 memo**（getPdfScale 首算后 `>0` 即直接返回旧值，钉死在实例上）。
     // 缩放随容器宽走，复用实例的重开必须清掉让它现算——漏清 = resize/切主题/换纸宽的重开
     // 全按首开缩放画页（「页面自动缩放失效」回归，真机实锤）。
@@ -1138,7 +1205,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       // 正文纸色单一来源 = 宿主 --page-bg token（styles.css）；分页模式的折页阴影据此配色
       backgroundColor: options?.backgroundColor || readCssVar('--page-bg'),
       isScannedPDF: options?.isScannedPDF,
-      ocrEngine: options?.ocrEngine || ''
+      ocrEngine: options?.ocrEngine || '',
+      pdfZoomFactor: (options?.pdfZoom ?? 100) / 100
     })
   }
 

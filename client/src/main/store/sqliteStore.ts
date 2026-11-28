@@ -428,6 +428,14 @@ export class SqliteStore {
     return rows.map(fromHoldingRow)
   }
 
+  /** 某内容身份的全部收录（跨库）—— 打开路径回退读模型（验收 f264bd1b 问题7） */
+  async listHoldingsOfEdition(editionId: string): Promise<Holding[]> {
+    const rows = this.db
+      .prepare('SELECT * FROM holdings WHERE edition_id = ? ORDER BY added_at')
+      .all(editionId)
+    return rows.map(fromHoldingRow)
+  }
+
   async setHoldingMissing(libraryId: string, editionId: string, missing: boolean): Promise<void> {
     this.db
       .prepare('UPDATE holdings SET missing = ? WHERE library_id = ? AND edition_id = ?')

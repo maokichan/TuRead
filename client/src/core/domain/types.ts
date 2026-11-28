@@ -306,6 +306,11 @@ export interface RenderOptions {
    * 缺省 'color'。文字类无操作（页色走 setStyle 注入）。
    */
   bakeMode?: PdfBakeMode
+  /**
+   * PDF 固定页缩放百分比（R1，缺省 100 = 适合宽度）。适配器折算为 kookit
+   * config 的 pdfZoomFactor（单/双页非滚动分支乘因子；scroll 由宿主 stage 宽承载）。
+   */
+  pdfZoom?: number
   convertChinese?: boolean
   password?: string
   isScannedPDF?: boolean

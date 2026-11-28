@@ -33,6 +33,12 @@ export function isZeroLocation(loc: BookLocation | null | undefined): boolean {
     !loc.chapterHref
   )
 }
+/** PDF 专用零位置：页序（page ∥ chapterDocIndex）为 0 即零——scroll 模式 page 恒 0，
+ * 只看 page 会把一切 PDF 位置当零（flushLastLocation 因此拒存 → 重开必回第 0 页，验收问题3）。 */
+export function isZeroPdfLocation(loc: BookLocation): boolean {
+  const n = normalizeLocation(loc)
+  return pdfPageOrdinal(n) === 0
+}
 
 /** 位置输入（宽容形态）：允许 kookit 遗留的 string 数值 / null / 缺字段 */
 export type LocationInput = Partial<{
@@ -56,15 +62,24 @@ export function normalizeLocation(raw?: LocationInput | null): BookLocation {
 }
 
 /**
+ * PDF 的有效页序：kookit PDF scroll 模式的 record() **page 恒为 0/空**（验收 f264bd1b 实锤：
+ * 真书目录跳 chapterDocIndex 0→108 前后 page 都是 0）——page >0 时用 page（分页模式页码，
+ * 跨端稳定）；否则回退 chapterDocIndex（PDF 的目录项起始渲染节号 = 页序，KOOKIT.md §8.1）。
+ */
+function pdfPageOrdinal(n: ReturnType<typeof normalizeLocation>): number {
+  return n.page > 0 ? n.page : n.chapterDocIndex
+}
+
+/**
  * 主键（locationKey）—— 格式相关的"同一位置"判定依据：
- * - PDF：page（kookit 每页一个 section，不依赖 OCR，跨端天然稳定，见 KOOKIT.md §8.1/§8.2）
+ * - PDF：page；page 为 0（scroll 模式 record 不产页码）时回退 chapterDocIndex（见上）
  * - 文字类（EPUB/MOBI/AZW3/TXT/…）：chapterDocIndex + count（可见滚动块序号）
  * 返回形如 "pdf:p3" / "txt:c5.12" 的规范化键字符串。
  */
 export function locationKey(loc: BookLocation, format: BookFormat): string {
   const n = normalizeLocation(loc)
   return format === 'PDF'
-    ? `pdf:p${n.page}`
+    ? `pdf:p${pdfPageOrdinal(n)}`
     : `text:c${n.chapterDocIndex}.${n.count}`
 }
 
@@ -74,8 +89,8 @@ export function sameLocation(a: BookLocation, b: BookLocation, format: BookForma
 }
 
 /**
- * 排序（同书同版本内的先后）：PDF 按 page；文字类按 chapterDocIndex → count。
- * percentage 保留一位小数精度差异大，不参与比较（display 角色）。
+ * 排序（同书同版本内的先后）：PDF 按 page（0 时回退 chapterDocIndex，同上）；
+ * 文字类按 chapterDocIndex → count。percentage 保留一位小数精度差异大，不参与比较（display 角色）。
  * 返回 null = 不可比（任一为零位置）。
  */
 export function compareLocation(
@@ -86,7 +101,7 @@ export function compareLocation(
   const na = normalizeLocation(a)
   const nb = normalizeLocation(b)
   if (isZeroLocation(na) || isZeroLocation(nb)) return null
-  if (format === 'PDF') return sign(na.page - nb.page)
+  if (format === 'PDF') return sign(pdfPageOrdinal(na) - pdfPageOrdinal(nb))
   const da = na.chapterDocIndex - nb.chapterDocIndex
   if (da !== 0) return sign(da)
   return sign(na.count - nb.count)

@@ -249,14 +249,14 @@ GeneralRender (GeneralRender.ts，事件基类)
   `.pdf-container{border:1px solid <--page-edge>}`（`turead-pdf-page-edge`，先注入后量
   iframe 总高）；分页模式不注入。页眉页脚**不裁**（用户 定：远期再议，候选 =
   kookit 现成 `pdfCrop` 百分比裁切 + 每书记忆）。
-- **PDF 缩放模型（R1 改判，原"专属纸宽档位"退役）**：固定页 = **连续缩放** `readerSettings.pdfZoom`（100
-  = 适合宽度；旧键 `readerWidthPdf` 退役不读）；渲染宽 = `--read-width` = 视口可用宽算式 × `--pdf-zoom`
-  （CSS calc）→ stage 宽变化由 `usePdfLayoutSync` 观察器统一接住（合并重开/续帧保落点）；超视口横向查看
-  （`.reader-paper--scrollx`）。"开书前切 `--read-width`"硬契约不变。
+- **PDF 缩放模型（R1 改判 + 验收返工）**：固定页 = **连续缩放** `readerSettings.pdfZoom`（100 = 适合宽度；
+  旧键 `readerWidthPdf` 退役不读）。scroll 模式：渲染宽 = `--read-width` = 视口可用宽算式 × `--pdf-zoom`
+  （CSS calc），stage 宽变化由 `usePdfLayoutSync` 观察器统一接住（合并重开/续帧保落点）；单/双页模式：
+  引擎 `getPdfScale` 受高度约束、宽度档无效 → **本地补丁** `config.pdfZoomFactor` 乘进非滚动分支
+  （fit × 因子；scroll 不乘防双重缩放）。超视口横向查看；"开书前切 `--read-width`"硬契约不变。
 - **PDF 像素烘焙时序（R3 改判）**：烘焙主路径 = 适配器 `setupPdfBakeWatch`（**画布插入的微任务**，
   MutationObserver 两级）——`rendered` 事件经 setTimeout 派发（可见翻转后的下一宏任务），挂它必先呈现
-  ≥1 帧未烘焙白页（实锤，pdf-flash 探针钉住）；rendered 钩子只兜底（WeakSet 去重）。页 iframe 的
-  **about:blank 白底**由 `turead-pdf-iframe-bg` 封口（背景 = 纸色，renderTo 注入）。
+  ≥1 帧未烘焙白页（实锤，pdf-flash 探针钉住）；rendered 钩子只兜底（WeakSet 去重）。页 iframe 的 about:blank 白底由 `turead-pdf-iframe-bg` 封口（背景 = 纸色，renderTo 注入）。
 - **OCR 多端一致性**（已知边界）：页码跨端稳定；count/text/笔记 range 随 OCR 引擎变化，
   同步回跳与笔记回显只在同引擎族内有效。
 

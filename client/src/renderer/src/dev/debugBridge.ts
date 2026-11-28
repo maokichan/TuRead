@@ -15,6 +15,7 @@ import { toneOf, modeOf, type ResolvedTheme, type ThemePreference } from '@core/
 import type { FeatureHost } from '../features/types'
 import { applyDataThemeResolved } from '../components/themeTransition'
 import { getLogs } from '../features/logStore'
+import { readerParamsBus } from '../features/readerParamsBus'
 import type { TureadDevBridge } from './debugBridgeTypes'
 
 export type { TureadDevBridge } from './debugBridgeTypes'
@@ -49,6 +50,10 @@ export function mountDebugBridge(container: ServiceContainer, host: FeatureHost)
     },
     closeReader(): void {
       host.closeReader()
+    },
+    setReaderParams(patch: Record<string, unknown>): boolean {
+      // 真实管线（readerParamsBus 登记 = ReaderFeature.changeParams）；无注册 = 未开书
+      return readerParamsBus.apply(patch)
     },
     async setTheme(resolved: ResolvedTheme): Promise<void> {
       const pref: ThemePreference = { tone: toneOf(resolved), mode: modeOf(resolved) }

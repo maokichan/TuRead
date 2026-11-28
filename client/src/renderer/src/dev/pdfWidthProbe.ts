@@ -123,37 +123,100 @@ export function runPdfWidthProbe(container: ServiceContainer, host: FeatureHost)
           `基准canvas=${base.canvasW} 宽档canvas=${wide.canvasW} 窄档canvas=${narrow.canvasW}`
       )
 
-      // ————— R1 缩放相位（事实行）：`--pdf-zoom` 走真实观察器重开链 —————
-      // 注：R1 起 PDF 渲染宽 = 视口算式 × `--pdf-zoom`（CSS calc），宽度所有权归参数——
-      // 上面 raw --read-width 覆盖在重开时被 applyParams 重置（宿主随档位变=false = 新语义下正确）。
-      // 本相位驱动缩放变量（与 applyParams 同一机制），量"缩放 → 重开 → canvas 像素随之变化"。
-      const stage0 = document.getElementById('page-area')?.clientWidth ?? 0
-      const setZoom = async (z: number): Promise<{ stageW: number; canvasAttrW: number }> => {
-        document.documentElement.style.setProperty('--pdf-zoom', String(z))
-        // 观察器 350ms 防抖 + 重开 + 渲染，放宽到 6s
-        await wait(6000)
-        const canvas = subs()[0]?.contentDocument?.querySelector('canvas')
-        return {
-          stageW: document.getElementById('page-area')?.clientWidth ?? -1,
-          canvasAttrW: Number(canvas?.getAttribute('width') ?? -1)
+      const waitCanvas = async (timeoutMs: number): Promise<void> => {
+        const deadline = Date.now() + timeoutMs
+        while (Date.now() < deadline) {
+          const c = subs()[0]?.contentDocument?.querySelector('canvas')
+          if (c && (c.getAttribute('width') ?? '0') !== '0') return
+          await wait(300)
         }
       }
-      const zoomBase = await setZoom(1)
-      const zoomWide = await setZoom(1.5)
-      const zoomNarrow = await setZoom(0.75)
-      await setZoom(1) // 还原
-      const zoomFollows =
-        zoomWide.canvasAttrW > zoomBase.canvasAttrW * 1.2 &&
-        zoomNarrow.canvasAttrW < zoomBase.canvasAttrW * 0.9
-      const stageFollows =
-        Math.abs(zoomWide.stageW - stage0 * 1.5) <= Math.max(8, stage0 * 0.06) &&
-        Math.abs(zoomNarrow.stageW - stage0 * 0.75) <= Math.max(8, stage0 * 0.06)
-      console.log(
-        `[TUREAD-TEST-OK] pdf-width 事实汇总：纸宽=raw覆盖被参数重置（R1 新所有权语义，canvas 不重排）` +
-          `；缩放事实 stage=${zoomBase.stageW}→${zoomWide.stageW}→${zoomNarrow.stageW} ` +
-          `canvasAttr=${zoomBase.canvasAttrW}→${zoomWide.canvasAttrW}→${zoomNarrow.canvasAttrW} ` +
-          `缩放随动=${zoomFollows} stage随算式=${stageFollows}`
-      )
+      const canvasAttr = (): number => {
+        const c = subs()[0]?.contentDocument?.querySelector('canvas')
+        return Number(c?.getAttribute('width') ?? -1)
+      }
+
+      // ————— R1 缩放相位（重开驱动，确定性）：每组测量 = patchSetting(参数) → 完整重开 →
+      // applyParams 按 open 选项渲染（真实 open 管线，无链式 in-place 干扰）。
+      // scroll：stage = 视口算式 × zoom（CSS calc）；single：引擎 pdfZoomFactor 乘非滚动分支。
+      const reopenWith = async (mode: 'scroll' | 'single', zoom: number): Promise<{ stageW: number; attrW: number; pageOffset: number }> => {
+        host.closeReader()
+        await wait(1200)
+        // ⚠ zoom 的所有权在 changeParams（paramsRef）——patchSetting 不更新 paramsRef，
+        //   重开时 applyParams 会按旧值渲染（实测 stage 不随动）；mode 是 open 选项，读 cfg。
+        window.tureadDev?.setReaderParams?.({ pdfZoom: zoom })
+        await wait(400)
+        await container.store.patchSetting('readerSettings', { readerMode: mode })
+        host.openReader(edition.id)
+        const deadline = Date.now() + 25000
+        while (Date.now() < deadline && canvasAttr() <= 0) await wait(300)
+        await wait(2500)
+        const stage = document.getElementById('page-area')
+        const outer = stage?.querySelector('iframe')?.contentDocument
+        const chapter = container.render.getPosition().chapterDocIndex
+        const container0 = outer?.getElementById(`pdf-container-${chapter}`) as HTMLElement | null
+        return {
+          stageW: stage?.clientWidth ?? -1,
+          attrW: canvasAttr(),
+          pageOffset: stage && container0 ? Math.max(0, stage.scrollTop - container0.offsetTop) : -1
+        }
+      }
+      const facts: string[] = []
+
+      // scroll：stage 随算式（×1.5 / ×0.75）
+      const sBase = await reopenWith('scroll', 100)
+      const sWide = await reopenWith('scroll', 150)
+      const scrollStageFollows =
+        sWide.stageW > sBase.stageW * 1.35 && sWide.stageW < sBase.stageW * 1.65
+      facts.push(`scroll: stage=${sBase.stageW}→${sWide.stageW}（100→150%）随算式=${scrollStageFollows}`)
+
+      // single（验收问题2 原始场景）：高度约束下宽度档无效 → 引擎 pdfZoomFactor 乘非滚动分支
+      const dBase = await reopenWith('single', 100)
+      const dWide = await reopenWith('single', 200)
+      const singleFollows = dWide.attrW > dBase.attrW * 1.6
+      facts.push(`single: canvasAttr=${dBase.attrW}→${dWide.attrW}（100→200%）随动=${singleFollows}`)
+
+      // 页内落点（验收问题3）：制造 400px 页内位移 → 200% 缩放（观察器自动重开）→
+      // 同逻辑位移应按比例放大保留（capture/restore = 适配器 close/renderTo）
+      await reopenWith('scroll', 100)
+      const stageEl = document.getElementById('page-area')
+      const outer0 = stageEl?.querySelector('iframe')?.contentDocument
+      const ch0 = container.render.getPosition().chapterDocIndex
+      const c0 = outer0?.getElementById(`pdf-container-${ch0}`) as HTMLElement | null
+      if (stageEl && c0) {
+        const docTop0 = outer0!.documentElement.getBoundingClientRect().top
+        stageEl.scrollTop = c0.getBoundingClientRect().top - docTop0 + 400
+        await wait(1200)
+      }
+      window.tureadDev?.setReaderParams?.({ pdfZoom: 200 })
+      await wait(9000)
+      await waitCanvas(20000)
+      await wait(2500)
+      const stage2 = document.getElementById('page-area')
+      const outer2 = stage2?.querySelector('iframe')?.contentDocument
+      const ch2 = container.render.getPosition().chapterDocIndex
+      const c2 = outer2?.getElementById(`pdf-container-${ch2}`) as HTMLElement | null
+      const docTop2 = c2 && outer2 ? outer2.documentElement.getBoundingClientRect().top : 0
+      const offsetAfter = stage2 && c2 ? Math.max(0, stage2.scrollTop - (c2.getBoundingClientRect().top - docTop2)) : -1
+      const offsetRatio = offsetAfter / 400
+      const offsetKept = offsetRatio > 0.8 && offsetRatio < 3.2 // 200% 下同逻辑位移 ≈ ×2
+      facts.push(`页内位移 400px→${offsetAfter.toFixed(0)}px（×${offsetRatio.toFixed(2)}，200% 后）保持=${offsetKept}`)
+      window.tureadDev?.setReaderParams?.({ pdfZoom: 100 })
+      await wait(9000)
+
+      // 参数态（验收问题1）：连续 3× +5%，落库值必须累加（旧 bug = 恒 105）
+      window.tureadDev?.setReaderParams?.({ pdfZoom: 100 })
+      await wait(400)
+      for (let i = 0; i < 3; i++) {
+        window.tureadDev?.setReaderParams?.({ pdfZoom: 100 + (i + 1) * 5 })
+        await wait(300)
+      }
+      const saved = await container.store.getSetting<{ pdfZoom?: number }>('readerSettings', {})
+      const paramsStateOk = saved.pdfZoom === 115
+      facts.push(`参数态: 3×+5% 后落库=${saved.pdfZoom}（期望 115）一致=${paramsStateOk}`)
+      window.tureadDev?.setReaderParams?.({ pdfZoom: 100 })
+
+      console.log(`[TUREAD-TEST-OK] pdf-width 事实汇总：纸宽=raw覆盖被参数重置（R1 所有权语义）；${facts.join('；')}`)
     } catch (err) {
       console.error(`[TUREAD-TEST-FAIL] pdf-width 探针失败：${(err as Error).message}`)
     }

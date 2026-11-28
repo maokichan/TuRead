@@ -72,6 +72,29 @@ describe('ReaderJumpHistory（R4 跳转历史语义）', () => {
     expect(h.canBack).toBe(false)
   })
 
+  it('真实 PDF 位置形状（kookit scroll 模式 page 恒 0）：同位判据回退 chapterDocIndex（验收问题4）', () => {
+    const h = new ReaderJumpHistory('PDF')
+    const realShape = (chapterDocIndex: number): BookLocation =>
+      ({ page: 0, chapterDocIndex, chapterHref: '', count: 0, percentage: 0, text: '', chapterTitle: '', total: 0 }) as BookLocation
+    expect(h.commit(realShape(0), realShape(108), '目录：第2章')).toBe(true)
+    expect(h.size()).toBe(2)
+    expect(h.back()?.location.chapterDocIndex).toBe(0)
+    expect(h.canForward).toBe(true)
+    // 同章原地"跳转"（目标 == 当前）：不截断、不入栈
+    expect(h.commit(realShape(108), realShape(108), '原地')).toBe(false)
+    expect(h.canForward).toBe(true) // 前进分支未被失败提交抹掉（原子性）
+  })
+
+  it('失败提交不截断前进分支（验收问题4 原子性场景）', () => {
+    const h = new ReaderJumpHistory('PDF')
+    h.commit(loc(1), loc(5), 'a')
+    h.back() // 回到 1，前进分支 [5] 在场
+    expect(h.canForward).toBe(true)
+    expect(h.commit(loc(1), loc(1), '原地失败')).toBe(false)
+    expect(h.canForward).toBe(true) // 前进分支保留
+    expect(h.forward()?.location.page).toBe(5) // 仍可前进
+  })
+
   it('文字类格式键（chapterDocIndex+count）去重口径与 PDF（page）互不影响', () => {
     const h = new ReaderJumpHistory('EPUB')
     const c1: BookLocation = {

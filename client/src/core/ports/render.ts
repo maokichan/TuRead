@@ -123,6 +123,13 @@ export interface IRenderService extends EventEmitter<RenderServiceEvents> {
    */
   getFixedPageAspect(): Promise<number | null>
   /**
+   * 捕获 PDF scroll 模式的**页内落点**（R1"连续调节保留页内落点"）：
+   * 必须在几何变化**之前**调（缩放/resize 的 stage 宽一变，页内位移的坐标基准就没了）。
+   * 适配器记录 {位移, stage 宽}；恢复发生在重开渲染定位完成时（按宽度比缩放位移）。
+   * 文字类/非 scroll 模式 no-op。
+   */
+  captureScrollAnchor(): void
+  /**
    * 解析元数据（v0.1.8）—— kookit 是唯一解析器，故能力挂在渲染端口上。
    * **无状态**：内部构造临时 rendition（不 renderTo、不碰当前阅读会话），cover 为 data URL。
    * 失败（不支持/损坏）→ 抛错，由调用方决定兜底（书名兜底在 UI）。

@@ -12,6 +12,7 @@
  *   由 `usePdfLayoutSync` 的观察器接住 → 连续调节合并、最终值重开、保留落点。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import type { MutableRefObject } from 'react'
 import type { BookFormat, ReaderSettings } from '@core/domain/types'
 import { readerCapabilities } from '@core/domain/readerCapability'
@@ -32,6 +33,8 @@ const PAGE_W_CAP_UNLIMITED = '100000px'
 export function useReaderParams(container: ServiceContainer): {
   params: ReaderParams
   paramsRef: MutableRefObject<ReaderParams>
+  /** 参数面板写入 React state（changeParams 用——只改 ref 不改 state = 界面永远显示旧值） */
+  setParams: Dispatch<SetStateAction<ReaderParams>>
   applyParams: (p: ReaderParams, format: BookFormat | null) => void
 } {
   const [params, setParams] = useState<ReaderParams>(DEFAULT_READER_PARAMS)
@@ -91,5 +94,5 @@ export function useReaderParams(container: ServiceContainer): {
     })
   }, [container, applyParams])
 
-  return { params, paramsRef, applyParams }
+  return { params, paramsRef, setParams, applyParams }
 }

@@ -112,8 +112,20 @@ export class BookService implements IBookService {
     return this.store.listAllHeldEditions()
   }
 
-  get(id: string): Promise<EditionRecord | null> {
-    return this.store.getEdition(id)
+  /**
+   * 取内容身份；**打开路径回退**（验收 f264bd1b 问题7）：`edition.filePath` 是全局单值
+   * （最后一次导入/扫描的落点），任一库把文件移走它就悬空——此处按收录解析到**仍有效**
+   * 的非缺失路径（读模型，不改库）；全部缺失/无收录时维持原值（缺失语义归扫描对账）。
+   */
+  async get(id: string): Promise<EditionRecord | null> {
+    const edition = await this.store.getEdition(id)
+    if (!edition) return null
+    const holdings = await this.store.listHoldingsOfEdition(id)
+    const valid = holdings.find((h) => !h.missing && h.path)
+    if (valid?.path && valid.path !== edition.filePath) {
+      return { ...edition, filePath: valid.path }
+    }
+    return edition
   }
 
   async remove(editionId: string, libraryId: string): Promise<void> {

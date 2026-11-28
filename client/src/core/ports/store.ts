@@ -136,6 +136,12 @@ export interface ILibraryStore {
    * （"旧收录里有哪些路径已经不在磁盘上了"）。`listItemsAtLevel` 只给一层，不够用。
    */
   listHoldings(libraryId: string): Promise<Holding[]>
+  /**
+   * 某内容身份的**全部收录**（跨库）——打开路径回退的读模型：edition.filePath 是全局单值
+   * （最后一次导入/扫描的落点），任一库把文件移走它就悬空；打开方据此换到
+   * 仍有效的收录路径（验收 f264bd1b 问题7：一个库缺失不使另一库的有效副本打不开）。
+   */
+  listHoldingsOfEdition(editionId: string): Promise<Holding[]>
   /** 标记「来源缺失」（映射库扫描对账的产物；**只影响可见性**） */
   setHoldingMissing(libraryId: string, editionId: string, missing: boolean): Promise<void>
   /**

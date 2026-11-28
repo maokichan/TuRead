@@ -26,6 +26,7 @@ export const IPC = {
   storeRemoveHolding: 'store:remove-holding',
   storeGetHolding: 'store:get-holding',
   storeListHoldings: 'store:list-holdings',
+  storeListHoldingsOfEdition: 'store:list-holdings-of-edition',
   storeSetHoldingMissing: 'store:set-holding-missing',
   // 收录的文件 stat 快照（扫描对账"未变化跳过"）：上次扫描时的 size/mtime，未变即不重读整文件
   storeSetHoldingScanStat: 'store:set-holding-scan-stat',

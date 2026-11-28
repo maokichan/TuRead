@@ -72,6 +72,9 @@ export function registerIpc(
     store().getHolding(p.libraryId, p.editionId)
   )
   ipcMain.handle(IPC.storeListHoldings, (_e, libraryId: string) => store().listHoldings(libraryId))
+  ipcMain.handle(IPC.storeListHoldingsOfEdition, (_e, editionId: string) =>
+    store().listHoldingsOfEdition(editionId)
+  )
   ipcMain.handle(
     IPC.storeSetHoldingMissing,
     (_e, p: { libraryId: string; editionId: string; missing: boolean }) =>

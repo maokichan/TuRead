@@ -45,28 +45,30 @@ export class ReaderJumpHistory {
 
   /**
    * 主动跳转落账：`source` = 跳转前位置，`arrival` = 成功到达位置。
-   * 返回是否有条目入栈（false = 失败/同位被去重，历史未变）。
+   * 返回是否有条目入栈（false = 失败/同位被去重，**历史完全未动**——
+   * 验收问题4：截断前进分支必须发生在"确认真实位移"之后，否则一次原地失败
+   * 就会把前进分支抹掉 = 污染）。
    */
   commit(source: BookLocation, arrival: BookLocation, label: string): boolean {
+    if (sameLocation(arrival, source, this.format)) return false // 失败/无位移：不入栈不截断
     const top = this.entries[this.idx]
     const sourceIsTop = top != null && sameLocation(top.location, source, this.format)
-    // 截断前进分支（无论源是否入栈，新分支都从当前位置起）
+    // 确认真实位移后才截断前进分支（新分支从当前位置起）
     this.entries = this.entries.slice(0, this.idx + 1)
     if (!sourceIsTop) {
       this.entries.push({ location: source, label })
-      this.idx = this.entries.length - 1
-    }
-    if (sameLocation(arrival, source, this.format)) {
-      // 跳转失败/无位移：回滚刚压的源（失败不入栈）；源本来就是栈顶则无事发生
-      if (!sourceIsTop) {
-        this.entries.pop()
-        this.idx = this.entries.length - 1
-      }
-      return false
     }
     this.entries.push({ location: arrival, label })
     this.idx = this.entries.length - 1
     return true
+  }
+
+  /**
+   * 回放失败恢复：back()/forward() 先移动指针再返回条目，导航抛错时调用方按原方向
+   * 调本方法把指针拨回去（验收问题4：异常时指针不能停在没到达的条目上）。
+   */
+  cancelReplay(dir: 'back' | 'forward'): void {
+    this.idx = Math.max(-1, Math.min(this.entries.length - 1, dir === 'back' ? this.idx + 1 : this.idx - 1))
   }
 
   /** 后退：栈指针回退一格并返回目标条目（调用方负责重放到该位置；重放不再入栈） */

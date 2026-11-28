@@ -57,6 +57,7 @@
 - **笔记读模型口径**：`listAllNotes` / `countAllNotes` + `NoteQuery` / `NoteListItem`（留在端口层：`editionTitle` 是展示投影，不是领域概念）——Note 实体不变，读模型是派生视图，藏在端口后面（领域层与 usecase 看不见）。`text` 只搜笔记（excerpt + body），不搜书的全文；`libraryId` 过滤经 holdings 连接（笔记挂 edition、不挂库）；不含章标题（列表显示「書名 · 節 N」，章标题冗余存列已定不做）；不设独立 `searchNotes`——关键词是 `NoteQuery.text` 的筛选维度（LIKE→FTS5 不动签名，不给两个语义重叠的入口）。
 - **设置**：`getSetting` / `setSetting` / `patchSetting`（patch = 主进程**原子合并**，避免两个 Feature 读-改-写互相覆盖）；一律全局键（D9）。
 - **封面**：edition 级，字节落盘 `covers/<editionId>.<ext>`，JSON 只存引用；`removeCover` 文件不存在不报错。
+- **收录跨库读模型**：`listHoldingsOfEdition(editionId)` = 某内容身份的**全部收录**——打开路径回退的依据（edition.filePath 全局单值，任一库缺失不悬空另一库的有效副本；BookService.get 解析非缺失收录路径，验收 f264bd1b 问题7）。
 - **笔记写入**：**整条 Note 由调用方给全**（含 id / createdAt / updatedAt）——id 是同步主键，由用例层一次生成、跨端稳定；存储层不代生成。`updateNote` 的可改字段白名单（NotePatch）：anchor/color/body/ink——身份与种类是既成事实不可改；`updatedAt` 由本方法统一写入。
 
 ## IBookPicker —— 本地文件能力
@@ -64,7 +65,7 @@
 - 平台约束：Electron 同一对话框不能既选文件又选目录（Windows 下 `openFile`+`openDirectory` 只会给出目录，electron#26885）→ `pickFiles` / `pickDirectory` 两个方法，UI 侧表现为导入小菜单。
 - `saveBookCopy` 的**信任边界**：目录由 main 决定（userData/downloads），调用方只给文件名（通道 `fs:save-book-copy`）；main 剥目录成分 + 重名加序号，不开「任意路径写」的口子。房间副本下载的字节必须落盘才能被渲染适配器按路径打开。
 - `listSubdirectories` 供映射库层级浏览；`listEbooks` 的 recursive 开关对应导入设置 `importRecursive`。
-- **`listEbooks` 返回完整版扫描结果**（R5，形状 = [`EbookListing`](../../src/core/ports/picker.ts)）：路径数组表达不了遍历完整性——数量/深度截断、子目录读取失败、根不可读都可能静默丢范围。`coveredDirs` = 本次成功列过的目录，**缺失判定只对它成立**；`rootError` = 根离线（对账不得改缺失状态）；`files` 带 stat（size+mtime，"未变化跳过整文件重读"的判据，非身份）。`pathExists` = 只读存在性探测（当前子目录失效回退有效祖先）。
+- **`listEbooks` 返回完整版扫描结果**（R5，形状 = [`EbookListing`](../../src/core/ports/picker.ts)）：路径数组表达不了遍历完整性——数量/深度截断、子目录读取失败、根不可读都可能静默丢范围。`coveredDirs` = **枚举完整**的目录（截断发生在文件循环中途的目录不算覆盖），**缺失判定只对它成立**；`subdirsSeen` = 完整目录所列的全部子目录——父目录完整列出而收录父目录不在此列 = "确认不存在"（整子目录移走的缺失判据）；`rootError` = 根离线（对账不得改缺失状态）；`files` 带 stat（size+mtime，"未变化跳过整文件重读"的判据，非身份）。`pathExists` = 只读存在性探测（当前子目录失效回退有效祖先）。
 
 ## IClipboard —— 剪贴板
 

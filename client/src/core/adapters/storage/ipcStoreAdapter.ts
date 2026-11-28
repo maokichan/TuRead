@@ -79,6 +79,10 @@ export class IpcStoreAdapter implements ILibraryStore {
     return (await this.bridge.invoke(IPC.storeListHoldings, libraryId)) as Holding[]
   }
 
+  async listHoldingsOfEdition(editionId: string): Promise<Holding[]> {
+    return (await this.bridge.invoke(IPC.storeListHoldingsOfEdition, editionId)) as Holding[]
+  }
+
   async setHoldingMissing(libraryId: string, editionId: string, missing: boolean): Promise<void> {
     await this.bridge.invoke(IPC.storeSetHoldingMissing, { libraryId, editionId, missing })
   }

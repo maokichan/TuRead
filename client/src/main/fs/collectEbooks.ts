@@ -24,11 +24,13 @@ export async function collectEbooks(
 ): Promise<EbookListing> {
   const files: EbookFileInfo[] = []
   const coveredDirs: string[] = []
+  const subdirsSeen: string[] = []
   const state = { truncatedByCount: false, truncatedByDepth: false, unreadableDirs: 0 }
-  const rootReadable = await walk(dir, recursive, files, coveredDirs, state, 0)
+  const rootReadable = await walk(dir, recursive, files, coveredDirs, subdirsSeen, state, 0)
   return {
     files,
     coveredDirs,
+    subdirsSeen,
     rootError: !rootReadable,
     unreadableDirs: state.unreadableDirs,
     truncatedByCount: state.truncatedByCount,
@@ -39,12 +41,18 @@ export async function collectEbooks(
 /**
  * 深度优先遍历。返回值 = **这个目录是否成功列出**（根目录失败 → rootError；
  * 子目录失败只减覆盖范围，不打断整次扫描——旧语义保留）。
+ * ⚠ 覆盖记账（验收 f264bd1b 问题5/6）：
+ * - 只有**文件枚举完整走完**的目录才进 coveredDirs——数量截断发生在本目录文件循环中途时
+ *   本目录**不算覆盖**（readdir 成功 ≠ 候选处理完整，否则第 2001 个仍存在的书被误标缺失）；
+ * - 完整列出的目录把其子目录路径记入 subdirsSeen——父目录完整列出而某收录父目录不在其中
+ *   = "确认不存在"（整子目录被移走的缺失判定依据），与"不可读/被截断"（保留原状态）区分。
  */
 async function walk(
   dir: string,
   recursive: boolean,
   files: EbookFileInfo[],
   coveredDirs: string[],
+  subdirsSeen: string[],
   state: { truncatedByCount: boolean; truncatedByDepth: boolean; unreadableDirs: number },
   depth: number
 ): Promise<boolean> {
@@ -64,12 +72,13 @@ async function walk(
     state.unreadableDirs++
     return false // 子目录不可读 → 只是不覆盖它，不整体失败
   }
-  coveredDirs.push(dir) // 列成功 = 该目录**本层**被覆盖（子层各自记账）
   const subdirs: string[] = []
+  let truncatedHere = false
   for (const it of entries) {
     if (it.isFile() && EBOOK_EXT_SET.has(extname(it.name).slice(1).toLowerCase())) {
       if (files.length >= MAX_SCAN) {
         state.truncatedByCount = true
+        truncatedHere = true
         break
       }
       const path = join(dir, it.name)
@@ -84,12 +93,17 @@ async function walk(
       subdirs.push(join(dir, it.name))
     }
   }
+  if (!truncatedHere) {
+    // 文件枚举完整走完 = 本目录覆盖成立 + 子目录清单可信
+    coveredDirs.push(dir)
+    subdirsSeen.push(...subdirs)
+  }
   for (const sub of subdirs) {
     if (files.length >= MAX_SCAN) {
       state.truncatedByCount = true
-      break
+      break // 后续子树未遍历——不进任何覆盖账
     }
-    await walk(sub, recursive, files, coveredDirs, state, depth + 1)
+    await walk(sub, recursive, files, coveredDirs, subdirsSeen, state, depth + 1)
   }
   return true
 }
@@ -99,6 +113,7 @@ export function sortListing(listing: EbookListing): EbookListing {
   return {
     ...listing,
     files: [...listing.files].sort((a, b) => a.path.localeCompare(b.path, 'zh-Hans-CN')),
-    coveredDirs: [...listing.coveredDirs].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+    coveredDirs: [...listing.coveredDirs].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
+    subdirsSeen: [...listing.subdirsSeen].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
   }
 }

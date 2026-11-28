@@ -34,6 +34,8 @@ export function buildKookitConfig(
     backgroundColor?: string
     isScannedPDF?: boolean
     ocrEngine?: string
+    /** PDF 固定页缩放因子（TuRead 本地补丁消费；缺省 1） */
+    pdfZoomFactor?: number
   } = {}
 ): KookitConfig {
   return {
@@ -49,7 +51,8 @@ export function buildKookitConfig(
     isConvertPDF: o.isConvertPDF ? 'yes' : 'no',
     backgroundColor: o.backgroundColor || 'rgba(255,255,255,1)',
     isScannedPDF: o.isScannedPDF ? 'yes' : 'no',
-    ocrEngine: o.ocrEngine || ''
+    ocrEngine: o.ocrEngine || '',
+    pdfZoomFactor: o.pdfZoomFactor ?? 1
   }
 }
 

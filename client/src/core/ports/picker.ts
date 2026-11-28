@@ -29,8 +29,12 @@ export interface EbookFileInfo {
 export interface EbookListing {
   /** 按扩展名过滤、排序稳定的电子书（路径 + stat） */
   files: EbookFileInfo[]
-  /** 本次**成功**列过内容的目录（绝对路径）——只有这些目录范围内的"缺失"判定可信 */
+  /** 本次**枚举完整**的目录（绝对路径）——只有这些目录范围内的"缺失"判定可信
+   * （数量截断发生在文件循环中途的目录不算覆盖，验收 f264bd1b 问题5） */
   coveredDirs: string[]
+  /** 上述完整目录所列出的**全部子目录**路径——父目录完整列出而收录父目录不在此列
+   * = "确认不存在"（整子目录被移走的缺失判定依据，验收问题6） */
+  subdirsSeen: string[]
   /** 根目录本身不可读（离线/权限）→ 本次对账不得改动任何缺失状态 */
   rootError: boolean
   /** 读不动而跳过的子目录数（权限/竞态删除）——这些子树不在 coveredDirs 里 */

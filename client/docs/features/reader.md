@@ -32,13 +32,16 @@
 目录/参数面板内部让位）；平滑滚轮短窗累积 + 过阈值翻页 + 冷却窗防连翻；scroll 模式不拦
 （iframe 内原生滚动自管）。
 
-**PDF 缩放（R1）**：固定页用连续缩放 `readerSettings.pdfZoom`（%），渲染宽 = 视口可用宽算式 ×
-`--pdf-zoom`（CSS calc）→ stage 宽随缩放/窗口连续变化，由 `usePdfLayoutSync` 的宽度观察器统一接住
-（合并重开、续帧保落点）——参数面板改缩放**不直接触发重开**。缩放可超视口 → `.reader-paper--scrollx`
-横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷ `getFixedPageAspect()`（第一张已渲染页
-画布像素比）折算。参数按格式能力分组呈现 = `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/
-烘焙；重排文字类：紙寬/字號/行距/段距/內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit
-渲染实现，不凭扩展名编造）。
+**PDF 缩放（R1；验收 f264bd1b 返工后口径）**：固定页用连续缩放 `readerSettings.pdfZoom`（%）。
+**scroll 模式**：渲染宽 = 视口可用宽算式 × `--pdf-zoom`（CSS calc），stage 宽随缩放/窗口连续变化，
+由 `usePdfLayoutSync` 的宽度观察器统一接住（合并重开、续帧保落点）。**single/double 模式**：引擎
+`getPdfScale` 受 min(宽/页宽, 高/页高) 高度约束、宽度档对页面无效——由 kookit 本地补丁
+`config.pdfZoomFactor` 乘进非滚动分支（fit 比例 × 因子，vendor 随补丁重打）。缩放可超视口 →
+`.reader-paper--scrollx` 横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷
+`getFixedPageAspect()` 折算。**页内落点**：close 捕获 stage scrollTop − 当前页容器顶、renderTo 定位后
+回放（会话内）；PDF 页级恢复不符时按章号兜底再定位。参数按格式能力分组呈现 =
+`core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
+內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit 渲染实现，不凭扩展名编造）。
 
 **PDF 环境同步**（`usePdfLayoutSync`，仅 PDF）：窗口 resize 与切主题对位图页面都不生效
 （前者按渲染时刻定像素、后者烘焙按开书主题）→ 两事件汇入同一 350ms 防抖调度器：先把当前
@@ -65,14 +68,16 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 **跟随当前位置**：判据 = `components/readerFollow.ts` 纯函数（+单测），打开/换书瞬时落位、跨章平滑
 跟随；位置只到章（kookit 不给章内进度）。点正文高亮 = 卡片页切「筆記」定位（只读）。
 
-**跳转历史（R4）**：每本书独立、会话级线性后退/前进 = `readerJumpHistory.ts`（纯类 + 单测；
-模块登记表随关标签销毁，AppShell 关标签/关其他标签路径调 `disposeReaderJumpHistory`）。
+**跳转历史（R4；验收返工后口径）**：每本书独立、会话级线性后退/前进 = `readerJumpHistory.ts`（纯类
++ 单测；模块登记表随关标签销毁，AppShell 关标签/关其他标签路径调 `disposeReaderJumpHistory`）。
 只记**主动跳转**——目录（`jumpChapter`）/ 笔记（`onNoteJump`）/ AI 引文（`ctx.reader.jumpToQuote`）/
 书内链接（适配器 `link-navigated` 起跑哨事件，位移前同步派发）——统一走 `navigateTo`：捕获跳转源 →
-执行 → 等落位（location-changed + 120ms）→ `commit(源, 到达点)`（同位去重、失败回滚、截断前进）。
-普通滚动/翻页、自动恢复、参数重开、房间跟随不经过 navigateTo；重放（后退/前进）持旗标不再入栈。
-底面后退/前进按激活域分流：阅读域 = `readerNavBus`（`featureNavBus` 工厂实例，与书库/笔记域总线
-互不覆盖）；阅读域鼠标侧键仍是翻页。
+执行 → 等落位（location-changed + 120ms）→ `commit(源, 到达点)`（**同位判据 = 域层 PDF 页序回退
+chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交**不截断**前进分支；回放失败
+`cancelReplay` 拨回指针）。普通滚动/翻页、自动恢复、参数重开、房间跟随不经过 navigateTo；重放持旗标
+不再入栈。底面后退/前进按激活域分流：阅读域 = `readerNavBus`（`featureNavBus` 工厂实例，与书库/
+笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可**强制呼出**（退让只管自动收起，
+不没收显式意图；空间恢复自动解除强制态）。
 
 **退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；离开阅读器若仍全屏 →
 退出全屏并保持最大化（`win:set-maximized`）；全屏状态由 main 在 `enter/leave-full-screen` 广播，

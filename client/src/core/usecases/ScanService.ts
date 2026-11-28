@@ -146,6 +146,7 @@ export class ScanService implements IScanService {
     }
     summary.found = listing.files.length
     const covered = new Set(listing.coveredDirs.map(normalizePath))
+    const subdirsSeen = new Set(listing.subdirsSeen.map(normalizePath))
     if (listing.unreadableDirs > 0 || listing.truncatedByCount || listing.truncatedByDepth) {
       summary.coverage = {
         unreadableDirs: listing.unreadableDirs,
@@ -205,13 +206,21 @@ export class ScanService implements IScanService {
     }
 
     // ② 库 → 磁盘：**重读 holdings**（阶段①的 upsert 已把移动/改名的收录指向最终路径）。
-    //    只有"父目录被本次成功覆盖 且 最终路径不在磁盘结果里"才标缺失（纪律 1 + 2）。
+    //    缺失判据（验收 f264bd1b 问题5/6 的覆盖模型）：
+    //    ① 父目录本次枚举完整且最终路径不在磁盘结果 → 确认缺失；
+    //    ② 父目录不在覆盖账，但其父目录枚举完整且**没有列出它** → 整子目录被移走，确认缺失；
+    //    ③ 其余（父目录不可读/被截断/未遍历）→ 保留原状态。
     const current = await this.store.listHoldings(libraryId)
     for (const h of current) {
       if (!h.path) continue
       if (seen.has(normalizePath(h.path))) continue
       const parent = h.parentPath ?? parentDir(h.path)
-      if (!parent || !covered.has(normalizePath(parent))) continue // 未覆盖范围：保留原状态
+      if (!parent) continue
+      const parentKey = normalizePath(parent)
+      const parentCovered = covered.has(parentKey)
+      const parentConfirmedAbsent =
+        !parentCovered && covered.has(parentOf(parentKey)) && !subdirsSeen.has(parentKey)
+      if (!parentCovered && !parentConfirmedAbsent) continue
       if (h.missing) continue // 已经是缺失态，不重复计数
       await this.store.setHoldingMissing(libraryId, h.editionId, true)
       summary.missing++
@@ -231,4 +240,10 @@ function parentDir(filePath: string): string | undefined {
   const idx = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'))
   if (idx <= 0) return undefined
   return filePath.slice(0, idx)
+}
+
+/** 父目录的父目录（"确认不存在"推断用；入参/出参都是未归一路径） */
+function parentOf(dir: string): string {
+  const idx = Math.max(dir.lastIndexOf('\\'), dir.lastIndexOf('/'))
+  return idx > 0 ? dir.slice(0, idx) : dir
 }

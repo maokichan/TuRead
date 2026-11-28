@@ -16,6 +16,7 @@
 import { useEffect, useRef } from 'react'
 import type { MutableRefObject } from 'react'
 import type { ResolvedTheme } from '@core/domain/theme'
+import type { ServiceContainer } from '@core/container'
 import { currentTheme } from './useReaderOpening'
 import {
   armOverlayFailsafe,
@@ -31,6 +32,8 @@ const WIDTH_THRESHOLD_PX = 2
 export function usePdfLayoutSync(params: {
   /** 正文列（kookit 渲染宿主）——宽度观察与置顶层的定位基准 */
   stageRef: MutableRefObject<HTMLDivElement | null>
+  /** 渲染端口（页内落点捕获：几何变化前调 captureScrollAnchor） */
+  container: ServiceContainer
   /** 仅 PDF 且阅读器激活时启用（文字类重排/注题均已工作，不进本钩子） */
   enabled: boolean
   /** 打开进行中（useReaderOpening 的 opening state） */
@@ -40,7 +43,7 @@ export function usePdfLayoutSync(params: {
   /** 触发原地重开（= bump reopenTick） */
   requestReopen: () => void
 }): void {
-  const { stageRef, enabled, opening, openedThemeRef, requestReopen } = params
+  const { stageRef, container, enabled, opening, openedThemeRef, requestReopen } = params
   /** 最近一次"已渲染落定"的 stage 宽度（重开完成或首次启用时种子化） */
   const lastWidthRef = useRef<number | null>(null)
   const timerRef = useRef<number | null>(null)
@@ -75,6 +78,8 @@ export function usePdfLayoutSync(params: {
       const w = stage.clientWidth
       if (lastWidthRef.current != null && Math.abs(w - lastWidthRef.current) <= WIDTH_THRESHOLD_PX) return
       lastWidthRef.current = w
+      // 页内落点捕获在几何变化后、重开前——按宽度比恢复（锚点记录了旧 stage 宽）
+      container.render.captureScrollAnchor()
       if (!hasContinuityOverlay(paper)) {
         // 先定格（快照失败会静默不挂层——退化为无续帧的裸重开）
         if (mountContinuityOverlay(stage, paper)) armOverlayFailsafe(paper)
@@ -89,6 +94,7 @@ export function usePdfLayoutSync(params: {
     const mo = new MutationObserver(() => {
       const baked = openedThemeRef.current
       if (baked == null || baked === currentTheme()) return
+      container.render.captureScrollAnchor()
       if (!hasContinuityOverlay(paper)) {
         // 定格旧主题画面：重开落定的瞬间一次翻面到新主题
         if (mountContinuityOverlay(stage, paper)) armOverlayFailsafe(paper)
@@ -110,7 +116,7 @@ export function usePdfLayoutSync(params: {
       pendingRef.current = false
       dismissContinuityOverlay(paper)
     }
-  }, [enabled, stageRef, openedThemeRef, schedule])
+  }, [container, enabled, stageRef, openedThemeRef, schedule])
 
   // —— 重开落定（opening 真→假）：撤层翻面 + 记账 + 补发检查 ——
   useEffect(() => {

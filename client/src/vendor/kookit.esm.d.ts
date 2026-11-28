@@ -17,6 +17,8 @@ export interface KookitConfig {
   backgroundColor: string
   isScannedPDF: string
   ocrEngine: string
+  /** TuRead 本地补丁：PDF 单/双页固定页缩放因子（scroll 模式由宿主 stage 宽承载，不消费） */
+  pdfZoomFactor?: number
 }
 
 export interface KookitPosition {

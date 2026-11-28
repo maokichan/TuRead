@@ -34423,6 +34423,10 @@ class PdfRender extends GeneralRender {
         };
         this.password = "";
         this.pdfScale = 0;
+        // TuRead 本地补丁（验收 f264bd1b 问题2）：固定页缩放因子——单/双页模式的 getPdfScale
+        // 受 min(viewW/w, viewH/h) 高度约束，页宽档（CSS stage 宽）放大对页面无效；
+        // 因子由 config.pdfZoomFactor 下发（宿主适配器随缩放参数传入），仅作用于非滚动分支。
+        this.pdfZoomFactor = 1;
         this.scale = 1;
         this.enablePDFSelectionOptimization = "no";
         this.scrollPDFInterval = null;
@@ -34472,6 +34476,11 @@ class PdfRender extends GeneralRender {
                 viewWidth = viewWidth - 10;
                 scale = viewWidth / width;
             }
+            else {
+                // TuRead 本地补丁：单/双页按因子放大页面（高度约束下 fit 比例 × 缩放因子）；
+                // scroll 分支由宿主 stage 宽承载缩放，不乘（避免双重缩放）。
+                scale = scale * this.pdfZoomFactor;
+            }
             this.pdfScale = scale;
             return scale;
         });
@@ -34481,6 +34490,7 @@ class PdfRender extends GeneralRender {
         this.isKeepPDFBackground = config.isKeepPDFBackground || "no";
         this.password = config.password || "";
         this.scale = config.scale || 1;
+        this.pdfZoomFactor = Number(config.pdfZoomFactor) || 1;
         this.backgroundColor = config.backgroundColor || "#ffffff";
         this.isScannedPDF = config.isScannedPDF || "no";
         this.platform = config.platform || "web";

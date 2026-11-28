@@ -145,8 +145,11 @@ function instrumentPage(
 
 /** 判据：可见翻转那一帧是否已烘焙（深色主题阈值 0.6） */
 function brightFrame(theme: ResolvedTheme, luma: number | null): boolean {
-  const dark = theme === 'dark' || theme === 'sepia-dark'
-  return dark && luma != null && luma > 0.6
+  return isDarkTheme(theme) && luma != null && luma > 0.6
+}
+
+function isDarkTheme(theme: ResolvedTheme): boolean {
+  return theme === 'dark' || theme === 'sepia-dark'
 }
 
 function pageIframeBg(index: number): string {
@@ -158,29 +161,65 @@ function pageIframeBg(index: number): string {
 
 const THEMES: ResolvedTheme[] = ['dark', 'sepia-dark', 'light', 'sepia-light']
 
-/** 跳转看门狗：goToChapter 挂死（渲染队列停摆）时转为可诊断 FAIL，不静默悬挂 */
+/** 跳转看门狗：goToChapter 超时（渲染队列停摆/大书预渲染链过长）转可诊断 FAIL，
+ *  不静默悬挂、不在 promise 执行器里抛未捕获异常。40s = 覆盖大书"渲染当前页 +
+ *  串行预渲染链"的合法时长（42 页样书实测单页渲染数秒，链式叠加）。 */
 function jumpWithWatchdog(
   container: ServiceContainer,
   page: number,
   step: string
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
+    // 40s 起每 20s 采样一次主线程存活与位置；主线程阻塞（间歇卡死旧账形状）下
+    // 跳转 promise 可能随阻塞解除而落定 → 120s 硬顶，期间的采样进诊断串。
+    const samples: string[] = []
+    const sample = async (label: string): Promise<void> => {
+      const rafAlive = await Promise.race([
+        new Promise<boolean>((r) => requestAnimationFrame(() => r(true))).then(() => true).catch(() => false),
+        new Promise<boolean>((r) => window.setTimeout(() => r(false), 1500))
+      ])
+      let pos = 'n/a'
+      try {
+        pos = `ch${container.render.getPosition().chapterDocIndex}`
+      } catch {
+        pos = 'getPosition 抛错'
+      }
+      samples.push(`${label}: 主线程${rafAlive ? '存活' : '阻塞'} 位置=${pos}`)
+    }
+    const timers: number[] = []
+    const scheduleSample = (delay: number, label: string): void => {
+      timers.push(window.setTimeout(() => void sample(label), delay))
+    }
+    scheduleSample(40000, '40s')
+    scheduleSample(60000, '60s')
+    scheduleSample(80000, '80s')
+    scheduleSample(100000, '100s')
     const timer = window.setTimeout(() => {
+      timers.forEach((t) => window.clearTimeout(t))
       const logs = window.tureadDev?.getLogs?.() ?? []
-      reject(new Error(`跳转挂死 watchdog：${step} → 页 ${page}（最近日志：${logs.slice(-6).join(' | ')}）`))
-    }, 15000)
+      reject(
+        new Error(
+          `跳转超时 120s：${step} → 页 ${page}（采样：${samples.join('；')}，最近日志：${logs
+            .slice(-6)
+            .join(' | ')}）`
+        )
+      )
+    }, 120000)
     container.render
       .goToChapter(page)
       .then(() => {
         window.clearTimeout(timer)
+        timers.forEach((t) => window.clearTimeout(t))
         resolve()
       })
       .catch((err) => {
         window.clearTimeout(timer)
+        timers.forEach((t) => window.clearTimeout(t))
         reject(err)
       })
   })
 }
+
 
 export function runPdfFlashProbe(container: ServiceContainer, host: FeatureHost): void {
   const devBook = window.turead.devBook
@@ -269,9 +308,19 @@ export function runPdfFlashProbe(container: ServiceContainer, host: FeatureHost)
               `[${theme}/${bakeMode}] 新远页可见帧未烘焙：亮度=${tl.visibleLuma?.toFixed(3)}`
             )
           }
+          // 验收口径：没有观测到目标帧 = 探针本身失职，必须 FAIL 而不是静默通过
+          if (isDarkTheme(theme) && tl.visibleLuma == null) {
+            problems.push(`[${theme}/${bakeMode}] 新远页未观测到可见帧（仪器扑空）`)
+          }
+          if (tl.events.every((e) => e.kind !== 'iframe')) {
+            problems.push(`[${theme}/${bakeMode}] 新远页未观测到目标页 iframe`)
+          }
           const bg = pageIframeBg(target)
           if (bg === 'rgba(0, 0, 0, 0)') {
             problems.push(`[${theme}/${bakeMode}] 页 iframe 背景透明（about:blank 白底窗口未封）`)
+          }
+          if (bg === 'missing') {
+            problems.push(`[${theme}/${bakeMode}] 页 iframe 未找到（背景判据无法执行）`)
           }
           console.warn(`[probe] ${theme}/${bakeMode} 远页: ${JSON.stringify(tl.events)} iframeBg=${bg}`)
 
@@ -286,6 +335,9 @@ export function runPdfFlashProbe(container: ServiceContainer, host: FeatureHost)
               `[${theme}/${bakeMode}] 缓存页回跳可见帧未烘焙：亮度=${tl2.visibleLuma?.toFixed(3)}`
             )
           }
+          if (isDarkTheme(theme) && tl2.visibleLuma == null) {
+            problems.push(`[${theme}/${bakeMode}] 缓存回跳未观测到可见帧（仪器扑空）`)
+          }
           console.warn(`[probe] ${theme}/${bakeMode} 回跳: ${JSON.stringify(tl2.events)}`)
 
           // ③ 快速连跳（三连发，终页同判据）
@@ -299,6 +351,9 @@ export function runPdfFlashProbe(container: ServiceContainer, host: FeatureHost)
             problems.push(
               `[${theme}/${bakeMode}] 快速连跳可见帧未烘焙：亮度=${tl3.visibleLuma?.toFixed(3)}`
             )
+          }
+          if (isDarkTheme(theme) && tl3.visibleLuma == null) {
+            problems.push(`[${theme}/${bakeMode}] 快速连跳未观测到可见帧（仪器扑空）`)
           }
           console.warn(`[probe] ${theme}/${bakeMode} 连跳: ${JSON.stringify(tl3.events)}`)
 

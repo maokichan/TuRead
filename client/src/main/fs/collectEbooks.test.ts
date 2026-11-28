@@ -118,6 +118,7 @@ describe('collectEbooks 完整性语义', () => {
         { path: 'C:\\a.epub', size: 1, mtimeMs: 1 }
       ],
       coveredDirs: ['C:\\z', 'C:\\a'],
+      subdirsSeen: ['C:\\z\\s'],
       rootError: false,
       unreadableDirs: 0,
       truncatedByCount: false,
@@ -125,6 +126,22 @@ describe('collectEbooks 完整性语义', () => {
     })
     expect(sorted.files.map((f) => f.path)).toEqual(['C:\\a.epub', 'C:\\b.epub'])
     expect(sorted.coveredDirs).toEqual(['C:\\a', 'C:\\z'])
+    expect(sorted.subdirsSeen).toEqual(['C:\\z\\s'])
+  })
+
+  it('完整列出的目录把子目录记入 subdirsSeen（"确认不存在"推断的数据面）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'turead-collect-cover-'))
+    try {
+      writeFileSync(join(root, 'a.epub'), 'aaa')
+      mkdirSync(join(root, 'sub'))
+      writeFileSync(join(root, 'sub', 'b.epub'), 'bbb')
+      const r = await collectEbooks(root, true)
+      expect(r.coveredDirs).toContain(root)
+      expect(r.coveredDirs).toContain(join(root, 'sub'))
+      expect(r.subdirsSeen).toEqual([join(root, 'sub')])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('遍历性能事实行：300 文件库的 collectEbooks 耗时（不设速度断言，只为对账成本立基准）', async () => {

@@ -187,6 +187,7 @@ export function useReaderOpening(params: {
           animation: 'none',
           theme: openedTheme,
           bakeMode,
+          pdfZoom: paramsRef.current.pdfZoom,
           ...(state?.lastLocation ? { lastLocation: state.lastLocation } : {})
         })
         // open 期间用户可能已换书/关书（代次守卫）：作废的流程不得再对 stage 执行

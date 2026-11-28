@@ -24,6 +24,7 @@ import type { TocRow } from '../../components/TocPanel'
 import { ReaderRail, type CardPageKind } from '../../components/ReaderRail'
 import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, type ReaderParams } from '../../components/ReaderControls'
 import { readerNavBus } from '../readerNavBus'
+import { readerParamsBus } from '../readerParamsBus'
 import {
   readerJumpHistoryFor,
   disposeReaderJumpHistory,
@@ -79,7 +80,7 @@ export function ReaderFeature({
    */
   const [menu, setMenu] = useState<RenderContextMenuRequest | null>(null)
 
-  const { params, paramsRef, applyParams } = useReaderParams(container)
+  const { params, paramsRef, setParams, applyParams } = useReaderParams(container)
   useReaderLinks(container)
   const { notes, notesRef, composer, setComposer, focusNote, selection, createMark, armGeom, saveAnnotation, jumpNote, editNote, removeNote } =
     useReaderNotes({ container, host, book, readerTarget, setMenu, setRightPanel, setControlsOpen })
@@ -110,6 +111,7 @@ export function ReaderFeature({
   // 两事件汇入同一防抖调度器串行合并，详见 usePdfLayoutSync 头注。
   usePdfLayoutSync({
     stageRef,
+    container,
     enabled: book?.format === 'PDF' && readerBookId !== null && activeFeature === 'reader',
     opening,
     openedThemeRef,
@@ -156,6 +158,16 @@ export function ReaderFeature({
       const prev = paramsRef.current
       const next = { ...prev, ...patch }
       paramsRef.current = next
+      setParams(next) // 界面态同步（验收问题1：只改 ref = 步进永远拿旧 prop、显示与事实脱节）
+      // 页内落点捕获必须在几何变化**前**（stage 宽一变坐标基准就没了）：
+      // PDF 且宽度相关参数（缩放）变化 → 先捕锚，再应用
+      if (
+        book?.format === 'PDF' &&
+        patch.pdfZoom !== undefined &&
+        patch.pdfZoom !== prev.pdfZoom
+      ) {
+        container.render.captureScrollAnchor()
+      }
       applyParams(next, book?.format ?? null)
       const saved = container.store.patchSetting('readerSettings', {
         readerWidth: next.readerWidth,
@@ -182,7 +194,7 @@ export function ReaderFeature({
         void saved.then(() => setReopenTick((t) => t + 1))
       }
     },
-    [container, applyParams, book, paramsRef, setReaderMode]
+    [container, applyParams, book, paramsRef, setParams, setReaderMode]
   )
 
   /** 当前已知的"适页缩放"快照（適應行的选中态判据；由 fitPage 现算后写入） */
@@ -223,6 +235,23 @@ export function ReaderFeature({
    */
   const sectionRef = useRef<HTMLElement | null>(null)
   const [tocYielded, setTocYielded] = useState(false)
+  /** 用户在退让态主动呼出目录（t）：退让只管自动收起，不没收用户的显式意图
+   *  （验收问题8：PDF 全宽时目录被彻底隐藏且 t 无法呼出 = 放大精读与目录导航不可兼得）。
+   *  空间恢复后强制态自动解除，回到常规开合语义。 */
+  const [tocForced, setTocForced] = useState(false)
+  const tocVisible = tocOpen && (!tocYielded || tocForced)
+  const toggleToc = useCallback((): void => {
+    if (tocVisible) {
+      setTocOpen(false)
+      setTocForced(false)
+    } else {
+      setTocOpen(true)
+      if (tocYielded) setTocForced(true)
+    }
+  }, [tocVisible, tocYielded])
+  useEffect(() => {
+    if (!tocYielded) setTocForced(false)
+  }, [tocYielded])
   useEffect(() => {
     const section = sectionRef.current
     const stage = stageRef.current
@@ -274,6 +303,14 @@ export function ReaderFeature({
     })
     return () => readerCardBus.unregister()
   }, [cardItems])
+
+  // 参数面板的真实写入口（changeParams）登记进调试面（readerParamsBus）：调试桥
+  // setReaderParams 经它驱动完整管线（应用 + 落库 + 重开编排），供探针/控制台调参——
+  // 绕过面板直接改 CSS 变量会被参数所有权重置（R1 语义），探针必须走这里。
+  useEffect(() => {
+    readerParamsBus.register((patch) => changeParams(patch))
+    return () => readerParamsBus.unregister()
+  }, [changeParams])
 
   // 卡片页开合视图 → 总线：AppShell 据此收窄阅读卡并让出右槽位。
   // deps 守住（只在开合/切页时 setView）—— AppShell 重渲染不会反过来触发广播，不成环。
@@ -351,6 +388,7 @@ export function ReaderFeature({
         await container.render.goToPosition(entry.location)
         host.pushLog(`返回：${entry.label}`)
       } catch (err) {
+        hist.cancelReplay(dir) // 回放失败：指针拨回原位（验收问题4，异常不留幽灵位置）
         host.pushLog(`历史跳转失败：${(err as Error).message}`)
       } finally {
         replayingRef.current = false
@@ -600,7 +638,7 @@ export function ReaderFeature({
       'reader.spacePage': () => {
         if (readerMode !== 'scroll') void pageTurn('next')
       },
-      'reader.toggleToc': () => setTocOpen((v) => !v),
+      'reader.toggleToc': () => toggleToc(),
       // `` ` `` = 右欄卡片页**总开关**：开 → 显示上次的页
       // （首次 = 參數面），关 → 收起；`p`/`c` 语义 = "呼出并切到该面"。
       'reader.toggleCard': () => setControlsOpen((v) => !v),
@@ -773,9 +811,9 @@ export function ReaderFeature({
       {/* 目录内嵌件 + 右欄卡片页 */}
       {book && (
         <ReaderRail
-          tocOpen={tocOpen && !tocYielded}
+          tocOpen={tocVisible}
           tocYielded={tocYielded}
-          onTocToggle={() => setTocOpen((v) => !v)}
+          onTocToggle={toggleToc}
           tocRows={toc}
           onTocJump={(r) => void jumpChapter(r)}
           notes={notes}

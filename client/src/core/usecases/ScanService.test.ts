@@ -85,6 +85,7 @@ function listing(partial: Partial<EbookListing> & { files?: EbookListing['files'
   return {
     files: partial.files ?? [],
     coveredDirs: partial.coveredDirs ?? [],
+    subdirsSeen: partial.subdirsSeen ?? [],
     rootError: partial.rootError ?? false,
     unreadableDirs: partial.unreadableDirs ?? 0,
     truncatedByCount: partial.truncatedByCount ?? false,
@@ -184,6 +185,7 @@ function assemble(state: FakeState, opts: { failPaths?: string[] } = {}): {
 async function realListEbooks(dir: string, recursive = true): Promise<EbookListing> {
   const files: EbookListing['files'] = []
   const coveredDirs: string[] = []
+  const subdirsSeen: string[] = []
   const walk = async (d: string, depth: number): Promise<boolean> => {
     const { readdirSync, statSync, existsSync } = await import('node:fs')
     if (!existsSync(d)) return false
@@ -208,7 +210,7 @@ async function realListEbooks(dir: string, recursive = true): Promise<EbookListi
     return true
   }
   const rootOk = await walk(dir, 0)
-  return listing({ files, coveredDirs, rootError: !rootOk })
+  return listing({ files, coveredDirs, subdirsSeen, rootError: !rootOk })
 }
 
 function holdingOf(state: FakeState, editionId: string): Holding | undefined {
@@ -377,6 +379,7 @@ describe('ScanService 对账（R5 一致性）', () => {
         listing({
           files: [],
           coveredDirs: ['C:\\lib'], // 只有根被成功覆盖；子目录读不动 → 不在覆盖范围
+          subdirsSeen: ['C:\\lib\\權限子目錄'], // 父目录列出了它（目录存在，只是读不动）→ 不构成"确认不存在"
           unreadableDirs: 1
         }),
       async () => new ArrayBuffer(0),
@@ -390,6 +393,66 @@ describe('ScanService 对账（R5 一致性）', () => {
     // 未覆盖范围（读不动的子目录）→ 原状态保留
     expect(holdingOf(state, 'e-unreadable')?.missing).toBe(false)
     expect(state.missingCalls).toHaveLength(1)
+  })
+
+  it('数量截断：本目录不算覆盖 → 截断点后仍存在的书不误标缺失（验收问题5）', async () => {
+    const state = makeState('C:\\lib')
+    state.holdings.set('L1|e-late', {
+      libraryId: 'L1',
+      editionId: 'e-late',
+      containerId: null,
+      origin: 'scan',
+      path: 'C:\\lib\\第2001本.epub',
+      parentPath: 'C:\\lib',
+      missing: false,
+      sort: 0,
+      addedAt: 1
+    })
+    const scan = new ScanService(
+      async () =>
+        listing({
+          files: [],
+          coveredDirs: [], // 根目录文件循环中途截断 → 本目录不算覆盖
+          truncatedByCount: true
+        }),
+      async () => new ArrayBuffer(0),
+      {} as IBookService,
+      fakeStore(state)
+    )
+    const s2 = await scan.scanLibrary('L1')
+    expect(s2.coverage?.truncatedByCount).toBe(true)
+    expect(holdingOf(state, 'e-late')?.missing).toBe(false) // 未覆盖：保留原状态
+    expect(state.missingCalls).toHaveLength(0)
+  })
+
+  it('整子目录移走：父目录完整列出且不含它 → 确认缺失（验收问题6）', async () => {
+    const state = makeState('C:\\lib')
+    // 收录还在已移走的 chapter 子目录下
+    state.holdings.set('L1|e-moved', {
+      libraryId: 'L1',
+      editionId: 'e-moved',
+      containerId: null,
+      origin: 'scan',
+      path: 'C:\\lib\\chapter\\book.epub',
+      parentPath: 'C:\\lib\\chapter',
+      missing: false,
+      sort: 0,
+      addedAt: 1
+    })
+    const scan = new ScanService(
+      async () =>
+        listing({
+          files: [],
+          coveredDirs: ['C:\\lib'], // 根完整列出，chapter 已不在其中
+          subdirsSeen: ['C:\\lib\\other'] // 根下只剩 other
+        }),
+      async () => new ArrayBuffer(0),
+      {} as IBookService,
+      fakeStore(state)
+    )
+    const s2 = await scan.scanLibrary('L1')
+    expect(s2.missing).toBe(1)
+    expect(holdingOf(state, 'e-moved')?.missing).toBe(true)
   })
 
   it('新增文件 → 建收录并写 stat 快照', async () => {
