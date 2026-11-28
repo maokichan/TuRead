@@ -6,7 +6,7 @@
  *   useReaderFullscreen（沉浸全屏）· readSessionRecorder（阅读时长）。
  * 打开/关闭受 readerBookId 驱动（状态继承：Library「打开阅读」或 RoomFeature 加入后 host.openReader 触发）。
  *
- * 沉浸态（style/components-reader.md / FEATURES.md 阅读器节）：
+ * 沉浸态（style/components-reader.md / interactions.md 阅读器节）：
  * - **全屏的是"纸"不是"正文"**：外层全屏纸（--page-bg）+ 内层**居中定宽正文列**（--read-width，
  *   由「设置」写入 documentElement）；列宽 = kookit 排版宽度依据（宿主 clientWidth）→ 决定"一行多长"。
  * - **阅读页上没有任何栏**：书名/页码/翻页/目录/关闭都不常驻、也不做"浮现栏"（浮动出来的栏同样是状态栏）。
@@ -179,7 +179,7 @@ export function ReaderFeature({
   )
 
   /**
-   * 插件面板格（契约 = client/plugins/PLUGINS.md）：插件运行时注册的右段格，
+   * 插件面板格（契约 = client/plugins/plugins.md）：插件运行时注册的右段格，
    * 渲染权在宿主（ReaderRail 给外壳，插件拿内容区元素）。
    * ⚠ 指向失效守卫：插件被禁用/重载后 `rightPanel` 可能指向不存在的格 → 回落「參數」（不能空白）。
    */

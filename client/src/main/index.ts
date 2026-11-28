@@ -331,7 +331,7 @@ void app.whenReady().then(async () => {
   })
 
   // dev-only spike（DATA_MODEL 开放问题 1）：TUREAD_DEV_SQLITE=1 时验证 better-sqlite3
-  // 在 Electron 主进程的连通性，跑完即退，不创建窗口、不进应用（结论回写 DATA_MODEL.md）
+  // 在 Electron 主进程的连通性，跑完即退，不创建窗口、不进应用（结论回写 data-model.md）
   if (process.env['TUREAD_DEV_SQLITE'] === '1') {
     const { runSqliteSpike } = await import('./dev/sqliteSpike')
     await runSqliteSpike()
@@ -357,7 +357,7 @@ void app.whenReady().then(async () => {
   const libraries = new LibraryManager(app.getPath('userData'))
   await libraries.init()
 
-  // 插件（契约 = client/plugins/PLUGINS.md）：获取形态 = 手动安装（用户 2026-11-10 裁定）——
+  // 插件（契约 = client/plugins/plugins.md）：获取形态 = 手动安装（用户 2026-11-10 裁定）——
   // 无任何自动补齐，官方插件经 GitHub Release 分发 zip、设置页「安裝插件…」导入。
   // dev 豁免（政策住装配点）：非打包时把工作区 client/plugins 覆盖同步进运行时目录
   // （改完源码重启 dev 即生效）；打包路径物理触达不到 syncFrom。

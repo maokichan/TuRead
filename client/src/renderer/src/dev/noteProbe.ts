@@ -69,7 +69,7 @@ export function runNoteProbe(container: ServiceContainer, host: FeatureHost): vo
       /**
        * 关书再开书，并确认**真的重开成功**（出现了"不是旧节点"的新 iframe）。
        *
-       * ⚠ 为什么要这么绕：`TODO.md` 登记的间歇性「重开书偶发空白」（实测 ~1/3 次）就是
+       * ⚠ 为什么要这么绕：`todo.md` 登记的间歇性「重开书偶发空白」（实测 ~1/3 次）就是
        * "closeReader → openReader 之后 iframe 数 0、rendition 为 null"，且**无任何报错**。
        * 加上"关书是异步的"，朴素的"等 iframe 出现"会立刻命中**旧**节点而误判成功。
        * 故这里：① 先等旧 iframe 真消失；② 再等新 iframe（引用不同）；③ 失败重试（间歇性）。

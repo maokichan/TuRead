@@ -1,4 +1,4 @@
-// 問 —— AI 共读插件（契约 = client/plugins/PLUGINS.md；功能 = TODO「插件系统与 AI 共读」组）。
+// 問 —— AI 共读插件（契约 = client/plugins/plugins.md；功能 = TODO「插件系统与 AI 共读」组）。
 //
 // v0.5.0（插件系统 v2 沙箱迁移，决策笔记 2026-11-12-plugin-system-v2）：manifest 升
 //   contract 2 + 能力声明 [net, storage, secrets, reader, notes.read]；**样式通道归插件**——

@@ -1,5 +1,5 @@
 /**
- * 样式样张（style gallery）—— 渲染层风格基线（`client/docs/STYLE.md`）的可视化基准。
+ * 样式样张（style gallery）—— 渲染层风格基线（`client/docs/style.md`）的可视化基准。
  *
  * 为什么存在：确定风格效果时，**不该每次都启动 Electron**（要造书库/连服务器，分钟级反馈）。
  * 但也不能手写一份静态 HTML —— 那样会与真实组件漂移，基线验收（§8）随即失效。
@@ -336,7 +336,7 @@ const NOTE_FLOW_ITEMS: NoteFlowItem[] = [
  *
  * 为什么要它：书库域吃过"大规模数据刷新卡死"的亏（`useVirtualRange` 的头注记着"一次全量渲染
  * 几百个条目会卡顿"）。笔记管理目标规模是**近千条**，而 `NoteFlow` 目前**没有窗口化** ——
- * 到底要不要窗口化、要哪种，按项目纪律**先量化再选**（`STYLE.md` §5.10 已登记三条候选）。
+ * 到底要不要窗口化、要哪种，按项目纪律**先量化再选**（`style.md` §5.10 已登记三条候选）。
  * 本场景只负责**产出数字**，不预设结论。
  */
 function makeScaleItems(n: number): NoteFlowItem[] {
@@ -677,7 +677,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="阅读器 · 挂载线与右欄卡片页（ReaderRail：桌/纸 + 目录垂挂 + 卡片页）"
         path="components/ReaderRail.tsx（内含 TocPanel / NotesPanel / ReaderControls）"
-        note="沉浸态（STYLE.md §5.8）：全屏的是「桌」不是「正文」—— 纸在居中定宽列里，靠 --desk-bg / --page-edge **用颜色区分**。挂载线退役第一步（批1.13 用户定）：**左段 = 目录垂挂（暂留）**；**右段 = 独立的卡片页**（.rail-card：圆角族卡面、内收一道沟、自右滑入显影），单槽位，页签切换 參數/筆記/聊天/插件格。召唤 = 反引号（总开关）/ p / c / 命令面板。**目录的当前条目自动滚到容器正中**（这里把位置钉在第 12 章）。目录条目高亮 = **遮罩按到鼠标的距离**；右侧槽位恒占位（--page-w 算式不变，呼出不挪正文）"
+        note="沉浸态（style.md §5.8）：全屏的是「桌」不是「正文」—— 纸在居中定宽列里，靠 --desk-bg / --page-edge **用颜色区分**。挂载线退役第一步（批1.13 用户定）：**左段 = 目录垂挂（暂留）**；**右段 = 独立的卡片页**（.rail-card：圆角族卡面、内收一道沟、自右滑入显影），单槽位，页签切换 參數/筆記/聊天/插件格。召唤 = 反引号（总开关）/ p / c / 命令面板。**目录的当前条目自动滚到容器正中**（这里把位置钉在第 12 章）。目录条目高亮 = **遮罩按到鼠标的距离**；右侧槽位恒占位（--page-w 算式不变，呼出不挪正文）"
       >
         <div className="grid gap-6 md:grid-cols-2">
           <RailDemo label="只剩掛載線（左欄與右卡都收起）" />
@@ -837,7 +837,7 @@ export function Gallery(): React.JSX.Element {
       </Panel>
 
       <footer className="mt-8 border-t border-[var(--border)] pt-4 font-[var(--mono)] text-[11px] text-[var(--muted)]">
-        基线：client/docs/STYLE.md v0.1 · 本页只用于**确认效果**与**指认部件**，不参与产品构建
+        基线：client/docs/style.md v0.1 · 本页只用于**确认效果**与**指认部件**，不参与产品构建
       </footer>
     </div>
   )

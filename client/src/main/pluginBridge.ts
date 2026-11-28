@@ -1,7 +1,7 @@
 /**
  * 插件帧桥 shim（宿主可信代码）—— 在沙箱 iframe 内运行，是插件与宿主 broker 之间**唯一的
  * 通道**。经 `turead-plugin://__host__/bridge.mjs` 由主进程协议送达（本文件即其源，字符串
- * 常量——改这里 = 改帧内行为，dev 需重启）。契约 = `client/plugins/PLUGINS.md`（v2）。
+ * 常量——改这里 = 改帧内行为，dev 需重启）。契约 = `client/plugins/plugins.md`（v2）。
  *
  * 流程：模块加载 → postMessage 'hello'（带 token——宿主按 token+event.source 双验身份）→
  * 收 'init'（能力清单 + 主题 token）→ 按**能力裁剪**装配 api 面 → import 入口 →

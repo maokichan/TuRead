@@ -15,7 +15,7 @@ const STATE_TEXT: Record<ConnectionState, string> = {
 }
 
 // ⚠ 原实现的 connected 态带发光阴影（shadow-[0_0_8px]）、reconnecting 态带 animate-pulse
-//（无限动画）—— 均违反 STYLE.md §6 禁区 5（阴影）/ §2 P5（全应用唯一动画 = 视图切换），
+//（无限动画）—— 均违反 style.md §6 禁区 5（阴影）/ §2 P5（全应用唯一动画 = 视图切换），
 // 已去掉；状态区分靠语义色点 + 文字，足够。
 const DOT_STYLE: Record<ConnectionState, string> = {
   connected: 'bg-[var(--ok)]',

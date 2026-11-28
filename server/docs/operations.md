@@ -1,6 +1,6 @@
 # TuRead server 运维手册（OPS）
 
-> 给运维同学看的操作与排障指南。开发/架构细节见 [`ARCHITECTURE.md`](ARCHITECTURE.md) 与 [`API.md`](API.md)。
+> 给运维同学看的操作与排障指南。开发/架构细节见 [`architecture.md`](architecture.md) 与 [`api.md`](api.md)。
 > 一句话：**配置改文件、端口和数据目录改完要重启、其余配置改完自动生效**。
 
 ## 1. 快速上手

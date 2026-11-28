@@ -1,6 +1,6 @@
 /**
  * 存储迁移器（主进程）—— 把旧版数据搬进 **v3 全局单库**。
- * 依据：`client/docs/DATA_MODEL.md` §6.3 状态转移表。
+ * 依据：`client/docs/data-model.md` §6.3 状态转移表。
  *
  * | # | 转移 | 本文对应 |
  * |---|---|---|
@@ -527,7 +527,7 @@ async function renameAside(path?: string): Promise<void> {
 
 /**
  * 父目录归一（**导出供单测**）：去尾分隔符 + 统一为反斜杠（Windows 主导）。
- * ⚠ 只做这个程度 —— **不做大小写归一**（已知边界，登记在 `TODO.md` 工程组的规模条目里）。
+ * ⚠ 只做这个程度 —— **不做大小写归一**（已知边界，登记在 `todo.md` 工程组的规模条目里）。
  */
 export function normalizeDir(p: string | null | undefined): string | null {
   if (p == null) return null
@@ -537,7 +537,7 @@ export function normalizeDir(p: string | null | undefined): string | null {
 /**
  * 旧库模式 → v3 模式（**导出供单测**）。
  * `'source'`（旧：虚拟映射/跟踪真实文件夹）→ **`'mapped'`**；其余与缺省 → **`'curated'`**。
- * 术语改名的理由见 `DATA_MODEL.md` §6.2（旧的 `'source'|'virtual'` 一读就错）。
+ * 术语改名的理由见 `data-model.md` §6.2（旧的 `'source'|'virtual'` 一读就错）。
  */
 export function mapLibraryMode(mode?: string): LibraryEntry['mode'] {
   return mode === 'source' ? 'mapped' : 'curated'

@@ -9,7 +9,7 @@
 > 宿主实现 = [`src/renderer/src/plugins/broker.ts`](../src/renderer/src/plugins/broker.ts)（信关）+
 > [`src/main/plugins.ts`](../src/main/plugins.ts)（扫描/安装/协议文件服务）+
 > [`src/main/pluginBridge.ts`](../src/main/pluginBridge.ts)（帧内桥 shim 源）；
-> 功能裁决 = [`client/docs/FEATURES.md`](../docs/FEATURES.md)（§5/§13）；视觉 = [`client/docs/STYLE.md`](../docs/STYLE.md) §5.8。
+> 功能裁决 = [`client/docs/interactions.md`](../docs/interactions.md)（§5/§13）；视觉 = [`client/docs/style.md`](../docs/style.md) §5.8。
 
 ## 1. 信任模型 v2：沙箱隔离（防恶意）
 
@@ -56,7 +56,7 @@ opaque origin）：拿不到 `window.turead`、拿不到父窗口、拿不到 lo
   跨帧状态走 `api.storage`。
 - **样式**：v2 起样式通道归插件——`styles.css` 住在插件目录（帧内自动 `<link>`），颜色/字号/
   圆角/动效**只准引用宿主注入的 token**（随主题推送）与公共层（`.text-action` 族）；不写死色值
-  （[STYLE](../docs/STYLE.md) §5.8 红线同样约束插件）。
+  （[风格规范](../docs/style.md) §5.8 红线同样约束插件）。
 - **日志**：`api.log` 进内存 logStore（探针 selfCheck 读尾部）+ 同步 console；不落盘。
 - **测试**：`pluginManifest.test.ts` / `pluginCapabilities.test.ts`（含桥源形态断言）/
   `pluginManager.test.ts`；插件自身逻辑写成可测纯函数。
@@ -92,7 +92,7 @@ opaque origin）：拿不到 `window.turead`、拿不到父窗口、拿不到 lo
 ## 4. 生命周期
 
 - **获取 = 手动安装（用户裁定，决策笔记 [implemented/product/2026-11-10-plugin-lifecycle](../../.agents/notes/implemented/product/2026-11-10-plugin-lifecycle.md)；无任何自动补齐）**：官方插件经 GitHub Release 分发
-  zip（[BUILD.md](../docs/BUILD.md) 滚版本步骤），设置页「安裝插件…」导入；新装机零插件。
+  zip（[build.md](../docs/build.md) 滚版本步骤），设置页「安裝插件…」导入；新装机零插件。
   **dev 豁免**：`!app.isPackaged` 时工作区覆盖同步进运行时目录（改完源码重启 dev 即生效；
   单向覆盖不删多余；打包路径物理触达不到同步）。打包**不带**插件。
 - **装载（现实现）**：主进程扫描 + manifest 校验（坏件跳过不连坐；**v1 manifest 在校验口

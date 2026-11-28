@@ -1,6 +1,6 @@
 /**
  * 存储迁移器单测（T1 旧 JSON / T2 多 .db → 全局单库）。
- * 依据：`client/docs/DATA_MODEL.md` §6.3 状态转移表。
+ * 依据：`client/docs/data-model.md` §6.3 状态转移表。
  *
  * ⚠ **为什么只测纯函数、不在 vitest 里开 SQLite**：`better-sqlite3` 在本机是按 **Electron ABI**
  * 重建的（`npm run rebuild:sqlite`，见 DATA_MODEL §1/§5），普通 Node 进程加载会 ABI 不匹配。

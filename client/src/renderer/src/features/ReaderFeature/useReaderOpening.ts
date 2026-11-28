@@ -116,7 +116,7 @@ export function useReaderOpening(params: {
     void container.books.updateLastLocation(readerBookId, loc)
   }, [container, readerBookId])
 
-  // 位置事件 → 持久化（同步数据源，见 RENDER_INTERFACE.md §4）；
+  // 位置事件 → 持久化（同步数据源，见 render-interface.md §4）；
   // currentChapter：目录 / 笔记列表要知道"读到第几章"才能把当前条目放到中间
   useEffect(() => {
     return container.render.on('location-changed', (loc) => {

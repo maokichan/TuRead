@@ -1,6 +1,6 @@
 /**
  * 主题模型（领域层，纯函数，零依赖）。
- * 权威：client/docs/CONTRACTS.md §2（v0.3.0 规正）+ client/docs/STYLE.md §3.4。
+ * 权威：client/docs/contracts.md §2（v0.3.0 规正）+ client/docs/style.md §3.4。
  *
  * 模型：**2 主题（tone）× 2 模式（mode）** = 4 套 resolved 取向。
  * - tone（主题/取向）：solid = 纯色（黑灰白）；parchment = 羊皮纸（暖棕）

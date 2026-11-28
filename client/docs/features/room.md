@@ -2,8 +2,8 @@
 
 > 本页 = 房间域的**架构锚点与实现细节**；进房三路/补书链/跟随模式的交互语义权威在
 > 功能总纲房间节；接口形状 = [`contracts/ports.md`](../contracts/ports.md)（连接粒度 = 房间）+
-> [`contracts/services-container.md`](../contracts/services-container.md)（joinRoom 编排）+ [`server/docs/API.md`](../../../server/docs/API.md)；服务器运维 =
-> [`server/docs/OPS.md`](../../../server/docs/OPS.md)。
+> [`contracts/services-container.md`](../contracts/services-container.md)（joinRoom 编排）+ [`server/docs/api.md`](../../../server/docs/api.md)；服务器运维 =
+> [`server/docs/operations.md`](../../../server/docs/operations.md)。
 
 ## 1. 架构锚点
 

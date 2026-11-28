@@ -1,9 +1,9 @@
-# client 架构（分层 / 术语 / 平台 / 插件）
+# 客户端架构
 
-> 归属：**client 专属**。跨端共同内容（书籍标定 / 仓库布局）见 [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)；
-> 客户端接口契约（权威）见 [`CONTRACTS.md`](CONTRACTS.md)；待办见唯一待办清单。
-> 状态：本文的**分层 / 术语 / 插件态度**为设计定案（不随版本滚动）；视觉语汇以 [`STYLE.md`](STYLE.md) 为准，
-> 代码落地与接口形状以 [`CONTRACTS.md`](CONTRACTS.md) 为准。
+> 归属：**client 专属**。跨端共同内容（书籍标定 / 仓库布局）见 [`../../docs/architecture.md`](../../docs/architecture.md)；
+> 客户端接口契约（权威）见 [`contracts.md`](contracts.md)；待办见唯一待办清单。
+> 状态：本文的**分层 / 术语 / 插件态度**为设计定案（不随版本滚动）；视觉语汇以 [`style.md`](style.md) 为准，
+> 代码落地与接口形状以 [`contracts.md`](contracts.md) 为准。
 
 ## 1. 架构选型与术语（六边形 × DDD × Clean，不冲突）
 
@@ -22,9 +22,9 @@
 - **应用服务 `core/usecases`**：用例编排，薄、不含业务规则判断（`RoomSession`、`BookService`）。
 - **端口 `core/ports`**：核心定义的接口（六边形的 driven [ports](contracts/ports.md) / DDD 的仓库接口），如 `IRenderService`、`INetService`、`ILibraryStore`。
 - **适配器 `core/adapters`**：端口的实现（kookit / ws / sqlite）。
-- **外壳（UI）**：六边形的 driving adapter（React + Electron），只调用应用服务与领域类型。
+- **外壳（UI）**：六边形的 driving adapter（React + Electron），经 ServiceContainer 使用用例与端口。
 
-**分层总览**（server 不是六边形 —— 它是独立的分层服务，模块见 [`../../server/docs/ARCHITECTURE.md`](../../server/docs/ARCHITECTURE.md)）：
+**分层总览**（server 不是六边形 —— 它是独立的分层服务，模块见 [`../../server/docs/architecture.md`](../../server/docs/architecture.md)）：
 
 ```
 ┌──────────────────────────── 外壳层 Shell（可替换） ────────────────────────────┐
@@ -41,13 +41,13 @@
 │  IRenderService(kookit) · INetService(传输) · IBookIdentityService · ILibraryStore │
 │  接口在 core/ports，实现（适配器）在 core/adapters                              │
 └───────────────────────────────────────────────────────────────────────────────┘
-                                  │ HTTP / WebSocket（信封，见 server/docs/API.md）
+                                  │ HTTP / WebSocket（信封，见 server/docs/api.md）
 ┌──────────────────────────── 服务端 server（Go，独立项目，非六边形） ────────────┐
-│  cmd → transport → room → store → domain（依赖单向，见 server/docs/ARCHITECTURE.md） │
+│  cmd → transport → room → store → domain（依赖单向，见 server/docs/architecture.md） │
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 2. 分层模型与依赖规则（权威契约见 [`CONTRACTS.md`](CONTRACTS.md) v0.2）
+## 2. 分层模型与依赖规则（权威契约见 [`contracts.md`](contracts.md)）
 
 **能力服务层（[ports](contracts/ports.md)）—— 包装外部能力，单一职责，可替换：**
 
@@ -69,7 +69,7 @@
 - 领域层：纯类型与规则，不依赖任何技术 / 服务 / UI。
 - 能力服务：依赖领域类型 + 各自外部能力（kookit、网络、存储…）；彼此不互相依赖。
 - 应用服务（用例）：依赖**能力服务接口**（不依赖其实现）；一个用例可编排多个能力服务（如 `RoomSession` = net + render + identity + store）。
-- UI：只依赖应用服务与领域类型。
+- UI：经 ServiceContainer 使用用例与端口；简单查询可直接调用容器内能力，依赖领域类型。
 - kookit 不是"被直接暴露"——它被包进 `IRenderService`（能力服务），把 kookit 产物翻译成领域类型（`BookLocation`）。
 
 > 术语澄清：**同步功能本体是 `IRoomSession`（用例）**，不是能力服务——它"在服务之上"编排多个能力服务，UI 调用它即可。
@@ -84,7 +84,7 @@
 
 ## 4. 扩展与"官方插件"（现状）
 
-- **插件运行时已上线**（v0.2.x）：manifest 校验 + 渲染层动态 import + 右欄卡片页插件格（[src/renderer/src/plugins/runtime.ts](../src/renderer/src/plugins/runtime.ts) + [src/main/plugins.ts](../src/main/plugins.ts)）；获取 = 手动安装（GitHub Release zip 走设置页导入，无自动补齐），规范权威 = [`plugins/PLUGINS.md`](../plugins/PLUGINS.md)。
+- **插件运行时已上线**（v0.2.x）：manifest 校验 + 沙箱帧与宿主信关 + 右欄卡片页插件格（[src/renderer/src/plugins/runtime.ts](../src/renderer/src/plugins/runtime.ts) + [src/main/plugins.ts](../src/main/plugins.ts)）；获取 = 手动安装（GitHub Release zip 走设置页导入，无自动补齐），规范权威 = [`plugins/plugins.md`](../plugins/plugins.md)。
 - **服务端口（[ports](contracts/ports.md)）仍是能力接缝**：一个"官方能力" = 实现某个 port 的适配器模块，注册进 `ServiceContainer`（例如 OCR、翻译、词典等未来能力）；第三方 UI 扩展走插件面板格（契约 = 插件 `API`），不动六边形内核。
 - 候选扩展服务：`IOcrService`（图片识别 → ISBN/封面文字；适配器可复用 PP-OCRv5 技术路线，MIT）——见唯一待办清单。
 
@@ -105,14 +105,9 @@
 | `libraryNavBus` | `features/libraryNavBus.ts` | LibraryFeature 历史 ↔ ChromeControls 后退/前进 |
 | `readerCardBus` | `features/readerCardBus.ts` | ReaderFeature 卡片页族 ↔ AppShell 命令面板 |
 | `roomSession` 共享投影 | `features/roomSession.ts` | RoomFeature 会话视图 + ReaderFeature 聊天页同一份 |
-| 插件运行时 | [`src/renderer/src/plugins/runtime.ts`](../src/renderer/src/plugins/runtime.ts)（模块单例）+ [`src/main/plugins.ts`](../src/main/plugins.ts) | [settings](features/settings.md) 启停 + [reader](features/reader.md) 卡片页插槽 + main 扫描/zip 安装/卸载（dev 同步政策住装配点；规范 = [`client/plugins/PLUGINS.md`](../plugins/PLUGINS.md)，插件侧子树自持） |
+| 插件运行时 | [`src/renderer/src/plugins/runtime.ts`](../src/renderer/src/plugins/runtime.ts)（模块单例）+ [`src/main/plugins.ts`](../src/main/plugins.ts) | [settings](features/settings.md) 启停 + [reader](features/reader.md) 卡片页插槽 + main 扫描/zip 安装/卸载（dev 同步政策住装配点；规范 = [`client/plugins/plugins.md`](../plugins/plugins.md)，插件侧子树自持） |
 | 离屏解析窗 | [`src/renderer/src/parse/index.ts`](../src/renderer/src/parse/index.ts) | [library](features/library.md) 域元数据/封面提取的独立进程；与 [reader](features/reader.md) 共享 kookitLoader |
 | `veil` / `Marquee` / `ContextMenu` / `ConfirmDialog` | `components/` | 多域共用的展示原语（距离遮罩/滚动题/右键/确认） |
 | `useKeyIntents` + `core/domain/input.ts` | `components/` / `core/domain/` | 全域键意图层（绑定表 = 唯一键义源） |
 | 事件基座 | `core/ports/{events,emitter}.ts` | render/net/room/covers/imports 的事件基类 |
 | `ChromeControls` / `TagRail` | `components/` | 域无关底面镶边（窗控/后退前进/搜索）；[reader](features/reader.md) 标签栏但挂在 shell 侧栏 |
-
-## 6. 术语修正记录
-
-v0.1 的 `ISyncService` 曾把"端口"与"应用服务"混为一谈，v0.2 已拆分为 `INetService`（端口）+ `IRoomSession`（应用服务）。
-统一术语以本文 §1 为准，此后不再混用。

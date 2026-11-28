@@ -1,5 +1,5 @@
 /**
- * 主题切换过渡（批1 地基；STYLE.md §3.3）—— data-theme 切换的唯一应用入口。
+ * 主题切换过渡（批1 地基；style.md §3.3）—— data-theme 切换的唯一应用入口。
  *
  * 此前 data-theme 一换全局瞬跳（唯一的"伪平滑"来自恰好自带 transition 的散点元素）。
  * 现在：切换瞬间给 <html> 挂 `.theme-fade`（全部元素的颜色属性获得 --dur-view 过渡，

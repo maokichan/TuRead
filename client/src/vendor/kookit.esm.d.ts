@@ -58,7 +58,7 @@ export interface KookitRendition {
    * 自带 index，fallback 是 chapterDocList 序号），可直通 `goToChapterDocIndex`。
    * 内部做 `#./` `/` `../` 前缀归一化后按**后缀包含**匹配；解析不到返回 undefined。
    * ⚠ 桌面端 kookit 自己的链接处理是死代码（touchUtil 仅被从未调用的 addTouchEvent 引用，
-   *   见 KOOKIT.md §5 #15）——书内链接的点击拦截与跳转由本适配器承担。
+   *   见 kookit.md §5 #15）——书内链接的点击拦截与跳转由本适配器承担。
    */
   resolveChapter(href: string): { index: number; href: string; label: string } | undefined
   /** 滚动到**当前章文档内**的元素（锚点跳转的引擎入口；跨章先 goToChapterDocIndex 再调它） */
@@ -73,7 +73,7 @@ export interface KookitRendition {
   getDocument(): Document | null
   getIframe(): HTMLIFrameElement | null
   /**
-   * 反查（2026-09-14，逆向依据 `client/docs/KOOKIT.md` §7；笔记/划线落地所需）：
+   * 反查（2026-09-14，逆向依据 `client/docs/kookit.md` §7；笔记/划线落地所需）：
    * 取当前选区为 **rangy 序列化字符范围**。
    * ⚠ 两条硬约束（实测自 bundle 实现）：
    *  ① 返回值是**对象**，`createOneNote`/`renderHighlighters` 都做 `JSON.parse(item.range)`
@@ -95,11 +95,11 @@ export interface KookitRendition {
    * 文字类无子页（不调用）。
    */
   getSubDocument(chapterDocIndex: number): Document | null
-  /** PDF 类（PdfRender）当前渲染缩放（几何标注坐标换算用）。⚠ 升级敏感面（KOOKIT.md §9）。 */
+  /** PDF 类（PdfRender）当前渲染缩放（几何标注坐标换算用）。⚠ 升级敏感面（kookit.md §9）。 */
   getPdfScale(): Promise<number>
   /**
    * PDF 类（PdfRender）内部页表——几何标注的坐标换算要拿 pdfjs page/viewport
-   * （`convertToPdfPoint` / `convertToViewportPoint`）。⚠ **升级敏感面**（KOOKIT.md §9）：
+   * （`convertToPdfPoint` / `convertToViewportPoint`）。⚠ **升级敏感面**（kookit.md §9）：
    * kookit 升级必须复核 `chapterDocList[i].text.getPage()` 与 viewport 方法名。
    * 仅 PDF 分支访问；文字类实例无此成员。
    */
@@ -111,7 +111,7 @@ export interface KookitRendition {
   getNotePosition(): Promise<KookitPosition | undefined>
 }
 
-/** pdf.js viewport 的最小形状（kookit PDF 路径在用的方法；见 KOOKIT.md §7） */
+/** pdf.js viewport 的最小形状（kookit PDF 路径在用的方法；见 kookit.md §7） */
 export interface KookitPdfViewport {
   width: number
   height: number

@@ -1,8 +1,8 @@
 /**
- * 命令面板（2026-10-24 用户定，`Ctrl+Shift+P` 呼出，FEATURES.md §14）——
+ * 命令面板（2026-10-24 用户定，`Ctrl+Shift+P` 呼出，interactions.md §14）——
  * VSCode 式的全局动作入口：**非模态**顶部浮层，输入即筛、↑↓ 选择、Enter 执行、Esc 关闭、外点关闭。
  *
- * 设计口径（STYLE.md）：
+ * 设计口径（style.md）：
  * - 全局工具浮层（批1.11 圆角裁定：不是挂载线家族，例外⑥只管阅读器动作浮层）→
  *   纯色底 `--panel-2` + 1px `--border` + `--radius-panel` + `--shadow-panel`（§3.3 浮出面板档）；
  * - 行 = 纯文字（P1），选中态 = `--accent` + `--accent-soft` 底（与右键菜单项同一语言）；

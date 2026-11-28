@@ -1,5 +1,5 @@
 /**
- * dev-only 夹具：**T1/T2 存储迁移的端到端真链路验证**（`DATA_MODEL.md` §6.3 状态转移表）。
+ * dev-only 夹具：**T1/T2 存储迁移的端到端真链路验证**（`data-model.md` §6.3 状态转移表）。
  *
  * 三个模式（`TUREAD_DEV_MIGRATE`）：
  *   `fixture` —— 在 `TUREAD_USER_DATA` 造一份 **v1/v2 时代**的 userData：v1 引导文件

@@ -1,7 +1,7 @@
 /**
  * 房间域的 REST 请求组（自 RoomSession 拆出）——createRoom / 副本上传下载 / 房间发现 / 聊天历史。
  * 全部零共享状态：只吃 `INetService.request`，错误一律抛（调用方进日志/系统消息）。
- * 协议细节（路径、载荷形状、错误口径）以 server/docs/API.md 为准。
+ * 协议细节（路径、载荷形状、错误口径）以 server/docs/api.md 为准。
  */
 import { buildChatHistoryPath, isChatMessage } from '@core/domain/protocol'
 import type { BookRecord, ChatMessage, RoomInfo } from '@core/domain/types'

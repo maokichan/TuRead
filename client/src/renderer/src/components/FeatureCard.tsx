@@ -1,5 +1,5 @@
 /**
- * FeatureCard —— 卡片层标准表面（批1.7c，docs/DIRECTION.md §2 / STYLE.md §1.1）。
+ * FeatureCard —— 卡片层标准表面（批1.7c，docs/direction.md §2 / style.md §1.1）。
  *
  * 五张功能卡（书库/阅读/笔记/房间/设置）共用一套卡面语法：
  * 桌色面 + `--radius-panel` + 1px 边 + `--shadow-panel`；

@@ -2,14 +2,14 @@
 
 > 本目录只放**仓库治理**脚本：守卫与声明，防的是仓库因 agent 而变形——路径泄漏、密钥入库、
 > 文档膨胀、文档与事实脱钩。业务与验证探针在 [`client/scripts/`](../client/scripts)（信任分级见其 `README`），两者分治。
-> 红线全表在仓库根 `AGENTS.md`；洗文口径与行数上限的域规则在 [`docs/AGENTS.md`](../docs/AGENTS.md)。
+> 红线由全局入口注入；文档维护规则归 [文档维护](../docs/documentation.md)。
 
 ## 脚本（三件套，`<域><动作>.mjs`；Guard 族挡提交，报错自带修法）
 
 | 脚本 | 拦什么 |
 |---|---|
 | [`docIndex`](scripts/docIndex.mjs) | 引用即链接；文件引用未用链接、向祖先回指、死链／死引用 = 拦；事实变而引用文档未动 = 漂移提醒 |
-| [`repoGuard`](scripts/repoGuard.mjs) | 绝对路径（三形态，只扫文档/配置扩展）与 [API](../server/docs/API.md) key（八类，扫全部文本源）= 拦；密钥命中不回显；`<占位符>` 豁免 |
+| [`repoGuard`](scripts/repoGuard.mjs) | 绝对路径（三形态，只扫文档/配置扩展）与 [API](../server/docs/api.md) key（八类，扫全部文本源）= 拦；密钥命中不回显；`<占位符>` 豁免 |
 | [`docGuard`](scripts/docGuard.mjs) | Markdown 行数与行长双门禁 = 拦（行数：入口类硬上限、其余默认 300；行长：非表格叙述行 800 字符、500 软提示、表格行豁免；口径见其头注） |
 
 ## 门控链（pre-commit；clone 后一次性激活 `git config core.hooksPath .githooks`）

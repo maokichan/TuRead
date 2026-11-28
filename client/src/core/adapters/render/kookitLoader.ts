@@ -1,7 +1,7 @@
 /**
  * kookit vendor 懒加载（供两处使用：KookitRenderAdapter【主窗口】与离屏解析页【parse.html】）。
  *
- * PDF 注入口（KOOKIT.md §8.1）：kookit 在模块顶层 `const pdfjsLib = window.pdfjsLib` 捕获全局，
+ * PDF 注入口（kookit.md §8.1）：kookit 在模块顶层 `const pdfjsLib = window.pdfjsLib` 捕获全局，
  * 因此 vendor 必须【动态加载】且先 `ensurePdfjs()`（import('pdfjs-dist') 求值时自动挂
  * globalThis.pdfjsLib）再 `import('@vendor/kookit.esm')` —— 不能静态 import vendor。
  */
@@ -65,7 +65,7 @@ export function loadKookit(): Promise<KookitModule> {
   return kookitPromise
 }
 
-/** kookit 约定的渲染类命名空间（黑盒透传，见 KOOKIT.md §3） */
+/** kookit 约定的渲染类命名空间（黑盒透传，见 kookit.md §3） */
 export function buildNamespace(Kookit: KookitModule): KookitNamespace {
   const cls = (c: unknown) => c as KookitRenderClass
   return {

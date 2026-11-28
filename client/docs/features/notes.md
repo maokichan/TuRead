@@ -9,7 +9,7 @@
 | 层 | 归属 |
 |---|---|
 | Feature 组件 | [`src/renderer/src/features/NotesFeature/index.tsx`](../../src/renderer/src/features/NotesFeature/index.tsx)（293 行）；域内组件 `NotesPanel`（阅读器内当书笔记页）/`NoteFlow`/`NoteCard`/`NoteComposer`/`NotesToolbar`/`ReadingStats`/`noteLayout`(+test) |
-| usecases | 无（纯查询域）——**激活时重读**保证新鲜（与阅读器不同屏，见功能总纲 §12.5） |
+| usecases | 无（纯查询域）——**激活时重读**保证新鲜（与阅读器不同屏，见交互总纲笔记节） |
 | [ports](../contracts/ports.md) | `clipboard`（複製批註）、`store` 读模型（`listAllNotes`/`countAllNotes`/`readMinutesByDay`/`topReadEditions`） |
 | adapters | `clipboard/ipcClipboardAdapter` |
 | domain | `core/domain/anchor.ts`（353 行：TextAnchor 归一/比较/排序——划线渲染与笔记列表共用，+301 行单测） |

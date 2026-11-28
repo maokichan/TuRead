@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** 菜单项：onClick = 叶子动作；children = 子菜单（悬停展开，忽略 onClick）；
- *  swatch = 该项前的一个方形色块（读作"这条是什么色"，非装饰 —— STYLE.md §5.2 例外⑤ 口径）。 */
+ *  swatch = 该项前的一个方形色块（读作"这条是什么色"，非装饰 —— style.md §5.2 例外⑤ 口径）。 */
 export interface ContextMenuItem {
   label: string
   onClick?: () => void
@@ -23,7 +23,7 @@ interface ContextMenuProps {
  * 形态（用户原话："摒弃圆角的设计，通过弹出挂载线，并向下生长出来各种功能"）：
  * 右键处在光标位置弹出**一条横向 1px 挂载线**，功能项自线**下方逐条向下生长** ——
  * 与阅读器挂载线实体（`ReaderRail` + 目录垂挂）是同一套视觉语汇，故**不用圆角、不用阴影、
- * 不用卡片底**（`STYLE.md` §3.4：内容与背景靠颜色区分）。
+ * 不用卡片底**（`style.md` §3.4：内容与背景靠颜色区分）。
  *
  * 语义**不**统一（用户定）：各域右键语义不同（书库 = 文件管理动作；阅读器 = 标记/批注），
  * 本组件只负责**形态**，项由调用方给。

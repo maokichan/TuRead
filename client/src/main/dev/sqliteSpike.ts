@@ -1,12 +1,12 @@
 /**
- * dev-only spike：better-sqlite3 在 Electron 主进程的连通性验证（DATA_MODEL.md 开放问题 1，
+ * dev-only spike：better-sqlite3 在 Electron 主进程的连通性验证（data-model.md 开放问题 1，
  * 2026-09-13 用户放行）。验证四件事：
  * ① Electron ABI 原生模块可加载（prebuild：better-sqlite3@12 提供 electron-v130 二进制）
  * ② 文件库真实落盘（WAL 模式）+ 基本读写（建表/插入/查询）
  * ③ 重开持久化（关闭后重新 open，数据还在）
  * ④ WAL 副产物文件（-wal/-shm）落盘行为
  * 触发：`TUREAD_DEV_SQLITE=1 npm run dev`（无窗口需求，main 直接打印后退出；失败打印 FAIL）。
- * 归属：开发工具（spike），结论回写 DATA_MODEL.md 后此文件可删。
+ * 归属：开发工具（spike），结论回写 data-model.md 后此文件可删。
  */
 export async function runSqliteSpike(): Promise<void> {
   const { join } = await import('node:path')

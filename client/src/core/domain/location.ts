@@ -1,6 +1,6 @@
 /**
  * BookLocation 语义标准 —— 定位系统的唯一权威实现（纯函数，零依赖零副作用）。
- * 契约：client/docs/CONTRACTS.md §2.1；字段逆向依据：client/docs/KOOKIT.md §6。
+ * 契约：client/docs/contracts.md §2.1；字段逆向依据：client/docs/kookit.md §6。
  *
  * 为什么存在：位置不只是笔记需要 —— 房间同步回跳、进度条、lastLocation 恢复、
  * 将来的 TTS/跳转引用/测试断言都要"比较/归一/排序位置"。
@@ -57,7 +57,7 @@ export function normalizeLocation(raw?: LocationInput | null): BookLocation {
 
 /**
  * 主键（locationKey）—— 格式相关的"同一位置"判定依据：
- * - PDF：page（kookit 每页一个 section，不依赖 OCR，跨端天然稳定，见 KOOKIT.md §8.1/§8.2）
+ * - PDF：page（kookit 每页一个 section，不依赖 OCR，跨端天然稳定，见 kookit.md §8.1/§8.2）
  * - 文字类（EPUB/MOBI/AZW3/TXT/…）：chapterDocIndex + count（可见滚动块序号）
  * 返回形如 "pdf:p3" / "txt:c5.12" 的规范化键字符串。
  */

@@ -70,7 +70,7 @@
 ## 样张与蜂群
 
 - **样式样张**：`npm run style`（:5199）+ 无头机检 `smoke.cjs`（判据与量法坑的**权威** =
-[style-gallery README](../client/scripts/style-gallery/README.md)；[STYLE.md](../client/docs/STYLE.md) §8.0 是视觉验收口径）。
+[style-gallery README](../client/scripts/style-gallery/README.md)；[样式验收](../client/docs/style/acceptance.md) §8.0 是视觉验收口径）。
   ⚠ **探针的假数字/假绿比 FAIL 更危险**：`--scale` 自检计时环境；受控组件必须自持 state；
   模板字符串不写反引号（改完 `node --check`）。
 - **蜂群**：`npm run swarm`（纯 Node，退出码即结论）——A1 全员到齐 / A2 位置不含发送者 /
@@ -85,4 +85,4 @@
 ## 发行版冒烟（打包之后才做）
 
 独立 userData 起 [`release/win-unpacked/TuRead.exe`](../client/release/win-unpacked/TuRead.exe) → 应落盘 `config.json` + `store.db` +
-`covers/<editionId>.jpg`。打包配方与红线 = [`client/docs/BUILD.md`](../client/docs/BUILD.md)。
+`covers/<editionId>.jpg`。打包配方与红线 = [`client/docs/build.md`](../client/docs/build.md)。

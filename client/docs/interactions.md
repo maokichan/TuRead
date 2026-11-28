@@ -1,21 +1,17 @@
-# UI 功能组件设计（Feature Components）—— 裁决权威与索引
+# 交互规范
 
 > **本文职责（feature-docs 机制，）**：承载**用户定案的交互语义**（裁决权威）与
 > 功能容器契约；各功能域的**架构锚点、实现细节、验证路径**在[`features/`](features)一页一域
-> （[library](features/library.md) / [reader](features/reader.md) / [notes](features/notes.md) / [room](features/room.md) / [settings](features/settings.md)）。冲突序：[CONTRACTS](CONTRACTS.md) > 本文 > [features/](features) 页 > 其余。
-> 视觉语汇一律以 **[`STYLE.md`](STYLE.md)** 为准；六边形/端口见 [`ARCHITECTURE.md`](ARCHITECTURE.md)；插件 = [`client/plugins/PLUGINS.md`](../plugins/PLUGINS.md)（插件侧子树自持）。
-> 状态：v0.1.6 落地实施（五 Feature 标准容器 + Tailwind v4 迁移完成）。
+> （[library](features/library.md) / [reader](features/reader.md) / [notes](features/notes.md) / [room](features/room.md) / [settings](features/settings.md)；笔记内的 [文档视图](features/documents.md)）。冲突序：[契约](contracts.md) > 本文 > [features/](features) 页 > 其余。
+> 视觉语汇一律以 **[`style.md`](style.md)** 为准；六边形/端口见 [`architecture.md`](architecture.md)；插件 = [`client/plugins/plugins.md`](../plugins/plugins.md)（插件侧子树自持）。
 > 本文记录交互应然；新裁决的实施状态归唯一待办，不能据文档已经更新就宣称功能完成。
 
 ---
 
-## 1. 目标与不做什么
+## 1. 范围
 
-**目标**：把 22KB 单体 App.tsx 拆成按交互域划分的 Feature（已交付）；标准化「视图模式 / 域内
-状态」；新功能 = 新 Feature 或新展示原语，追加不改动他域；为插件留出 UI 侧边界。
-
-**不做**：服务侧插件运行时（[ports](contracts/ports.md) 即边界，[`ARCHITECTURE.md`](ARCHITECTURE.md) §4；渲染层运行时已落地，见 §13）；
-UI 状态库（纯 React）。
+五个功能域各自持有交互状态与用例编排，展示组件只接收 props。
+本文定义用户已裁定的交互；接口、视觉和实现参照按各自职能维护，不以实施沿革代替规则。
 
 ## 2. 分层与目录
 
@@ -30,7 +26,7 @@ src/renderer/src/
 │   └── coverCache.ts / format.ts
 ├── components/           # 展示组件（纯 props，无业务编排）
 ├── dev/                  # 开发探针（非产品代码；selfCheck + 六专项探针）
-├── plugins/runtime.ts    # 渲染层插件运行时（§13；模块级单例，不进 ServiceContainer）
+├── plugins/runtime.ts    # 渲染层插件运行时（§5；模块级单例，不进 ServiceContainer）
 └── styles.css            # 主题语义 token + kookit 契约（Tailwind 入口）
 ```
 
@@ -59,18 +55,15 @@ src/renderer/src/
 - **事件→状态唯一接线点**：每 Feature mount 时一次性订阅职责内事件，卸载解绑；杜绝多 Feature
   同听一事件各写各的 setState（拆分前 App.tsx 的主要腐化点）。
 
-## 5. 与插件系统的关系（裁决）
+## 5. 与插件系统的关系
 
-- **渲染权在宿主**（用户定）：插件只落在程序定义的位置——v1 唯一开放位置 = **右欄卡片页的
-  面板格**；几何/页签/开合/滚动外壳全部宿主给。
-- **v1 只装官方插件**：随应用首发种进运行时文件夹，加载不做沙箱；第三方开放远期（需沙箱与
-  审核）。侧边栏 descriptor 口 v1 不开放给插件。
-- 插件**不进** `ServiceContainer`（六边形内核不变）；运行时是渲染层外壳的模块（同
-  `roomSession`/`logStore` 先例）。**能力边界 / 开发标准 / 生命周期（含卸载）= [`client/plugins/PLUGINS.md`](../plugins/PLUGINS.md)**
- ——本节只留裁决，不复读。
-- 插件格与聊天**互斥**（`hideWhenInRoom`：进房让位——AI 的「問」用）。
+- 渲染位置归宿主：当前开放右欄卡片页的面板格，几何、页签、开合与滚动外壳由宿主提供。
+- 插件经 zip 手动安装，不随应用自动补齐；符合现行契约的第三方插件走同一安装通道。
+- 插件在沙箱帧中运行，只能通过宿主信关使用已声明能力；信任模型、能力与生命周期归
+  [插件规范](../plugins/plugins.md)，不在此复制。
+- 插件不进入 ServiceContainer，也不注册为侧边栏功能域。进房让位按面板声明控制。
 
-## 6. 已定案记录（宪法——改动须用户明示）
+## 6. 交互规则（变更须用户明示）
 
 1. **单面板 + 侧边栏导航**：左侧栏 = 功能组件列表（registry 自动发现），主面板 = 宿主容器。
 2. **roomPhase.error 携带 JoinFailure**：UI 直接显示 reason。
@@ -93,7 +86,7 @@ src/renderer/src/
 
 ## 7. 实施落地（AppShell）
 
-- **chrome 底面 + 卡片层宿主**：空间语法见 [`STYLE.md`](STYLE.md) §1.1；五张功能卡经 `FeatureCard` 浮于底面
+- **chrome 底面 + 卡片层宿主**：空间语法见 [`style.md`](style.md) §1.1；五张功能卡经 `FeatureCard` 浮于底面
   （scrim 归阅读卡独占）。无顶栏/无日志栏/无品牌 logo（自绘标题栏退役；Electron 菜单移除双保险）。
 - **侧边栏 = 单色符号图标栏**（56px）：`FeatureDescriptor.icon` 繁体单字，label 悬停提示；
   `settings` 钉底（`pinned`）。
@@ -102,16 +95,17 @@ src/renderer/src/
   承载 = `BizErrorDialog`（AppShell 挂载、`bizDialogBus` 排队、`--z-modal` 档、ConfirmDialog
   同款骨架、单键「知道了」）；程序错误不弹（fileLog 全量带堆栈，用户只见兜底话术）。
 - **Tailwind**：`@tailwindcss/vite` v4；`styles.css` 保留主题 token / 全局 base / 滚动条 +
-  **kookit 硬编码契约**（`.reader-stage` overflow + iframe 不设 height，[KOOKIT.md](KOOKIT.md) §5）——两条
+  **kookit 硬编码契约**（`.reader-stage` overflow + iframe 不设 height，[kookit.md](kookit.md) §5）——两条
   不能用 utility 替代。颜色一律走语义 token，组件内禁写死 hex/rgba。
-- **已知例外**：UI 层直用桥已消除（收敛 `IBookPicker`）；仅 `dev/selfCheck.ts`（开发工具）直用。
+- **现存边界偏离**：文件选择已收敛到 picker，但笔记内的 vault 文档视图仍直接调用 IPC，
+  见 [文档视图参照](features/documents.md)。不能宣称 UI 已全部经 ServiceContainer；此偏离不作为新增直调的先例。
 - **已知无头时序抖动**：书库启动即渲染封面后自检窗口变窄，偶发「渲染可疑」重跑即绿（历史教训见
-  [KOOKIT.md](KOOKIT.md) §8）。
+  [kookit.md](kookit.md) §8）。
 
 ## 8. 书库——交互裁决
 
-> 域参照（锚点/细节/验证）=[`features/library.md`](features/library.md)；契约 [`CONTRACTS.md`](CONTRACTS.md)
-> §4.4/§4.5；存储 = [`DATA_MODEL.md`](DATA_MODEL.md) §1/§2。
+> 域参照（锚点/细节/验证）=[`features/library.md`](features/library.md)；契约 [`contracts.md`](contracts.md)
+> 的存储与导入语义由 [端口](contracts/ports.md) 和 [用例](contracts/services-container.md) 承载；存储 = [`data-model.md`](data-model.md) §1/§2。
 
 - **两视图**：`列表` / `網格`（**瀑布流已并入网格**——缩略图我方生成统一 2:3）；网格不显示指纹，
   封面 + 标题（**不显示作者**）；状态栏**不显示书目数量**（用户定）。
@@ -136,7 +130,7 @@ src/renderer/src/
 
 ## 9. 阅读器——交互裁决
 
-> 域参照 =[`features/reader.md`](features/reader.md)；视觉细则一律 [`STYLE.md`](STYLE.md) §5.8；
+> 域参照 =[`features/reader.md`](features/reader.md)；视觉细则一律 [`style.md`](style.md) §5.8；
 > 可调参数频率表 §5.9。**两条最容易做错的**：全屏的是"桌"不是"正文"；鼠标一动就浮出的栏同样是
 > 状态栏。
 
@@ -165,28 +159,23 @@ src/renderer/src/
   主动跳转记录源位置与成功落点，同位去重；失败或过期结果不入栈，后退后的新跳转截断前进。
   普通滚动／翻页、自动恢复、参数重开与房间跟随不逐条入栈；历史回放不再次入栈。
   底面按钮按活动域分流，书库历史独立；阅读域鼠标侧键仍翻页。关标签销毁，切域／切标签不串历史。
-- **不做的**：PDF 像素反相（方案见 [KOOKIT.md](KOOKIT.md) §7）；剩余阅读参数（字距/字体/对齐等，改法已定 =
+- **不做的**：PDF 像素反相（方案见 [kookit.md](kookit.md) §7）；剩余阅读参数（字距/字体/对齐等，改法已定 =
   注入，按频率进参数页或设置页）；右侧"模型阅读"容器（预留，原则 = 只占留白不挤压纸）。
 
 ## 10. 笔记管理——交互裁决
 
-> 域参照 =[`features/notes.md`](features/notes.md)；契约 = [CONTRACTS](CONTRACTS.md) v0.4.1/v0.4.2；视觉 =
-> [STYLE](STYLE.md) §5.10 立案。
+> 实现参照 = [笔记](features/notes.md) 与其内的 [文档视图](features/documents.md)；
+> 读模型归 [端口契约](contracts/ports.md)，视觉归 [笔记风格](style/components-notes.md)。
 
-- **入口形态 = 左侧功能组件**（用户定；**不再考虑**其他形态）；「工具组件」不是新分类（§6.9）。
-- **「閱讀」统计段**（批1.24，用户定"放在左侧边栏的那个，统计全局"）：住侧栏「筆」列表顶部，
-  **全局口径**；逐日数据自记录器接入起才有形状（段内注记）；v1 只读不做假交互。
-- **作用域**：默认 = 当前库（经 holdings 的查询口径，**不是存储口径**——笔记挂 edition 不挂库，
-  跨库共享不分裂）；可切「全部庫」；切库随新库回落。
-- **视图两态 = 網格/瀑布流（默认瀑布流），没有列表形态**（用户定）；条目标签 =「書名 · 節 N」，
-  章标题 v1 不做；筛选循环 `批註→劃線→全部` 默认批註，**判据 = body 是否为空不是 kind**；
-  计数显示筛选后条数（筛选器的必要反馈，与书库"不显示数量"不同）；**空态必须报出被隐藏的
-  划线数**（缺失要可见）。
-- **跳转**：单击 = 选中、双击 = 跳转（资源管理器语义）；不做详情抽屉。
-- **与阅读器的关系**：不同屏（切过去 = 离开阅读器）；阅读器内当前书笔记走卡片页「筆記」页；
-  本工具管跨书。**激活时重读即新鲜**——不需要 notes-changed 广播（将来同屏形态出现再补）。
-- **用词纪律**：书库「移除」= 只删索引不删源文件；笔记删除是真实删除 → 一律写「**刪除**」，
-  两词不得混用；不可逆动作不提供免确认。
+- 入口是侧栏「筆」，与其他功能域同级；文档是消费笔记产出的内容，由笔记域承载，不设独立侧栏功能。
+- 列表恒查全部笔记，不提供当前库／全部库作用域切换；库分类属于书库域。
+- 列表只保留瀑布流，恒按最近更新倒序。批注／摘录主次切换只改变卡片的信息层级，主方最多八行、副方最多两行。
+- 筛选为批註／劃線／全部，默认批註，判据为 body 是否为空；计数反映当前筛选，空态说明被隐藏的划线数。
+- 单击卡片进入按书组织的详情轴，点击轴上条目跳回原书原处；卡片右键保留跳转、复制批注与删除快路径。
+- 文档提供源码／实时／预览三态，源文是唯一真相；彙編与每书笔记档案的生成规则归文档视图参照。
+- 列表顶部阅读统计采用全局口径；与阅读器不同屏，重新激活时重读，不依赖多余的变更广播。
+- 详情轴和文档视图返回走底面后退／前进，笔记域历史独立，鼠标侧键同此语义。
+- 书库「移除」只取消收录；笔记「刪除」是真实删除，必须确认且不提供免确认。
 
 ## 11. 命令面板（`Ctrl+Shift+P`）
 
@@ -206,7 +195,7 @@ src/renderer/src/
 ## 12. 房间入口与副本分发——交互裁决
 
 > 域参照（补书链实现/三道闸门/状态机）=[`features/room.md`](features/room.md)；契约 =
-> [CONTRACTS](CONTRACTS.md) v0.4.7/§4.5/§5.1；实现主体 = `RoomFeature.joinAndResolveBook`。
+> [用例契约](contracts/services-container.md) 的房间与导入语义；实现主体 = `RoomFeature.joinAndResolveBook`。
 
 - **进房三路**（统一入口 `enterRoom`）：创建房间（需选中书；**建房即上传副本**，失败不挡进房）/
   大厅行点击（**无书进入**，服务器必收 → 自动补书）/ 手动输房号（有选书 = 带书，未选 = 无书）。
@@ -218,4 +207,4 @@ src/renderer/src/
 ---
 
 > 本文为交互裁决权威：任何改动先更新此处再动代码；新决策追加 §6；
-> **视觉语汇一律以 [`STYLE.md`](STYLE.md) 为准**；域细节（锚点/实现/验证）改 [`features/`](features) 对应页。
+> **视觉语汇一律以 [`style.md`](style.md) 为准**；域细节（锚点/实现/验证）改 [`features/`](features) 对应页。

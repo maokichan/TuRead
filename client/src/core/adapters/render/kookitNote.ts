@@ -1,6 +1,6 @@
 /**
  * Note v2 → kookit 引擎载荷（自 kookitRenderAdapter 拆出）。
- * **字段名与约定都是 kookit 的，必须照它给**（逆向核实，见 KOOKIT.md）：
+ * **字段名与约定都是 kookit 的，必须照它给**（逆向核实，见 kookit.md）：
  * - `range`：**JSON 字符串** —— kookit 内部 `JSON.parse(item.range)`（`createOneNote` 与
  *   `renderHighlighters` 两条路径都如此）。即 `anchor.fragment.key` 原样透传。
  * - `color`：kookit 的 `"<styleType>-#RRGGBB"` 形态（`buildHighlightStyleForType` 按 `-`

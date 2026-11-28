@@ -4,7 +4,7 @@
 // 配置项分两类：
 //   - 启动类（改动需重启）：addr（监听地址）、data_dir（数据目录）
 //   - 策略类（支持热重载）：access_token、admin_tokens、room_ttl、max_upload_mb、log_level（预留）
-// 热重载由 Watch 轮询配置文件实现；运维手册见 server/docs/OPS.md。
+// 热重载由 Watch 轮询配置文件实现；运维手册见 server/docs/operations.md。
 package config
 
 import (

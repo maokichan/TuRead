@@ -4,7 +4,7 @@
  * - 左侧 = 功能组件图标栏（registry 自动发现）；主面板 = 宿主容器。
  * - 持有跨功能共享态（activeFeature / selectedBookId / readerBookId）。
  * - 提供 FeatureHost（navigate / openReader / closeReader / selectBook / pushLog）——
- *   跨功能导航与状态继承的唯一通道（FEATURES.md §5 / features/types.ts）。
+ *   跨功能导航与状态继承的唯一通道（interactions.md §5 / features/types.ts）。
  * - 功能组件常驻挂载、非激活 display:none → 状态天然继承（房间会话/阅读位置不因切换丢失）。
  * - 无顶栏 / 无日志栏：连接状态在 RoomFeature；诊断日志节已移除（STYLE §5.7），落盘走统一日志（main/logFile）。
  * - dev 无头自检已移出（见 dev/selfCheck.ts）—— shell 只做组合与共享态。
@@ -96,7 +96,7 @@ export default function AppShell(): React.JSX.Element {
     [container]
   )
 
-  // ── 阅读卡进出动效（docs/DIRECTION.md §2）：进场 = 暗场浮现；退场反向、更快 ──
+  // ── 阅读卡进出动效（docs/direction.md §2）：进场 = 暗场浮现；退场反向、更快 ──
   // 进场：scrim 压深一档（.reader-dip，只往深里走 —— 深色主题不反光）+ 阅读卡原比例自下浮起，
   // 暗场随后松开回静息；与打开来源解耦（原「从被点封面长大」随批1.9 退役，git 历史为准）。
   // 退场 = 先播下沉显隐（--dur-veil，出比进快），落定后才真正切状态 —— 状态继承不受动画影响。
@@ -307,7 +307,7 @@ export default function AppShell(): React.JSX.Element {
   // 消息/成员/连接状态（避免两处各持一份而分叉）。容器只有一个 → 挂载时绑一次。
   useEffect(() => bindRoomSession(container), [container])
 
-  // 官方插件运行时（v1.13，契约 = client/plugins/PLUGINS.md）：启动加载一次（扫描在主进程已完成）；
+  // 官方插件运行时（v1.13，契约 = client/plugins/plugins.md）：启动加载一次（扫描在主进程已完成）；
   // 设置页切换启停时由 setPluginEnabled 内部重载
   useEffect(() => {
     void loadPlugins(container)
@@ -328,7 +328,7 @@ export default function AppShell(): React.JSX.Element {
     return off
   }, [])
 
-  // ── 命令面板（2026-10-24 用户定，Ctrl+Shift+P，FEATURES.md §14）─────────────
+  // ── 命令面板（2026-10-24 用户定，Ctrl+Shift+P，interactions.md §14）─────────────
   const [paletteOpen, setPaletteOpen] = useState(false)
   // 底面全局搜索框（批1.11 搜索上底板）：框住 ChromeControls 顶条带，Ctrl+F 由这里聚焦
   const chromeSearchRef = useRef<HTMLInputElement | null>(null)
@@ -404,7 +404,7 @@ export default function AppShell(): React.JSX.Element {
     playSettle(mainRef.current)
   }, [activeFeature])
 
-  /* 侧边栏恒可见（批1.5，docs/DIRECTION.md）：卡片模型下侧边栏是**恒定框架**——
+  /* 侧边栏恒可见（批1.5，docs/direction.md）：卡片模型下侧边栏是**恒定框架**——
      阅读态不再覆盖/隐藏，「書」保持点亮（书库是阅读卡的来处，下层活着）。
      原"覆盖式侧边栏 + 贴缘召回 + 手动钉住"随全屏阅读窗方向一起退役（机制完整存于 git 历史）。 */
 
@@ -473,7 +473,7 @@ export default function AppShell(): React.JSX.Element {
   }, [container, activeFeature])
 
   return (
-    /* chrome 底面（批1.7，docs/DIRECTION.md §2 / STYLE.md §1.1）：背景 = 连续一整面，
+    /* chrome 底面（批1.7，docs/direction.md §2 / style.md §1.1）：背景 = 连续一整面，
        整面是窗口拖拽区（.chrome-base，styles.css）；底面上只住三样东西——
        图标栏（下）、窗控与后退/前进（ChromeControls）、卡片区（.card-region）。 */
     <div className="chrome-base relative h-screen overflow-hidden bg-[var(--bg)]">
@@ -485,9 +485,9 @@ export default function AppShell(): React.JSX.Element {
       )}
       <ChromeControls activeFeature={activeFeature} searchInputRef={chromeSearchRef} />
       {/* 恒定框架（批1.5）批1.7 起融进底面：不再自持底色与右边框——图标列直接坐在
-          chrome 底面上，区域感交给不可见留白（inset/gutter，STYLE.md §1.1）。
+          chrome 底面上，区域感交给不可见留白（inset/gutter，style.md §1.1）。
           「閱」不入栏——阅读不是"地方"而是书上的模式（入口只有书），registry 里的 reader 仅作路由。
-          阅读态「書」常亮（DIRECTION.md：下层书库是阅读卡的来处，侧边栏宣示"你在哪"）。 */}
+          阅读态「書」常亮（direction.md：下层书库是阅读卡的来处，侧边栏宣示"你在哪"）。 */}
       <aside
         className="sidebar-rail absolute inset-y-0 left-0 z-[var(--z-chrome)] flex flex-col items-center py-2"
         style={{ width: 'var(--sidebar-w)' }}
@@ -570,7 +570,7 @@ export default function AppShell(): React.JSX.Element {
           bottom: 'var(--inset-x)'
         }}
       >
-        {/* 批1.7c 全界面卡片化（docs/DIRECTION.md §2 / STYLE.md §1.1）：五张功能卡
+        {/* 批1.7c 全界面卡片化（docs/direction.md §2 / style.md §1.1）：五张功能卡
             全部经 FeatureCard 上卡面（统一桌色面 + 圆角 + 1px 边 + 面板阴影 + 浮起进场）。
             书库在阅读态保持存活（状态继承），阅读层垫**底板本色**（--bg，批1.15 用户定：
             两卡之间露出的必须是纯色，不再透出压暗的书库 —— 原 scrim 压暗视觉随卡片页
@@ -596,7 +596,7 @@ export default function AppShell(): React.JSX.Element {
                 } ${readerClosing ? 'reader-scrim--exit pointer-events-none' : ''}`}
                 data-card-open={cardOpen || undefined}
               >
-                {/* 暗场（批1.9，docs/DIRECTION.md §2）：进场时压深一档再松开，只往深里走。
+                {/* 暗场（批1.9，docs/direction.md §2）：进场时压深一档再松开，只往深里走。
                     display:none → 显示即重放关键帧；z:-1 = 垫在 scrim 底色之上、阅读卡之下。
                     换方法 = 删掉这一层与关键帧（styles.css .reader-dip），回到普通 crossfade。 */}
                 <div className="reader-dip" aria-hidden="true" />

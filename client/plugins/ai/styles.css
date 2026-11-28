@@ -1,8 +1,8 @@
-/* 問 —— 插件自有样式（v2 沙箱：样式通道归插件文档自带，契约 = client/plugins/PLUGINS.md §3）。
+/* 問 —— 插件自有样式（v2 沙箱：样式通道归插件文档自带，契约 = client/plugins/plugins.md §3）。
    本文件从宿主 styles.css 的 .plugin-ai-* 层**原样搬入**（v0.4.x 定稿语汇不变）：
    颜色/字号/圆角/动效全部走宿主注入的 token（broker 随主题推送）与公共层（.text-action），
    不写死色值——STYLE §5.8 红线同样约束插件。 */
-/* ---------- AI 共读插件「問」（v0.2.0；官方插件，契约 = client/plugins/PLUGINS.md）----------
+/* ---------- AI 共读插件「問」（v0.2.0；官方插件，契约 = client/plugins/plugins.md）----------
    布局 = 头部（会话标题 + 图标动作）/ 消息列（flex:1，空会话占满、composer 钉底不顶起）/
    底部（引用 chip → 状态行 → composer）。消息行复用 .chat-row（与房间聊天同族）、输入复用
    .chat-composer__input；图标键/行键/发送键 = 本插件私有层——hover 底色显影、按压 scale 0.97

@@ -1,12 +1,12 @@
 # 渲染层风格基线（Style Baseline）
 
 > 归属：**client 专属**。权威范围：`client/src/renderer/**`（UI 外壳 + 展示组件 + `styles.css`）。
-> **不约束** core（domain / [ports](contracts/ports.md) / usecases / adapters）——风格是外壳的事，端口契约见 [`client/docs/CONTRACTS.md`](CONTRACTS.md)。
+> **不约束** core（domain / [ports](contracts/ports.md) / usecases / adapters）——风格是外壳的事，端口契约见 [`client/docs/contracts.md`](contracts.md)。
 > 状态：**生效中**。本文是渲染层开发的**准则**：新组件先读本文，再动代码。
 > 本文只写**现行规则**；修订史与决策过程随版本管理（git tag / 提交信息），不入本文。
 > 结构：本文 = 定性 + 原则 + **索引** + 禁区（红线级内容留守）；细则按 § 拆入 [`style/`](style) 子页
 > （**原 § 编号全部保留**——其他文档引用「STYLE §5.8」这类写法依然可解析）。
-> 权威按职能：接口与定位语义归 [`CONTRACTS.md`](CONTRACTS.md)，交互归 [`FEATURES.md`](FEATURES.md)，视觉归本文；实现注释不得推翻正式裁决。改视觉规则须连动实现，未落地状态归唯一待办。
+> 权威按职能：接口与定位语义归 [`contracts.md`](contracts.md)，交互归 [`interactions.md`](interactions.md)，视觉归本文；实现注释不得推翻正式裁决。改视觉规则须连动实现，未落地状态归唯一待办。
 > 登记位置：仓库根 [`AGENTS.md`](AGENTS.md) 阅读顺序表；红线「渲染层开发先读本文」。
 
 ---
@@ -29,7 +29,7 @@
 
 ### 1.1 空间语法术语
 
-卡片层次化模型（[`docs/DIRECTION.md`](../../docs/DIRECTION.md) §2）的沟通词表，本文、代码注释与批次描述统一用这套名字：
+卡片层次化模型（[`docs/direction.md`](../../docs/direction.md) §2）的沟通词表，本文、代码注释与批次描述统一用这套名字：
 
 | 术语 | 含义 |
 |---|---|

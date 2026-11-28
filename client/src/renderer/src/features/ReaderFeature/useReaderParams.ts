@@ -1,6 +1,6 @@
 /**
  * 阅读参数钩子（自 ReaderFeature 拆出）：参数态 + 应用到渲染层。
- * 应用分工（STYLE.md §5.9）：**宿主几何** → CSS 变量挂在 documentElement（与主题同款做法，
+ * 应用分工（style.md §5.9）：**宿主几何** → CSS 变量挂在 documentElement（与主题同款做法，
  * 渲染层不感知设置来源）；**正文排版** → `applyTypography` 注入正文 iframe。
  * 改参数的落库与重开编排（readerSettings 唯一写者 = 参数面板）留在 Feature（要粘 book 格式）。
  */

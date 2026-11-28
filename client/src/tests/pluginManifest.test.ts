@@ -1,5 +1,5 @@
 /**
- * 插件 manifest 校验的单测（纯函数；契约 = client/plugins/PLUGINS.md v2）。
+ * 插件 manifest 校验的单测（纯函数；契约 = client/plugins/plugins.md v2）。
  * 判据：字段齐、id 合法、contract = 2（断代口）、capabilities 在闭集内、entry/styles 是
  * 目录内相对路径；坏 manifest 一律拒绝（主进程据此跳过并进日志，不静默）。
  */

@@ -1,6 +1,6 @@
 /**
  * TextAnchor 语义标准 —— 定位转换机制的纯函数权威（**选区级**）。
- * 契约：client/docs/CONTRACTS.md §2（同族选区级）；建模与批复：client/docs/DATA_MODEL.md §3.1 / §3.1.1。
+ * 契约：client/docs/contracts.md §2（同族选区级）；建模与批复：client/docs/data-model.md §3.1 / §3.1.1。
  *
  * 为什么存在：笔记/划线要求"标在哪"能被**比较、合并、重锚、跳转**，而各格式的精确编码互不相通。
  * 若各组件自行解释锚串，腐化不可避免（与 `location.ts` 同因）。故收拢为一处权威：
@@ -15,7 +15,7 @@
  * ⚠ **实现事实（2026-09-14 逆向核实，与文档有出入）**：kookit 文字类笔记载荷**不是 CFI，而是
  *   rangy 字符范围** —— `getHightlightCoords()` = `rangy.getSelection(iframe).saveCharacterRanges(
  *   doc.body)[0]`，且 `createOneNote` / `renderHighlighters` 均做 `JSON.parse(item.range)`。
- *   `DATA_MODEL.md` §3.1 写的"EPUB=CFI"与实现不符；按实现记为 `engine='kookit-rangy'`。
+ *   `data-model.md` §3.1 写的"EPUB=CFI"与实现不符；按实现记为 `engine='kookit-rangy'`。
  *   字符偏移是**同 edition 同解析器内**的精确键；跨引擎/跨解析器只能靠 Norm 层重建（`remeasure`）。
  */
 import type {

@@ -4,7 +4,7 @@
  * 位置：kookit getPosition() 返回 tempLocation（chapterDocIndex/chapterHref/count/page/percentage/text/chapterTitle），
  *       与领域 BookLocation 对齐，本适配器负责换算（count/page/percentage 统一为 number）。
  *
- * PDF 注入口（KOOKIT.md §8.1）：kookit 在模块顶层 `const pdfjsLib = window.pdfjsLib` 捕获全局，
+ * PDF 注入口（kookit.md §8.1）：kookit 在模块顶层 `const pdfjsLib = window.pdfjsLib` 捕获全局，
  * 因此 vendor 必须【动态加载】且先 `ensurePdfjs()`（import('pdfjs-dist') 求值时自动挂
  * globalThis.pdfjsLib）再 `import('@vendor/kookit.esm')` —— 不能静态 import vendor。
  */
@@ -90,7 +90,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 回来这类重开跳过「整书 IPC 重读 + 全文档解析」两大成本段——解析懒在 kookit 各渲染类
    * renderTo 的 `if (!this.book)` 守卫里，复用已解析实例即跳过。容量按本数计
    * （2 = 当前在读 + 上一次在读），PDF 吃内存是显式接受的代价；淘汰经 disposeRender
-   * 正向销毁（`book.destroy()`；耦合点 = KOOKIT.md §5 #16）。
+   * 正向销毁（`book.destroy()`；耦合点 = kookit.md §5 #16）。
    */
   private readonly openCache = new RenderOpenCache<KookitRendition>(2, (e) =>
     this.disposeRender(e.render)
@@ -110,7 +110,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   private selectionDocsBound = new Set<Document>()
   /** 已挂链接点击监听的**书文档**（Issue #2；文字类一个，PDF 位图无 HTML 链接不挂） */
   private linkDocsBound = new Set<Document>()
-  /** 链接点击的拖选守卫：mousedown 落点；click 与它相距 >5px = 拖选划词，不算点击（同 KOOKIT.md §5 #14 的笔记委托口径） */
+  /** 链接点击的拖选守卫：mousedown 落点；click 与它相距 >5px = 拖选划词，不算点击（同 kookit.md §5 #14 的笔记委托口径） */
   private linkDown: { x: number; y: number } | null = null
   private scrollTimer: number | null = null
   /** 当前主题（open 时由 options.theme 写入；applyTheme 热更新；深色 → 注入正文 CSS） */
@@ -297,7 +297,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     )
     // PDF scroll 模式：kookit 的 handleIframeHeight（把 iframe 拉到正文高度）只被文字类渲染调用，
     // PDF 的页面容器全在外层 iframe 里（每页一个固定 paddingTop 的 div，懒渲染 canvas），
-    // 无人拉高 iframe → 宿主（scroll 模式的滚动发生地，KOOKIT.md §5.10）永远不可滚。
+    // 无人拉高 iframe → 宿主（scroll 模式的滚动发生地，kookit.md §5.10）永远不可滚。
     // 这里按容器总高补齐（与 handleIframeHeight 的 +300 余量同款）。
     if (this.record?.format === 'PDF') {
       const iframe = element.querySelector('iframe')
@@ -317,7 +317,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       }
     }
     // 首次定位：有历史位置就回到那里，否则渲染初始章节。
-    // ⚠ kookit 契约（KOOKIT.md §2/§8）：renderTo 只建 iframe + 布局，【不渲染正文】，
+    // ⚠ kookit 契约（kookit.md §2/§8）：renderTo 只建 iframe + 布局，【不渲染正文】，
     //   必须再补一次导航调用（goToChapterIndex(0) / goToPosition）才真正渲染章节；
     //   record() 只算位置不渲染，用它会导致正文空白（v0.1.1 遗留根因）。
     //   harness 验证的成功序列是 renderTo → record() → goToChapterIndex(0)，这里保持同序。
@@ -353,7 +353,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
 
   /**
    * PDF 像素烘焙（rendered 钩子，每页一次）：四主题 profile × 保留色彩/仅亮度，实现 = pdfBake.ts。
-   * kookit 内建烘焙已停用（config isDarkMode 恒 'no'——政策收进适配器，KOOKIT.md §7 改判）。
+   * kookit 内建烘焙已停用（config isDarkMode 恒 'no'——政策收进适配器，kookit.md §7 改判）。
    * DOM 到达 = **三跳**（与 pdfContinuityOverlay 快照同款）：宿主 stage → kookit 外层 iframe
    * （contentDocument）→ 子 iframe `#pdf-iframe-<index>`（contentDocument）→ `#koodoPDFLayer`。
    * ⚠ 页 iframe 不是宿主 DOM 的后代——单跳 querySelector 永远够不到（真机实锤过）。
@@ -700,7 +700,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
       doc.addEventListener('keyup', this.onSelectionGesture)
       // 右键：唯一能拿到"正文内右键"的地方（事件跨不过文档边界）。
       // ⚠ 桌面端**没有** kookit 的 contextmenu 抢占（那两处 preventDefault 都在从未被调用的
-      //   触屏路径里，见 KOOKIT.md §5 #15）→ 这个槽位是我们的。
+      //   触屏路径里，见 kookit.md §5 #15）→ 这个槽位是我们的。
       doc.addEventListener('contextmenu', this.onContextMenu)
     }
   }
@@ -716,7 +716,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
 
   /**
    * 链接点击拦截（Issue #2，2026-11-09）。书内正文 iframe 带 `sandbox="allow-same-origin"`
-   * 且无人处理链接点击——kookit 的链接路径只接在触屏死代码里（KOOKIT.md §5 #15），点击
+   * 且无人处理链接点击——kookit 的链接路径只接在触屏死代码里（kookit.md §5 #15），点击
    * 落到浏览器默认行为：iframe 被导航到「宿主页面相对路径解析出的 URL」→ 正文文档被销毁
    * （白屏）。这里在书文档 capture 阶段拦下所有 `a[href]` 点击，内部链接走适配器跳转语义
    * （`activateLink`），外部链接发 `link-external` 交 UI 开系统浏览器。
@@ -762,7 +762,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 书内链接语义（自持，不依赖 kookit 的 handleLinkJump——那是移动端弹层语义）：
    * - `#id`（同章锚点）→ 当前文档找节点，`goToNode` 滚动；
    * - `file#id` / `file`（跨章）→ `resolveChapter` 解析目标渲染节号，`goToChapterDocIndex`
-   *   跳章（kookit 导航 resolve 时本章 innerHTML 已写完，KOOKIT.md §2），再在**活文档**上
+   *   跳章（kookit 导航 resolve 时本章 innerHTML 已写完，kookit.md §2），再在**活文档**上
    *   `getElementById` 定锚 `goToNode`；锚点缺失落在章首（诚实降级）。
    * - `http(s)://` / `mailto:` → `link-external` 事件（开系统浏览器归 UI）。
    * 解析不到 / 节点缺失一律原地不动（绝不把 iframe 导航走）。
@@ -816,7 +816,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 书文档内的一点 → **宿主视口坐标**（UI 摆放浮层用）。
    *
    * 为什么要**逐层累加**、不能只加一层：文字类的正文 iframe 直接挂在宿主里（一层），
-   * 但 **PDF 的每一页是"顶层 iframe 里再嵌的子 iframe"**（`KOOKIT.md` §5）——
+   * 但 **PDF 的每一页是"顶层 iframe 里再嵌的子 iframe"**（`kookit.md` §5）——
    * 只加一层就少算中间那层偏移。故沿 `frameElement` 链一路累加到宿主文档为止。
    *
    * ⚠ `clientX/clientY` 是**事件所属文档**的视口坐标，**不是宿主坐标**——
@@ -993,7 +993,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 主题/布局自上次打开已变时必须就地改写，否则烘焙判据（PdfRender 读
    * `this.isDarkMode`）、分页几何（读 `this.readerMode`）、页底色全按旧值走。
    * `window.readerMode` 全局随改（构造器同款行为；本环境无消费者，防将来踩）。
-   * 耦合点登记 = KOOKIT.md §5 #16。
+   * 耦合点登记 = kookit.md §5 #16。
    */
   private static mutateRenderConfig(
     render: KookitRendition,
@@ -1019,7 +1019,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 缓存淘汰的销毁：PDF 的 `makePDF` 在 book 对象上挂了 `destroy = () => pdf.destroy()`
    * （pdf.js 文档销毁句柄，worker 侧资源真正回收）；文字类无此句柄 → 断引用交 GC。
    * 不调它只会回到"遗弃实例等 GC"的现行行为——调了是把淘汰做得比现状（每次重开遗弃
-   * 一个已解析实例且从不销毁）更好。耦合点 = KOOKIT.md §5 #16。
+   * 一个已解析实例且从不销毁）更好。耦合点 = kookit.md §5 #16。
    */
   private disposeRender(render: KookitRendition): void {
     try {

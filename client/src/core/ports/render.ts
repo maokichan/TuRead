@@ -1,6 +1,6 @@
 /**
  * IRenderService —— 渲染（端口；适配器：kookit）。
- * 依据：client/docs/CONTRACTS.md §4.1。
+ * 依据：client/docs/contracts.md §4.1。
  * 约束：kookit 依赖 DOM（iframe 渲染）→ 外壳必须提供 DOM 环境（Electron / 浏览器 / WebView）。
  */
 import type { Listener, EventEmitter, Unsubscribe } from './events'
@@ -61,7 +61,7 @@ export interface RenderServiceEvents {
   'context-menu': (request: RenderContextMenuRequest) => void
   /**
    * 点击了某条已渲染的高亮（v0.3.12）—— 即 kookit 的 `handleNoteClick` 回调，
-   * 我们从 `event.target.dataset.key` 取笔记 id（契约见 KOOKIT.md §5 #14）。
+   * 我们从 `event.target.dataset.key` 取笔记 id（契约见 kookit.md §5 #14）。
    * `x`/`y` = 该高亮元素在**宿主视口**里的下沿中点（由适配器量取），供批注面板就近弹在划线旁。
    * 缺省 = 量不到（元素已摘除等），调用方退到安全位。
    */
@@ -107,7 +107,7 @@ export interface IRenderService extends EventEmitter<RenderServiceEvents> {
    *
    * 覆盖的元素集合是「保守但有效」的：字号/行距走 `html,body` + 常见块级元素（书若用相对单位会随之缩放），
    * 段距走 `p` 的下边距。字段缺省 = 该项不注入（尊重书自带排版）。
-   * PDF 无操作（位图，后置像素处理）。可调参数清单见 `STYLE.md` §5.9。
+   * PDF 无操作（位图，后置像素处理）。可调参数清单见 `style.md` §5.9。
    */
   applyTypography(typography: ReaderTypography): Promise<void>
   /**

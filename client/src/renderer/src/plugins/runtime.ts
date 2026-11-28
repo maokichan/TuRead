@@ -1,5 +1,5 @@
 /**
- * 插件运行时（渲染层外壳模块）—— 契约 = `client/plugins/PLUGINS.md`（v2），功能 = FEATURES §13。
+ * 插件运行时（渲染层外壳模块）—— 契约 = `client/plugins/plugins.md`（v2），功能 = FEATURES §13。
  *
  * 与 `roomSession` / `logStore` 同一先例：**模块级单例 + 订阅**（不进 ServiceContainer、
  * 不进 React Context）。v2 沙箱模型下本模块只管**清单与注册表**：
@@ -188,7 +188,7 @@ export async function reloadPlugin(container: ServiceContainer, id: string): Pro
 }
 
 /**
- * 设置页卸载（PLUGINS.md §4）：文件删除在主进程（目录围栏）；数据清理在这——启用清单摘除
+ * 设置页卸载（plugins.md §4）：文件删除在主进程（目录围栏）；数据清理在这——启用清单摘除
  * 该件（卸载隐含禁用）、`plugin:<id>` 与 `plugin-secret:<id>:*` 走 store
  * （v2 起有按前缀删键原语，v1 的「密文清不掉」偏差已补齐）。卸载即全量重载（同启停口径）。
  */
@@ -210,7 +210,7 @@ export async function uninstallPlugin(container: ServiceContainer, id: string): 
 }
 
 /**
- * 设置页安装（生命周期，PLUGINS.md §4）：唯一产品获取管道 = 本地 zip 导入。对话框收在主进程
+ * 设置页安装（生命周期，plugins.md §4）：唯一产品获取管道 = 本地 zip 导入。对话框收在主进程
  * （渲染层零参数零路径，同信任边界）。取消静默返回；成功全量重载（同启停口径）；
  * 失败可见不静默（错误原样交调用方展示，不重载）。
  */

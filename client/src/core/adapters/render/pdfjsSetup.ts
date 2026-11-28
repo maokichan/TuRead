@@ -2,7 +2,7 @@
  * pdf.js 注入模块（渲染进程侧）。
  *
  * 为什么需要：kookit vendor 单文件的 PDF 渲染依赖外部全局 `window.pdfjsLib`
- * （pdf.js，见 client/docs/KOOKIT.md §7/§8.1），且 kookit 在【模块顶层】
+ * （pdf.js，见 client/docs/kookit.md §7/§8.1），且 kookit 在【模块顶层】
  * `const pdfjsLib = window.pdfjsLib` 捕获 —— 因此 pdfjs 必须在 kookit vendor
  * 模块求值【之前】注入。
  *

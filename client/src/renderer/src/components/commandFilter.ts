@@ -1,5 +1,5 @@
 /**
- * 命令面板的检索纯函数（2026-10-24，FEATURES.md §14）：query 对 label 做
+ * 命令面板的检索纯函数（2026-10-24，interactions.md §14）：query 对 label 做
  * 大小写不敏感的**子串**匹配；空查询（含纯空白）= 全量。
  * 住在纯 `.ts`：测试工程不设 jsx（`tsconfig.test.json` 不能 import `.tsx`）。
  */

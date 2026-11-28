@@ -1,9 +1,9 @@
 # TuRead 共同架构
 
 > 本文只保留**跨端共同**的内容：书籍标定模型 + 仓库布局。各端专属架构见各自 docs：
-> client 分层/术语/平台/插件 → [`client/docs/ARCHITECTURE.md`](../client/docs/ARCHITECTURE.md)；client 契约 → [`client/docs/CONTRACTS.md`](../client/docs/CONTRACTS.md)；
-> server 模块/通讯模型 → [`server/docs/ARCHITECTURE.md`](../server/docs/ARCHITECTURE.md)；REST/WS 接口与转发规范 → [`server/docs/API.md`](../server/docs/API.md)；
-> 配置与运维 → [`server/docs/OPS.md`](../server/docs/OPS.md)；待办 → 唯一待办清单。
+> client 分层/术语/平台/插件 → [`client/docs/architecture.md`](../client/docs/architecture.md)；client 契约 → [`client/docs/contracts.md`](../client/docs/contracts.md)；
+> server 模块/通讯模型 → [`server/docs/architecture.md`](../server/docs/architecture.md)；REST/WS 接口与转发规范 → [`server/docs/api.md`](../server/docs/api.md)；
+> 配置与运维 → [`server/docs/operations.md`](../server/docs/operations.md)；待办 → 唯一待办清单。
 
 ## 1. 书籍身份（Work / Edition 两层模型）
 
@@ -20,7 +20,7 @@
 
 > 区分要点：**标准化产出身份（Work 层）；标定比对身份（Edition 层）**。此前"书籍标定"一词兼指两层模型，易与"标准化"混淆，故收窄为比对动作。
 > **客户端现状（ 更新）**：本地书库的身份分层已建模就位 —— **`works` 表 + `editions.work_id`**
-> （[`client/docs/DATA_MODEL.md`](../client/docs/DATA_MODEL.md) §2 v3），但**只留接口、不做完整标准化**（ 用户批复 D11/F9：
+> （[`client/docs/data-model.md`](../client/docs/data-model.md) §2 v3），但**只留接口、不做完整标准化**（ 用户批复 D11/F9：
 > 本次至少要让 Work 身份**可写**，因为"阅读时间按 work 汇总"依赖它；现状旧 `work_protocol/work_code`
 > 是死列）。本地书库的**内容身份 = `editions` 的指纹键**（全局唯一），**笔记与阅读状态挂 edition**。
 > 标准化入口（房间功能内的手填 ISBN / 远期 OCR）仍后置。
@@ -38,7 +38,7 @@
 **单仓库（monorepo）**：[`client/`](../client) / [`server/`](../server) / [`kookit/`](../kookit)（submodule）/ `docs/` 同仓；[`server/`](../server) 为**独立 Go module**（依赖全部内置，不依赖 client），随时可零成本拆出独立仓库。
 
 **暂不分仓库**，理由：
-- **契约先行需要跨端原子提交**：改协议 = 同一 commit 同时改 [`client/docs/CONTRACTS.md`](../client/docs/CONTRACTS.md) 与 [`server/docs/API.md`](../server/docs/API.md)，单仓库最顺；分仓后跨端改动 = 两仓库两次提交 + 版本对齐（tag 配对），对当前阶段是负担
+- **契约先行需要跨端原子提交**：改协议 = 同一 commit 同时改 [`client/docs/contracts.md`](../client/docs/contracts.md) 与 [`server/docs/api.md`](../server/docs/api.md)，单仓库最顺；分仓后跨端改动 = 两仓库两次提交 + 版本对齐（tag 配对），对当前阶段是负担
 - 规模小（两人/单人开发），无独立 CI / 团队 / 访问权限需求
 - 拆分零成本且可随时做：无跨仓库引用，拷贝 [`server/`](../server) 或 git subtree 即拆
 

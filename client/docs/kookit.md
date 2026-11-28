@@ -7,7 +7,7 @@
 
 > 归属：**client 专属**。基于 [`kookit/`](../../kookit) 子模块源码逆向整理：kookit 在做什么、该怎么用、违反什么会翻车。
 > 版本基线：kookit HEAD `6e18465`；产物 [`client/src/vendor/kookit.esm.js`](../src/vendor/kookit.esm.js)（单文件 ESM，
-> 构建配置 [`kookit/rollup.turead.config.mjs`](../../kookit/rollup.turead.config.mjs)，不受 kookit 版本控制）。
+> 构建配置目前依赖未纳入版本控制的本机文件，干净检出不可直接复现；收编属于工程待办）。
 > 验证工具：[`client/scripts/kookit-harness/`](../scripts/kookit-harness)（§8）。历史定位过程见 git log，本文只记**当前事实**。
 
 ## 1. 一句话模型
@@ -77,7 +77,7 @@ GeneralRender (GeneralRender.ts，事件基类)
 > **术语 · 宿主容器**：阅读视图中承载 kookit 渲染 iframe 的滚动容器。本项目实现 = 带
 > 硬编码 `id="page-area"` 的元素（`#page-area`，CSS 类 `.reader-stage`）。下文坑 §5.1/§5.8/§5.9/§5.10
 > 中涉及的「宿主容器」均指它；「宿主页面」则指承载 kookit 的应用页面（CSP / 全局对象注入，见坑 §5.3/§5.5）。
-> 术语锚点见 [`RENDER_INTERFACE.md`](RENDER_INTERFACE.md) §2；位置语义概念名 =「定位系统」（[`CONTRACTS.md`](CONTRACTS.md) §2.1）。
+> 术语锚点见 [`render-interface.md`](render-interface.md) §2；位置语义概念名 =「定位系统」（[定位契约](contracts.md) §2）。
 
 1. **`getDocument()` 硬编码 `document.getElementById("page-area")`**（GeneralRender.ts:582；
    PdfRender 侧同款硬编码在 `getSubDocument`/`getSubIframe`，PdfRender.ts:760/777）——
@@ -105,7 +105,7 @@ GeneralRender (GeneralRender.ts，事件基类)
     另：无头隐藏窗口（show:false）会把 smooth scroll 推迟 ~2s 才执行。
 11. **`record()` 有动画等待**：`animation !== "none" && isMobile !== "yes"` 时 sleep(1000)。
 12. **`getPosition()` 的数值字段是 string**（`tempLocation` 原样返回）——域层一律经
-    `normalizeLocation` 归一为 number（[CONTRACTS](CONTRACTS.md) §2.1）。
+    `normalizeLocation` 归一为 number（[定位契约](contracts.md) §2）。
 13. **`rendered` 事件的载荷不可靠**（ 逆向 + `note` 探针实测，坑「静默型」）：
     - **文字类（`GeneralRender`，EPUB/MOBI/AZW3/AZW/TXT/MD/FB2/DOCX/HTML 全走它）**：
       `this.trigger("rendered")` —— **不带任何参数**（多处，如 goToChapter 尾、next/prev 尾）；
@@ -167,12 +167,12 @@ GeneralRender (GeneralRender.ts，事件基类)
   —— `count` = 可见滚动块序号；`page` = 分页模式页码（scroll 模式为空串）；
   `percentage` = 按 chapterDoc `text.size` 加权的累计比例；`text` = 可见块前 200 字。
 - `getProgress()` = `progressInfo()`（按 readerMode 算 totalPage/currentPage）+ percentage。
-- **域层语义与比较规则以定位系统为权威**：[`CONTRACTS.md`](CONTRACTS.md) §2.1 + `core/domain/location.ts`。
+- **域层语义与比较规则以定位系统为权威**：[定位契约](contracts.md) §2 + `core/domain/location.ts`。
   本节只描述 kookit 侧行为，消费方不要基于本节自行造比较逻辑。
 
 ## 7. 我们的使用（KookitRenderAdapter）
 
-[`client/src/core/adapters/render/kookitRenderAdapter.ts`](../src/core/adapters/render/kookitRenderAdapter.ts)（行为细则见 [`RENDER_INTERFACE.md`](RENDER_INTERFACE.md)）：
+[`client/src/core/adapters/render/kookitRenderAdapter.ts`](../src/core/adapters/render/kookitRenderAdapter.ts)（行为细则见 [`render-interface.md`](render-interface.md)）：
 
 - **vendor 动态加载**：`open()` 先 `ensurePdfjs()`（`import('pdfjs-dist')` 挂全局）再
   `import('@vendor/kookit.esm')` —— 不能静态 import（坑 §5.5）。
@@ -200,8 +200,8 @@ GeneralRender (GeneralRender.ts，事件基类)
   重挂；mousedown/click ≤5px 拖选守卫同 §5 #14 口径），自持跳转语义（`activateLink`）：
   同章 `#锚点` → `goToNode`；跨章 `file#锚点` → `resolveChapter`（⚠ 内部**不剥 `#` 片段**，
   必须传 `href.split('#')[0]`）→ `goToChapterDocIndex` → 活文档 `getElementById` → `goToNode`；
-  外链发 `link-external` 事件（[RENDER_INTERFACE](RENDER_INTERFACE.md) §4）。引擎新入黑盒声明：`resolveChapter`/
-  `goToNode`（`kookit.esm.d.ts`）。回归探针 = `TUREAD_DEV_PROBE=link`（[TESTING.md](../../docs/TESTING.md)）。
+  外链发 `link-external` 事件（[RENDER_INTERFACE](render-interface.md) §4）。引擎新入黑盒声明：`resolveChapter`/
+  `goToNode`（`kookit.esm.d.ts`）。回归探针 = `TUREAD_DEV_PROBE=link`（[testing.md](../../docs/testing.md)）。
   PDF 位图无 HTML 链接不挂；MOBI `kindle:` 链接不在语义内（点击原地不动，不再白屏）。
 - **滚动位置补录（v0.1.7）**：`renderTo` 在宿主容器上挂 `scroll` 监听，停稳 400ms 后补一次 `record()`
   并上报 `location-changed` —— 即坑 §5.10 的消费侧义务落到了适配器里（文字类手动滚动此前不留任何位置痕迹）。

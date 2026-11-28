@@ -1,6 +1,6 @@
 # 样式样张（style gallery）
 
-渲染层风格基线[`client/docs/STYLE.md`](../../docs/STYLE.md)的**可视化基准**：不启动 Electron，
+渲染层风格基线[`client/docs/style.md`](../../docs/style.md)的**可视化基准**：不启动 Electron，
 在浏览器里确认 token / 字号 / 中文排版 / 各组件状态的效果。
 
 ## 用法
@@ -21,7 +21,7 @@ npm run typecheck:preview
 | `import { BookRow } from '@renderer/components/BookRow'` | 复制组件 JSX 到样张里 |
 | mock 数据 + `noop` 回调 | 复制业务逻辑 / 状态机 |
 
-理由：手写静态样张写起来最快，但**会与产品漂移**——一旦漂移，[`STYLE.md`](../../docs/STYLE.md) §8 的断言就失去意义。
+理由：手写静态样张写起来最快，但**会与产品漂移**——一旦漂移，[`style.md`](../../docs/style.md) §8 的断言就失去意义。
 本目录的代价是每个组件需要一份 mock props（`components/*` 是纯 props，成本很低）。
 
 ## 两道自检（**改数据层 / 组件 props 后必跑**）
@@ -29,7 +29,7 @@ npm run typecheck:preview
 > 起因（）：`npm run style` 曾**整页黑屏**很久没人发现 —— 黑屏不是"样式不对"，是**页面没了**：
 > v0.4.0 把 `BookRecord` 拆成 `EditionRecord` + `ReadingState`，样张没跟着走，
 > `LibraryToolbar` 的必填 prop `crumbs` 缺失 → 渲染期 `crumbs.map` 抛错 → React 卸掉整棵树，
-> 只剩 body 的 `--bg`（一片黑）。而样张是 [`STYLE.md`](../../docs/STYLE.md) §8.0 的"效果确认第一手段"，基线因此瞎了一半。
+> 只剩 body 的 `--bg`（一片黑）。而样张是 [样式验收](../../docs/style/acceptance.md) §8.0 的"效果确认第一手段"，基线因此瞎了一半。
 
 ```bash
 cd client

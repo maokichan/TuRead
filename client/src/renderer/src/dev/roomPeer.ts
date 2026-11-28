@@ -83,7 +83,7 @@ export function runRoomPeer(container: ServiceContainer, host: FeatureHost): voi
           say(`導入失敗（將以無書成員加入）：${(err as Error).message}`)
         }
       } else {
-        say('未給 TUREAD_DEV_BOOK → 以**無書成員**加入（伺服器允許，見 API.md「room.join」）')
+        say('未給 TUREAD_DEV_BOOK → 以**無書成員**加入（伺服器允許，見 api.md「room.join」）')
       }
 
       // ④ 进房（标定）；书不匹配时按服务端的"无书成员"路径重试

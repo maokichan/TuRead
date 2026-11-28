@@ -6,7 +6,7 @@
  * ② 往目标书库加一条**收录（holding）**——"同一本书登记进多个库"不产生两份数据。
  *
  * `importBook` 是导入**用例**：编排 `IBookIdentityService`（指纹+元数据）与 `ILibraryStore`（持久化）；
- * OCR 提 ISBN 是可插拔步骤（候选 `IOcrService`，v1 未定，见 TODO.md）。
+ * OCR 提 ISBN 是可插拔步骤（候选 `IOcrService`，v1 未定，见 todo.md）。
  */
 import type { IBookIdentityService } from '@core/ports/identity'
 import type { ILibraryStore } from '@core/ports/store'

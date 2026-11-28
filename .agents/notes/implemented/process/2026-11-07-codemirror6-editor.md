@@ -27,7 +27,7 @@ DOM→Markdown 往返有损。用户裁定 md 看齐 Obsidian：**实时渲染**
   半成品。
 - **保持三孤岛现状**（textarea/只读预览/失焦 WYSIWYG）：输在用户的硬需求（及时渲染）
   未满足。
-- **vendor 容器化**：否——vendor 是 AGPL kookit 子模块黑盒化特例（[KOOKIT.md](../../../../client/docs/KOOKIT.md) 可替换性
+- **vendor 容器化**：否——vendor 是 AGPL kookit 子模块黑盒化特例（[kookit.md](../../../../client/docs/kookit.md) 可替换性
   决策）；MIT 的 npm 包走 pdfjs-dist/three 同款「dependencies + 直接 import + Vite 打
   进渲染 bundle」路径，无黑盒诉求。
 

@@ -6,7 +6,7 @@ Status: implemented
 > （「官方独占 = 不防恶意只防误用」→ **防恶意**）；分发形态（手动安装 / GitHub Release /
 > 无自动更新）只继承、不取代
 > [implemented/product/2026-11-10-plugin-lifecycle](../product/2026-11-10-plugin-lifecycle.md)。
-> 现状权威 = [`client/plugins/PLUGINS.md`](../../../../client/plugins/PLUGINS.md)（v2 重写）。
+> 现状权威 = [`client/plugins/plugins.md`](../../../../client/plugins/plugins.md)（v2 重写）。
 
 ## Problem
 
