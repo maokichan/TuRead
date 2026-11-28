@@ -14,7 +14,7 @@
 > **子树入口**：进入 [`docs/`](docs)、[`client/`](client) 或 [`ops/`](ops/AGENTS.md)（仓库门控：守卫链 / 路径红线 /
 > 跟踪声明）工作前，先读该子树自己的 `AGENTS.md`（只放该域的地图与增量红线，全局内容不重复）。
 
-1. [`todo.md`](todo.md) —— 唯一待办清单，区分待修与暂缓；接手时按现象、源码落点与完成条件恢复上下文
+1. [`todo.md`](todo.md) —— 实施待办；暂缓的 PDF 页内落点单独见 [问题文档](docs/pdf-position-recovery.md)，不在待办重复登记
 2. [`docs/direction.md`](docs/direction.md) —— 产品方向（批次的先验；条款改动须用户明示）
 3. [`client/docs/contracts.md`](client/docs/contracts.md) —— 契约（领域类型 / 定位系统 §2 / 锚点 / [ports](client/docs/contracts/ports.md)）；插件归 [`plugins.md`](client/plugins/plugins.md)
 4. [`client/docs/data-model.md`](client/docs/data-model.md) —— 数据建模（全局 SQLite 单库）

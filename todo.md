@@ -174,8 +174,6 @@
 
 ## 挂起（已登记，不阻塞实施）
 
-- [ ] **暂缓：PDF 缩放后的页内落点恢复（待用户恢复安排）**：scroll 模式在中间页下移约 500px，再从 100% 调到 200%，落点回到页顶；目标是保持同一内容区域。定位 [参数编排](client/src/renderer/src/features/ReaderFeature/index.tsx) 的几何变化前捕获、[尺寸同步](client/src/renderer/src/features/ReaderFeature/usePdfLayoutSync.ts) 的再次捕获，以及 [适配器](client/src/core/adapters/render/kookitRenderAdapter.ts) 的 `captureScrollAnchor`／`pendingInPageOffset`／`restoreInPageOffset`；这些是排查入口，根因未确认。完成条件按 [位置复验方法](docs/testing.md)：缩放、窗口 resize 与重开后保持同页内容区域，实际页内相对坐标正确。仅此项暂缓，不包含切布局回封面、目录宽度或映射库缺失判定。
-
 F3 孤儿 edition 的清理动作 · F5「全部书」顶层视角 · F6「导出库包」 · F10 Pro 功能边界 ·
 F11 同库多路径的收录键（`holdings` 键 = `(library_id, edition_id)`，同库同内容两路径只留一条；候选 = 键放宽含 path） ·
 F12 迁移器两条口径（① `reading_state` 合并判据 `lastReadAt ?? 0`：无时间戳压不过带时间戳的——候选视为最新；② 同指纹两行被 `INSERT OR IGNORE` 静默丢一条——候选记日志/`meta`）。详见 [`client/docs/data-model.md`](client/docs/data-model.md) §6.4。

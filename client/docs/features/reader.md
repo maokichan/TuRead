@@ -40,7 +40,8 @@
 `.reader-paper--scrollx` 横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷
 `getFixedPageAspect()` 折算。**位置恢复链路**：`changeParams`／尺寸观察点调用 `captureScrollAnchor`，close 保留
 页内位移；`renderTo` 按 lastLocation 定位，页级不符时按章号兜底，再由 `restoreInPageOffset` 回放位移。
-该链路的存在不保证恢复正确；已知缺陷与暂缓边界归唯一待办，页级与页内的验证分别按测试口径执行。参数分组 =
+该链路的存在不保证恢复正确；页内恢复的暂缓边界与排查入口见 [问题文档](../../../docs/pdf-position-recovery.md)，
+其他待修缺陷归待办，页级与页内分别按测试口径验证。参数分组 =
 `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
 內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit 渲染实现，不凭扩展名编造）。
 
