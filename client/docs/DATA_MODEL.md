@@ -58,7 +58,7 @@ config.json         // 极小（D1+D9 推论）：库注册表进库、当前库
 | `editions` | 全局唯一键 = 指纹（采样哈希 `md5-sample3-v1`，[`src/core/adapters/identity/fingerprint.ts`](../src/core/adapters/identity/fingerprint.ts)）；两类误差与"不做自动合并"的取舍见 §4.2 注 2 |
 | `libraries` | `mode` 语义见 §1 代码块（术语 §6.2） |
 | `containers` | 单亲树 + 不变量见 §3.4 |
-| `holdings` | 同库同版只收录一次；`missing` = **来源缺失——删的是可见性不是数据**（笔记/阅读状态不动，文件回来自动重现）；`parent_path` 写入时规范化 |
+| `holdings` | 同库同版只收录一次；`missing` = **确认来源缺失——改变可见性，不删用户数据**；文件回来恢复。目录离线／遍历失败不构成缺失证据。同指纹移动保留 edition 与笔记进度，仅更新有效收录路径；`parent_path` 写入时规范化 |
 | `notes` | `excerpt` = `quote.exact` 的投影（**锚点证据，非笔记内容**，§3.1.1 ①）；`anchor_key` = Fragment 串**逐字节原样存**；`color`/`mark_style` = 语义名非字面量；批注内容只住 `body`（原生 Markdown，笔记 v3） |
 | `reading_state` | `total_read_ms` 唯一写入口 = `appendReadingSession`（同事务累加）；"按 work 汇总"是**查询口径**（D4） |
 | `reading_sessions` | 阅读时间口径见下注 |

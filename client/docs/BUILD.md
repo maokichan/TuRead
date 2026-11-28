@@ -8,7 +8,7 @@
 ## 范围与形态
 
 - **只出 64 位 Windows**，形态 = **免安装便携版**（NSIS 暂不出，配置块保留备用）。
-- 产物落 `client/release/`（gitignored，不进仓库）；仓库里最新已打包 = v0.2.8 便携版。
+- 产物落 `client/release/`（gitignored，不进仓库）；当前已发行便携版 = v0.2.9，后续提交不自动进入既有产物。
 - **插件不随包**（用户 裁定：官方插件手动安装）：发行物内无 plugins；官方插件经
   GitHub Release 分发 zip，用户在设置页「安裝插件…」导入（[`PLUGINS.md`](../plugins/PLUGINS.md) §4）。
 

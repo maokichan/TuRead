@@ -6,7 +6,7 @@
 > 本文只写**现行规则**；修订史与决策过程随版本管理（git tag / 提交信息），不入本文。
 > 结构：本文 = 定性 + 原则 + **索引** + 禁区（红线级内容留守）；细则按 § 拆入 [`style/`](style) 子页
 > （**原 § 编号全部保留**——其他文档引用「STYLE §5.8」这类写法依然可解析）。
-> 冲突裁决顺序：本文 > [`client/docs/FEATURES.md`](FEATURES.md)（功能划分）> 组件内注释。改本文 = 契约先行，同 commit 更新。
+> 权威按职能：接口与定位语义归 [`CONTRACTS.md`](CONTRACTS.md)，交互归 [`FEATURES.md`](FEATURES.md)，视觉归本文；实现注释不得推翻正式裁决。改视觉规则须连动实现，未落地状态归唯一待办。
 > 登记位置：仓库根 [`AGENTS.md`](AGENTS.md) 阅读顺序表；红线「渲染层开发先读本文」。
 
 ---
@@ -38,7 +38,7 @@
 | **卡片**（card / surface） | 浮在底面上的功能界面（书库/阅读/笔记/房间/设置五张）。统一卡面 = `--radius-panel` + 1px 边；卡面分档：书库/笔记/房间/设置 = 桌色面 + `--shadow-panel`，**阅读双卡 = 底板本色、无阴影**（用户定：地位平等、平压底板，卡下不得有影线）；阅读器的"纸"由阅读器自持。 |
 | **elevation** | 卡与卡的上下关系。阅读态**无叠置**（下层书库存活但不可见，批1.15）；菜单/弹窗/命令面板走 [tokens](style/tokens.md) 页 §3.5 的浮层档位，不算卡片层。 |
 | **scrim** | 进出场瞬态的压暗遮罩（`--overlay-dim`，只活在"暗场浮现"的一瞬），同时挡住下层交互。 |
-| **卡片本地工具** | 卡片只持自己的语境工具；**搜索不住卡内**（搜索回底面顶条带，全局生命周期、按激活域分流，[`client/src/renderer/src/features/chromeSearchBus.ts`](../src/renderer/src/features/chromeSearchBus.ts)）；全局键盘路径 = 命令面板。底面全局件 = 窗控（含**全屏切换键**——窗口级动作直达，语义同 F11 意图但不经阅读器语义、点按即切换，图标随状态换）、**后退/前进**（恒在——职能按域分流，书库域 = 层级历史，未接历史机构的域恒禁用）、**全局搜索框**（无绑定域 = 禁用 + 域占位）。**阅读标签条住侧栏**（[`client/src/renderer/src/components/TagRail.tsx`](../src/renderer/src/components/TagRail.tsx)，用户定：功能组件之下、分界线之下，窄格首字 + 悬停揭示全题，见 [style/components-shell.md](style/components-shell.md) §5.2 ⑦），不住顶栏。 |
+| **卡片本地工具** | 卡片只持自己的语境工具；**搜索不住卡内**（搜索回底面顶条带，全局生命周期、按激活域分流，[`client/src/renderer/src/features/chromeSearchBus.ts`](../src/renderer/src/features/chromeSearchBus.ts)）；全局键盘路径 = 命令面板。底面全局件 = 窗控（含**全屏切换键**——窗口级动作直达，语义同 F11 意图但不经阅读器语义、点按即切换，图标随状态换）、**后退/前进**（恒在——职能按域分流，书库域 = 层级历史，阅读域 = 主动跳转历史，尚无历史机构的域禁用）、**全局搜索框**（无绑定域 = 禁用 + 域占位）。**阅读标签条住侧栏**（[`client/src/renderer/src/components/TagRail.tsx`](../src/renderer/src/components/TagRail.tsx)，用户定：功能组件之下、分界线之下，窄格首字 + 悬停揭示全题，见 [style/components-shell.md](style/components-shell.md) §5.2 ⑦），不住顶栏。 |
 
 ## 2. 五条原则（冲突时按序裁决）
 

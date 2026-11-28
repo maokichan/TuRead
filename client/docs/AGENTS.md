@@ -2,13 +2,13 @@
 
 > 本目录文档群的**分工与维护规则**。读序（何时读哪个）在上一级子树入口；
 > 全局红线在仓库根 `AGENTS.md`。全部文档挂 [`ops/scripts/docGuard.mjs`](../../ops/scripts/docGuard.mjs) 行数门控
-> （入口类 80 硬上限，其余统一 800）。
+> （本入口 80 硬上限，其余默认 300；各入口的具体上限以守卫登记表为准）。
 
 ## 分工与裁决顺序
 
 | 文档 | 承载 | 不承载 |
 |---|---|---|
-| [`CONTRACTS.md`](CONTRACTS.md) | **契约总纲**：分层模型与依赖规则、定位系统语义权威（三级角色/零位置/时序约束）、锚点分层语义、待定/明确排除、子页索引 +[`contracts/`](contracts)四子页（[domain-types](contracts/domain-types.md) / [ports](contracts/ports.md) / [services-container](contracts/services-container.md) / plugin-contract——形状密集域，类型与接口形状指认代码路径） | 接口签名现值（= [`src/core/ports/`](../src/core/ports)、[`src/core/domain/types.ts`](../src/core/domain/types.ts)）；实现细节；UI 语义 |
+| [`CONTRACTS.md`](CONTRACTS.md) | **契约总纲**：分层与依赖、定位系统、锚点、待定／明确排除；[`contracts/`](contracts) 三子页 = [domain-types](contracts/domain-types.md) / [ports](contracts/ports.md) / [services-container](contracts/services-container.md)。插件规范归插件子树 | 接口签名现值（= [`src/core/ports/`](../src/core/ports)、[`src/core/domain/types.ts`](../src/core/domain/types.ts)）；实现细节；UI 语义 |
 | [`DATA_MODEL.md`](DATA_MODEL.md) | 数据建模：表清单与代码说不出的语义、schema 迁移规则、数据口径（DDL 权威 = `sqliteStore.ts` 的 SCHEMA_SQL） | 访问路径（归 [ARCHITECTURE](ARCHITECTURE.md)）；DDL 现值复读 |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 六边形架构的 client 侧细化：分层、依赖方向、跨域缝合件 | 具体接口（归 [CONTRACTS](CONTRACTS.md)） |
 | [`KOOKIT.md`](KOOKIT.md) / [`RENDER_INTERFACE.md`](RENDER_INTERFACE.md) | 渲染引擎逆向事实与适配器接口 | 阅读交互语义（归 [FEATURES](FEATURES.md)） |

@@ -73,7 +73,7 @@
 - **阅读页的"桌"与"纸的边"（四套主题各一组）**：桌色 = `--bg`（底板本色，阅读层平压底板；`--desk-bg` 现役 = 功能卡桌色面与目录遮罩垫底）+ `--page-edge`（纸的 1px 边）。
   **内容与背景靠颜色区分**——纸比桌亮一档，纸再有边线；不用阴影/圆角。新增取向时这两项随整套 token 一起复制。
 - **阅读页布局尺寸 + 视图列宽（同一处登记 = `styles.css` `:root`，避免多处硬编码漂移）**：
-  `--sidebar-w`（侧边栏宽度，AppShell 与内嵌目录几何共用）、`--read-width`（正文列宽，由「设置」写到
+  `--sidebar-w`（侧边栏宽度，AppShell 与内嵌目录几何共用）、`--read-width`（正文列宽，由阅读参数写到
   documentElement）、`--page-pad-x`（**纸内边距**，由适配器注入 `body{padding-inline}`）、
   `--rail-panel-w`（内嵌目录与右卡**共用**的固定宽度 → "同宽"）、`--rail-panel-h`（高度上限）、
   `--rail-gap`（卡与纸/卡与卡之间必留的缝）、`--slot-w`（卡片页槽位宽 = `--rail-panel-w + --rail-gap`；
@@ -82,10 +82,10 @@
   `--tag-flyout-max-w`（标签揭示胶囊宽度上限，shell 页 §5.2 ⑦）、
   `--toc-press-ink` / `--toc-press-hi` / `--toc-press-lo`（目录压印字与两道边缘阴影，四主题各给）、
   `--scrim-blur`（聚焦舞台景深幕模糊半径，功能总纲 §10）、
-  `--page-w`（纸宽的生效值，**唯一定义处**：`min(用户档位, 100vw − 侧边栏 − 2×inset − 2×(挂件 + 缝))`，
-  全固定 token、锚定视口——**让位的是纸、不是线**；⚠ 算式必须含 `--sidebar-w`，
-  挂件从侧边栏右缘起算，少算会压纸。[`client/src/renderer/src/AppShell.tsx`](../../src/renderer/src/AppShell.tsx) 的 `.reader-stage` 与
-  [`client/src/renderer/src/components/NoteComposer.tsx`](../../src/renderer/src/components/NoteComposer.tsx)（宽 = 它的 0.9）**都读这一个值**，不许各自再算）、
+  `--page-w`（纸宽的生效值，保持单一计算来源；自由纸宽与 PDF 缩放的空间规则归
+  [阅读器细则](components-reader.md) §5.8，不再以左右工具永久让位算式作为规范。
+  渲染内容宽度与可视正文宽度须区分；[批注输入栏](../../src/renderer/src/components/NoteComposer.tsx)
+  按可视正文宽度取 0.9，超宽 PDF 下仍完整可操作，不能在组件内另造相互矛盾的几何算法）、
   `--toc-veil-rest`（参数面/聊天行静息遮罩不透明度，越大越淡）、
   `--note-col-w`（笔记管理列宽，见 [notes](../features/notes.md) 页 §5.10）。
   ⚠ **面板宽度与位置一律不由 `--read-width` 派生**（线的长度不许是纸的函数）；

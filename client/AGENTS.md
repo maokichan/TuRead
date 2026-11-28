@@ -14,7 +14,7 @@
 
 ## [client/docs](docs) 导航（读序按需）
 
-1. [`docs/CONTRACTS.md`](docs/CONTRACTS.md) —— **契约总纲**：领域类型、定位系统（§2.1）、锚点、[ports](docs/contracts/ports.md)、插件（§9）。
+1. [`docs/CONTRACTS.md`](docs/CONTRACTS.md) —— **契约总纲**：领域类型、定位系统（§2）、锚点、[ports](docs/contracts/ports.md)；插件规范归 [`plugins/PLUGINS.md`](plugins/PLUGINS.md)。
 2. [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) —— 数据建模（全局 SQLite 单库；schema 迁移规则）。
 3. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) —— 六边形架构的 client 侧细化。
 4. [`docs/KOOKIT.md`](docs/KOOKIT.md) + [`docs/RENDER_INTERFACE.md`](docs/RENDER_INTERFACE.md) ——
