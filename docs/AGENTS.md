@@ -12,6 +12,7 @@
 3. [`architecture.md`](architecture.md) —— 顶层架构（三端关系、数据流；刻意保持轻）。
 4. [documentation.md](documentation.md) —— 全项目文档维护、命名、引用与对表规则。
 5. [pdf-position-recovery.md](pdf-position-recovery.md) —— PDF 页内位置恢复问题：暂缓边界、复现、源码定位与完成条件。
+6. [agent-tooling.md](agent-tooling.md) —— 本地 agent 工具链（Serena 语义检索 MCP）的配置、用法与交接边界。
 
 [`prototypes/`](prototypes) = 交互原型（**不进产品构建**；本地静态服务器打开，ESM 不走 file://）：
 `toc-final-home.html` = 内嵌目录 + 权重模型样张（批1.20）。
