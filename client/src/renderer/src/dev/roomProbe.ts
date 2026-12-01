@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.room",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks a bounded real-server room creation, identity, chat and history scenario.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-room",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头探针：**房间同步对真实 server 的链路验证**（2026-09-17，v0.4.3 随聊天室落地）。
  *
@@ -42,7 +60,7 @@ const DEFAULT_SERVER = 'http://127.0.0.1:8080'
 const PROBE_NICK = 'probe'
 
 export function runRoomProbe(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'room' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   void (async () => {

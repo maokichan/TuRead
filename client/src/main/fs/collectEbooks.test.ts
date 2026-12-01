@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.collect-ebooks",
+  "kind": "regression",
+  "target": [
+    "client/src/main/fs/collectEbooks.ts"
+  ],
+  "proves": "临时文件系统目录遍历、完整性与排序规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * collectEbooks 单测 —— 目录遍历的**完整性语义**（委托 R5：截断/不可读 ≠ 全部删除）。
  * 真实临时目录夹具（node:fs），不依赖 Electron；junction 模拟"读不动的子目录"。

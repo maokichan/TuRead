@@ -37,6 +37,7 @@ const bridge: TureadBridge = {
   // 剪贴板（2026-09-16）：**具名方法**（不是让渲染层拿泛化 invoke 随便打通道）——
   // 笔记管理的「複製批註」用；通道白名单化的第一步，方向见 TODO「IPC 桥信任边界过宽」
   writeClipboardText: (text) => ipcRenderer.invoke(IPC.clipboardWriteText, text) as Promise<void>,
+  development: process.argv.includes('--turead-development'),
   devBook,
   devProbe,
   devServer,

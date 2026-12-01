@@ -4,8 +4,7 @@
  * （ports/usecases，见 core/container.ts），它此前只住在 React 闭包里（AppShell useMemo），
  * 控制台够不到——调试只能 CDP 刨 DOM / 坐标点击 / 翻 fileLog。
  *
- * 门控（用户裁定：仅开发态挂载）：`window.turead.devBook || devProbe` 在场才挂
- * （与 main 探针态同一「开发态」定义，argv 被动形态）——打包产物永不挂载，安全面零增量。
+ * 门控：仅主进程确认的未打包开发窗口挂载，普通开发启动也可查询；打包产物不挂载。
  * 动作全部复用真实管线：导入走 ImportQueue（网格刷新事件照发，不绕过）、主题走
  * patchSetting + applyDataThemeResolved（与 SettingsFeature 同口径）——不开任何产品内
  * 不存在的捷径，调试看到的路径就是用户路径。
@@ -17,18 +16,23 @@ import { applyDataThemeResolved } from '../components/themeTransition'
 import { getLogs } from '../features/logStore'
 import { readerParamsBus } from '../features/readerParamsBus'
 import type { TureadDevBridge } from './debugBridgeTypes'
+import type { DevUiState } from './debugBridgeTypes'
+import { PROBE_DEFINITIONS, PROBE_RESULT_CHANNEL, type ProbeResult } from '@shared/probeContract'
+import { activeProbeSession } from './probeSession'
 
 export type { TureadDevBridge } from './debugBridgeTypes'
 
-/** 门控：开发态（devBook/devProbe 任一在场）才挂载 */
+/** The main process provides this flag only to unpackaged development windows. */
 export function debugBridgeGate(): boolean {
-  return Boolean(window.turead.devBook || window.turead.devProbe)
+  return window.turead.development === true
 }
 
 /** 挂载调试桥（幂等：已挂载不重挂）；未过门控 = 无操作 */
-export function mountDebugBridge(container: ServiceContainer, host: FeatureHost): void {
-  if (!debugBridgeGate()) return
-  if (window.tureadDev) return
+export function mountDebugBridge(container: ServiceContainer, host: FeatureHost, readUiState: () => DevUiState = () => ({ activeFeature: 'library', readerBookId: null, readerClosing: false, readerTabs: [] })): () => void {
+  if (!debugBridgeGate() || window.tureadDev) return () => {}
+  const unsubscribe = window.turead.subscribe(PROBE_RESULT_CHANNEL, (value) => {
+    if (value && typeof value === 'object') activeProbeSession.observe(value as ProbeResult)
+  })
   const bridge: TureadDevBridge = {
     container,
     async openBook(filePath: string): Promise<string> {
@@ -50,6 +54,18 @@ export function mountDebugBridge(container: ServiceContainer, host: FeatureHost)
     },
     closeReader(): void {
       host.closeReader()
+    },
+    navigate(feature): void {
+      host.navigate(feature)
+    },
+    getUiState: () => {
+      const state = readUiState()
+      return { ...state, readerTabs: [...state.readerTabs] }
+    },
+    probes: {
+      list: () => PROBE_DEFINITIONS.map((definition) => ({ ...definition, singleUse: true })),
+      state: activeProbeSession.snapshot,
+      run: async (name) => (await import('./probeRegistry')).runRegisteredProbe(name, container, host)
     },
     setReaderParams(patch: Record<string, unknown>): boolean {
       // 真实管线（readerParamsBus 登记 = ReaderFeature.changeParams）；无注册 = 未开书
@@ -76,4 +92,8 @@ export function mountDebugBridge(container: ServiceContainer, host: FeatureHost)
   }
   window.tureadDev = bridge
   console.warn('[dev] 调试桥已挂载：window.tureadDev（container 全量 + openBook/openReader/setTheme/getReaderState/getLogs）')
+  return () => {
+    unsubscribe()
+    if (window.tureadDev === bridge) delete window.tureadDev
+  }
 }

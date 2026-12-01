@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.library",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks library, holdings and note read-model operations in the actual application services.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-library",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头探针：多书库切换链路（2026-09-13 用户立项「書庫」入口的断言级验证）。
  *
@@ -22,7 +40,7 @@ import type { FeatureHost } from '../features/types'
 let autoRan = false
 
 export function runLibraryProbe(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'library' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   void (async () => {
@@ -338,8 +356,8 @@ export function runLibraryProbe(container: ServiceContainer, host: FeatureHost):
         editionId: noteEditionId
       })
       assert(scoped === 3, `按"收录了该 edition 的库"筛选 = 3 条（库=${ownerLib.name}，实际 ${scoped}）`)
-      ok(
-        `笔记读模型 OK：body 判据（kind=highlight 也按批注算）/ 子串（含批注正文）/ 通配符转义 / ` +
+      console.log(
+        `[probe:library] 笔记读模型 OK：body 判据（kind=highlight 也按批注算）/ 子串（含批注正文）/ 通配符转义 / ` +
           `同口径计数 / 分页 / 库作用域（经 holdings，收录库=${libNames.join('/')}）`
       )
 

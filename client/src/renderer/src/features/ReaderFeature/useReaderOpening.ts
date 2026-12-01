@@ -82,6 +82,8 @@ export function useReaderOpening(params: {
   const [opening, setOpening] = useState(false)
   const [readerMode, setReaderMode] = useState<ReaderMode>('scroll')
   const lastSavedAtRef = useRef(0)
+  /** 在途的 flushLastLocation 写盘 Promise：重开/切布局时须等它落盘后再读 ReadingState */
+  const pendingFlushRef = useRef<Promise<void> | null>(null)
   /**
    * 本次打开所用的主题（open 时刻快照）。PDF 的深色烘焙按它执行——环境主题一旦与它
    * 不一致（切主题/换设置后返回阅读器），UI 层据此自动触发原地重开（usePdfLayoutSync）。
@@ -115,7 +117,7 @@ export function useReaderOpening(params: {
     const loc = container.render.getPosition()
     if (isZeroLocation(loc)) return
     lastSavedAtRef.current = 0
-    void container.books.updateLastLocation(readerBookId, loc)
+    pendingFlushRef.current = container.books.updateLastLocation(readerBookId, loc).catch(() => {})
   }, [container, readerBookId])
 
   // 位置事件 → 持久化（同步数据源，见 render-interface.md §4）；
@@ -176,6 +178,11 @@ export function useReaderOpening(params: {
         const bakeMode = cfg.pdfBakeMode ?? 'color'
         // 阅读状态住 `ReadingState`，**首次定位的目标位置必须显式传入**
         // （适配器不读 `record.lastLocation` —— 见 RenderOptions.lastLocation）
+        if (pendingFlushRef.current) {
+          await pendingFlushRef.current
+          pendingFlushRef.current = null
+        }
+        if (cancelled) return
         const state = await container.books.getReadingState(latest.id)
         // 纸宽按**本书格式**切换（PDF 专属档）——必须在 open/renderTo 之前：
         // kookit PDF 按渲染时刻的容器宽定 canvas 像素，晚切一帧这页就按旧宽度画了

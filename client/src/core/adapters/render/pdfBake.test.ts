@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.pdf-bake",
+  "kind": "regression",
+  "target": [
+    "client/src/core/adapters/render/pdfBake.ts"
+  ],
+  "proves": "像素数组的透明合成、主题颜色变换和非法颜色降级",
+  "excludes": "不调用真实 Canvas 或 PDF 引擎，不验证实际像素绘制与转场",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * PDF 烘焙单测 —— 判据纯逻辑（数据数组级，不依赖 canvas）：
  * ① 透明合成（关键）：文字类 PDF 画布 = 透明底，烘焙前按白合成全不透明化

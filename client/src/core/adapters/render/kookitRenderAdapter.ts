@@ -145,6 +145,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 丢回页顶）。会话内有效；跨会话恢复 = 页首（引擎位置语义）。
    */
   private pendingInPageOffset: { offset: number; stageW: number } | null = null
+  /** 首次定位期间抑制中间位置事件（如 scroll=0 的预备 record），防止覆盖已保存的 ReadingState */
+  private suppressLocationEvents = false
 
   constructor(readFile: ReadBookFile) {
     super()
@@ -216,6 +218,22 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     // （location-changed 翻倍、attachSelectionWatch 重入）。实例亡随缓存条目淘汰。
     if (!this.boundRenders.has(render)) {
       this.boundRenders.add(render)
+      // 复用同一 PdfRender 实例切布局重开时，旧 scroll 监听闭包仍持有已摘除的旧文档
+      // （所有容器 getBoundingClientRect().left === 0），在分页模式下会把 0..N-1 逐页
+      // 全部判为可见并重渲/卸载当前页；拦截非当前文档的 handlePDFScrollEvent。
+      if (record.format === 'PDF') {
+        const pdfRender = render as unknown as {
+          handlePDFScrollEvent?: (doc: Document) => Promise<void>
+          getDocument?: () => Document | null
+        }
+        if (typeof pdfRender.handlePDFScrollEvent === 'function' && typeof pdfRender.getDocument === 'function') {
+          const origScrollEvent = pdfRender.handlePDFScrollEvent.bind(pdfRender)
+          pdfRender.handlePDFScrollEvent = async (doc: Document) => {
+            if (doc !== pdfRender.getDocument?.()) return
+            await origScrollEvent(doc)
+          }
+        }
+      }
       render.on('rendered', (chapterDocIndex?: number) => {
         this.renderedChapter = this.resolveRenderedChapter(chapterDocIndex)
         // PDF 像素烘焙（每页一次；kookit 内建烘焙已停用——政策收进适配器，见 pdfBake.ts）
@@ -258,6 +276,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     this.element = null
     this.theme = null
     this.lastLocation = null
+    this.suppressLocationEvents = false
   }
 
   getOpenBook(): BookRecord | null {
@@ -341,31 +360,45 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
         }
         // R3 闪白修复①：烘焙前移到"画布插入的微任务"（见 setupPdfBakeWatch）
         this.setupPdfBakeWatch(doc)
-        iframe.height = `${doc.body.scrollHeight + 300}px`
+        // scroll 模式把外层 iframe 拉高到全部页高；single/double 保持视口高度，不造出虚假纵向滚动区
+        iframe.height =
+          this.readerMode === 'scroll' ? `${doc.body.scrollHeight + 300}px` : `${element.clientHeight}px`
       }
     }
     // 首次定位：有历史位置就回到那里，否则渲染初始章节。
     // ⚠ kookit 契约（kookit.md §2/§8）：renderTo 只建 iframe + 布局，【不渲染正文】，
     //   必须再补一次导航调用（goToChapterIndex(0) / goToPosition）才真正渲染章节；
-    //   record() 只算位置不渲染，用它会导致正文空白（v0.1.1 遗留根因）。
-    //   harness 验证的成功序列是 renderTo → record() → goToChapterIndex(0)，这里保持同序。
-    await rendition.record()
-    if (this.lastLocation) {
-      await rendition.goToPosition(JSON.stringify(this.lastLocation))
-      // PDF 页级恢复兜底（验收 f264bd1b 问题3 第二部分）：引擎 goToPosition 对 PDF 的落点
-      // 依赖页容器在场/模式语义，实测切布局重开会落在第 0 页——结果与目标不符时
-      // 直接按章号（PDF=页序）再定位一次，保证恢复到位。
-      if (this.record?.format === 'PDF') {
-        const target = Number(this.lastLocation.chapterDocIndex) || 0
-        if (target > 0) {
-          const cur = Number(rendition.getPosition?.()?.chapterDocIndex ?? 0) || 0
-          if (cur !== target) await rendition.goToChapterDocIndex(target)
+    //   有 lastLocation 时抑制中间位置事件，避免定位完成前 scroll=0 的预备状态覆盖持久化位置。
+    this.suppressLocationEvents = true
+    try {
+      if (this.lastLocation) {
+        const target =
+          this.record?.format === 'PDF'
+            ? Number(this.lastLocation.chapterDocIndex) || (Number(this.lastLocation.page) || 0)
+            : Number(this.lastLocation.chapterDocIndex) || 0
+        const locArg =
+          this.record?.format === 'PDF' && target !== (Number(this.lastLocation.chapterDocIndex) || 0)
+            ? { ...this.lastLocation, chapterDocIndex: target }
+            : this.lastLocation
+        await rendition.goToPosition(JSON.stringify(locArg))
+        if (token !== this.openToken) return
+        if (this.record?.format === 'PDF') {
+          if (target > 0) {
+            const cur = Number(rendition.getPosition?.()?.chapterDocIndex ?? 0) || 0
+            if (cur !== target) await rendition.goToChapterDocIndex(target)
+          }
+          this.syncPdfScrollPosition(target)
         }
+      } else {
+        await rendition.record()
+        if (token !== this.openToken) return
+        await rendition.goToChapterIndex(0)
+        if (token !== this.openToken) return
       }
-    } else {
-      await rendition.goToChapterIndex(0)
+      this.restoreInPageOffset()
+    } finally {
+      this.suppressLocationEvents = false
     }
-    this.restoreInPageOffset()
     // 坑 §5.10：文字类渲染【不监听宿主容器 scroll】—— 用户手动滚动既不触发位置事件，
     // 也不会有人补 record()，位置永远停在"上一次翻页/初始定位"的旧值（进度条、lastLocation
     // 持久化、房间同步全跟着错）。这里在宿主容器上自建滚动监听：停稳 400ms 后补一次 record()。
@@ -376,6 +409,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     await this.applyStoredTheme()
     // 内容高度已定 → 决定滚动条是否该出现（见 refreshScrollAffordance）
     this.refreshScrollAffordance()
+    this.emitLocationChanged()
   }
 
   /** 向已打开的正文注入/更新主题样式（契约 = contracts/ports.md）。未 open 时只记录、renderTo 时生效。 */
@@ -555,19 +589,65 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
 
   async goToPage(page: number): Promise<void> {
     await this.requireRendition('goToPage').goToPage(page)
+    this.syncPdfScrollPosition(Math.max(0, Math.floor(page - 1)))
   }
 
   async goToPercentage(percentage: number): Promise<void> {
     await this.requireRendition('goToPercentage').goToPercentage(percentage)
+    const cur = this.getPosition().chapterDocIndex
+    this.syncPdfScrollPosition(cur)
   }
 
   /** 目录跳转：透传 kookit goToChapterDocIndex（按渲染节号直达章节起点；PDF=页码） */
   async goToChapter(chapterDocIndex: number): Promise<void> {
     await this.requireRendition('goToChapter').goToChapterDocIndex(chapterDocIndex)
+    this.syncPdfScrollPosition(chapterDocIndex)
   }
 
   async goToPosition(location: BookLocation): Promise<void> {
     await this.requireRendition('goToPosition').goToPosition(JSON.stringify(location))
+    const target = Number(location.chapterDocIndex) || (Number(location.page) || 0)
+    this.syncPdfScrollPosition(target)
+  }
+
+  /**
+   * 修正 PDF 定位后的实际滚动落点：
+   * Chromium CSS multicolumn 下 element.offsetLeft 恒为 0，kookit 的 handleScrollPDFPosition
+   * 在 single/double 分页模式下会误调 doc.body.scrollTo(0, 0) 回到封面；改为用
+   * getBoundingClientRect().left + scrollLeft 计算目标页容器的真实列偏移。
+   */
+  private syncPdfScrollPosition(targetIndex: number): void {
+    if (this.record?.format !== 'PDF') return
+    const stage = this.element
+    const outer = stage?.querySelector<HTMLIFrameElement>('iframe')
+    const doc = outer?.contentDocument
+    if (!stage || !doc?.body) return
+    // PDF 的真实目录可以稀疏：目录条目数不是页数。按实际页容器定位，越界时由缺失节点降级。
+    const clampedIndex = Math.max(0, Math.floor(targetIndex))
+    const pageIdx =
+      this.readerMode === 'double' && clampedIndex % 2 === 1
+        ? Math.max(0, clampedIndex - 1)
+        : clampedIndex
+    const node = doc.getElementById(`pdf-container-${pageIdx}`) as HTMLElement | null
+    if (!node) return
+    if (this.readerMode === 'scroll') {
+      const docTop = doc.documentElement.getBoundingClientRect().top
+      const targetTop = Math.max(0, Math.round(node.getBoundingClientRect().top - docTop))
+      const maxTop = Math.max(0, stage.scrollHeight - stage.clientHeight)
+      const clampedTop = Math.min(targetTop, maxTop)
+      if (Math.abs(stage.scrollTop - clampedTop) > 4) {
+        stage.scrollTop = clampedTop
+      }
+      return
+    }
+    const marginLeft = parseFloat(doc.defaultView?.getComputedStyle(node).marginLeft || '0') || 0
+    const targetLeft = Math.max(
+      0,
+      Math.round(doc.body.scrollLeft + node.getBoundingClientRect().left - marginLeft)
+    )
+    if (Math.abs(doc.body.scrollLeft - targetLeft) > 2) {
+      doc.body.scrollTo(targetLeft, 0)
+    }
   }
 
   /**
@@ -739,6 +819,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     if (!rendition) return false
     const n = normalizeAnchor(anchor)
     await rendition.goToChapterDocIndex(n.norm.chapterIndex)
+    this.syncPdfScrollPosition(n.norm.chapterIndex)
     if (opts?.revealNoteId) {
       // goToChapterDocIndex 内部异步渲染 → 等 rendered 事件再找元素（固定 sleep 在慢机器/
       // 大章节上会不够，精确落点静默失效）。兜底超时防悬挂：同章重导航等场景可能不再发事件。
@@ -1224,8 +1305,8 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   }
 
   private emitLocationChanged(): void {
-    // 未打开（或已 close）时不上报：getPosition() 会返回零位置，消费方可能把它当真实位置存下来
-    if (!this.rendition) return
+    // 未打开（或已 close / 首次定位途中）不上报：避免零位置或 scroll=0 预备位置覆盖真实进度
+    if (!this.rendition || this.suppressLocationEvents) return
     const loc = this.getPosition()
     // 顺带用权威位置纠正"当前已渲染节"（见 resolveRenderedChapter 的注释）——自愈，不依赖事件载荷
     if (!isZeroLocation(loc)) this.renderedChapter = loc.chapterDocIndex

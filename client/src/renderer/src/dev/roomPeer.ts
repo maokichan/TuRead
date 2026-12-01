@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.room-peer",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Creates a resident real-server peer and reports readiness; does not prove full multiplayer UI behavior.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-room-peer",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only **双开联调**（`TUREAD_DEV_PROBE=room-peer`，2026-09-17 用户提："再起一个 client 试试效果"）。
  *
@@ -35,7 +53,7 @@ const DEFAULT_SERVER = 'http://127.0.0.1:8080'
 const DEFAULT_NICK = 'bob'
 
 export function runRoomPeer(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'room-peer' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   const say = (line: string): void => console.error(`[peer] ${line}`)

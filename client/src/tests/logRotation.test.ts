@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.log-rotation",
+  "kind": "regression",
+  "target": [
+    "client/src/shared/log.ts"
+  ],
+  "proves": "日志格式、等级映射、轮转和归档修剪的纯规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 统一日志的轮转/修剪判据（`@shared/log` 纯函数）——策略规则，判据不能散落在 fs 里。
  */

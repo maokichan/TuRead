@@ -40,6 +40,11 @@ PDF 的 scroll 模式在页面中部阅读时，缩放后可能回到该页顶�
 
 以上是排查方向，尚不能作为根因结论。恢复实施时先用复现验证，再决定修改位置。
 
+## 待裁决的契约与边界缺口
+
+- **「同书重开」的作用域与持久化口径**：[渲染适配器](../client/src/core/adapters/render/kookitRenderAdapter.ts) 当前的 `pendingInPageOffset` 仅在单次会话内存中保留，回放一次后清空，代码注释口径为跨会话恢复到页首；[存储实现](../client/src/main/store/sqliteStore.ts) 的 `reading_state` 表仅落盘 `BookLocation`，而 [契约总纲](../client/docs/contracts.md) 约定 `BookLocation`（同时用于房间同步）不新增字段。恢复实施前须明确「同书重开」是否包含关书或重启后经 `ReadingState` 恢复；若包含，须先裁定页内坐标的存储落点与协议边界。
+- **修改边界与定量判据**：若复现定位的根因落在 `kookit` 内部而非宿主编排或适配器层，改动子模块并重打 vendor 前须先行确认；现行 [PDF 纸宽探针](../client/src/renderer/src/dev/pdfWidthProbe.ts) 对页内位移只做了宽松比值范围校验，实施验收前需补齐明确的缩放无关坐标容差口径。
+
 ## 完成条件
 
 - 100%→200% 及反向缩放后仍在同一页的同一内容区域，按缩放无关的页内坐标判断。

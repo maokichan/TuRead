@@ -25,7 +25,7 @@ function textBlock(lines, x, y, leading, font, size) {
   return parts.join('\n')
 }
 
-export function buildSamplePdf(outFile, { textPages = 3 } = {}) {
+export function buildSamplePdf(outFile, { textPages = 3, withToc = false } = {}) {
   const pageContents = []
 
   // 页 1：饱和蓝封面（RGB 0.05/0.30/0.80）+ 金色标题
@@ -61,9 +61,26 @@ export function buildSamplePdf(outFile, { textPages = 3 } = {}) {
   const nPages = pageContents.length
   // 对象编号：1=Catalog 2=Pages 3=F1 4=F2；每页 = 页对象(5+2i) + 内容流(6+2i)
   const kids = pageContents.map((_, i) => `${5 + i * 2} 0 R`).join(' ')
+  const tocItems = withToc
+    ? [
+        { title: 'Chapter 1 Cover', page: 0 },
+        { title: 'Chapter 3 Early Overview', page: 2 },
+        { title: 'Chapter 5 Middle Foundations', page: 4 },
+        { title: 'Chapter 6 Core Details', page: 5 },
+        { title: 'Chapter 7 Advanced Topics', page: 6 },
+        { title: 'Chapter 9 Deep Section With Longer Title', page: 8 },
+        { title: 'Chapter 11 Conclusion', page: 10 }
+      ].filter((item) => item.page < nPages)
+    : []
+  const outlinesObj = 5 + nPages * 2
 
   const bodies = new Map()
-  bodies.set(1, '<< /Type /Catalog /Pages 2 0 R >>')
+  bodies.set(
+    1,
+    tocItems.length > 0
+      ? `<< /Type /Catalog /Pages 2 0 R /Outlines ${outlinesObj} 0 R >>`
+      : '<< /Type /Catalog /Pages 2 0 R >>'
+  )
   bodies.set(2, `<< /Type /Pages /Kids [${kids}] /Count ${nPages} >>`)
   bodies.set(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
   bodies.set(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>')
@@ -77,9 +94,24 @@ export function buildSamplePdf(outFile, { textPages = 3 } = {}) {
     )
     bodies.set(contentObj, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
   })
+  if (tocItems.length > 0) {
+    const firstItemObj = outlinesObj + 1
+    bodies.set(
+      outlinesObj,
+      `<< /Type /Outlines /First ${firstItemObj} 0 R /Last ${firstItemObj + tocItems.length - 1} 0 R /Count ${tocItems.length} >>`
+    )
+    tocItems.forEach((item, idx) => {
+      const objId = firstItemObj + idx
+      const pageObj = 5 + item.page * 2
+      const parts = [`/Title (${item.title})`, `/Parent ${outlinesObj} 0 R`, `/Dest [${pageObj} 0 R /Fit]`]
+      if (idx > 0) parts.push(`/Prev ${objId - 1} 0 R`)
+      if (idx < tocItems.length - 1) parts.push(`/Next ${objId + 1} 0 R`)
+      bodies.set(objId, `<< ${parts.join(' ')} >>`)
+    })
+  }
 
   // 组装（xref 偏移 = 精确字节；latin1 保字节）
-  const total = 4 + nPages * 2
+  const total = 4 + nPages * 2 + (tocItems.length > 0 ? 1 + tocItems.length : 0)
   const chunks = []
   let offset = 0
   const push = (s) => {

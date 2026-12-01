@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.note-ref-completion",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/features/NotesFeature/noteRefCompletion.ts"
+  ],
+  "proves": "笔记引用补全的查询、匹配及结果构造",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 import { describe, expect, it } from 'vitest'
 import { extractAtWord, filterNoteCandidates, formatNoteRef, noteRefDisplay } from './noteRefCompletion'
 import type { NoteRefCandidate } from './noteRefCompletion'

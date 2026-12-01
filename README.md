@@ -94,8 +94,8 @@ go build -o turead-server ./cmd/server
 ### 给 agent 与贡献者的入口
 
 **根目录[`AGENTS.md`](AGENTS.md)** = agent 会话的强制注入上下文（渐进式披露）：
-文档阅读顺序、红线、验证工具链（`npm test` / `typecheck:all` / 样张机检 / 蜂群）、
-无头探针用法、版本与提交约定 —— 都在那里，本文不再复读。
+文档阅读顺序、红线、测试维护路由、版本与提交约定都在那里。
+测试流程、资产规范、运行入口与例外处理统一见 [测试文档](docs/testing.md)。
 三句话版本：**待办（唯一一份）** →[`todo.md`](todo.md)；**渲染层开发先读**[`client/docs/style.md`](client/docs/style.md)。
 
 ---

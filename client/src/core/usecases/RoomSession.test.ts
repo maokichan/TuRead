@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.room-session",
+  "kind": "regression",
+  "target": [
+    "client/src/core/usecases/RoomSession.ts"
+  ],
+  "proves": "替身网络和渲染端口下房间状态及同步事件处理",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * RoomSession 用例层单测（审计 §5 测试缺口对账：此前 504 行核心用例零单测，
  * A-1 那种死分支一条 joinRoom(roomId, null) 单测就会当场暴露 —— 2026-10-03 补；

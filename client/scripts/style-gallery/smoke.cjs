@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "style.smoke",
+  "kind": "regression",
+  "target": [
+    "client/scripts/style-gallery/main.tsx"
+  ],
+  "proves": "样张页面错误、DOM 事实与组件级规则（NoteFlow、NoteComposer、ReaderRail 页签/聊天/目录跟随/卡宽独立与目录收缩）",
+  "excludes": "不证明真实 AppShell 双卡沟宽、转场稳定与底板阴影、阅读引擎分页/缩放或功能页切换；依赖已启动的样张服务",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "gallery-smoke",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 样式样张的**无头核验**（2026-09-16 立，起因见下）—— 回答一个问题："样张真的渲染出来了吗？"
  *
@@ -16,7 +32,7 @@
  * 用法（两个终端）：
  * ```
  * npm run style                                  # 起 dev server（5199；被占则顺延）
- * node_modules\electron\dist\electron.exe tools\style-gallery\smoke.cjs [url]
+ * node ops/scripts/testRun.mjs gallery-smoke [url]   # 从仓库根运行
  * ```
  * ⚠ 环境约束（与 `dev/selfCheck.ts` 同类）：Electron 的 Mojo 通道走**命名管道**，
  *   **受限文件沙箱下必然 `FATAL: platform_channel.cc ... 拒绝访问`** → 必须在放宽模式下跑；
@@ -26,13 +42,17 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { app, BrowserWindow } = require('electron')
+const { app, BrowserWindow, screen } = require('electron')
 
 const URL = process.argv[2] || 'http://localhost:5199/scripts/style-gallery/index.html'
 /** `--scale=N`：附加跑压力场景（笔记管理瀑布流的规模数字，见 STYLE §5.10 的窗口化决策） */
 const SCALE = Number((process.argv.find((a) => a.startsWith('--scale=')) ?? '').split('=')[1] ?? 0)
 /** `--no-window`：压力场景关掉窗口化（A/B 对照） */
 const NO_WINDOW = process.argv.includes('--no-window')
+/** 人工查看时显式传入；自动检查默认在全部显示区域之外出帧。 */
+const SHOW = process.argv.includes('--show')
+// Deliberate regression for calibrating the card-width assertion; never a product acceptance run.
+const FAULT = process.argv.includes('--fault=card-width') ? 'card-width' : null
 // 报告落统一日志收拢点（仓库根 logs/，gitignored；原 %TEMP% 落点随统一日志机制退役）
 const OUT = path.join(__dirname, '..', '..', '..', 'logs', 'gallery-smoke.json')
 const logs = []
@@ -41,18 +61,20 @@ const logs = []
 app.setPath('userData', path.join(__dirname, '.smoke-user-data'))
 app.commandLine.appendSwitch('no-sandbox')
 app.commandLine.appendSwitch('disable-gpu')
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, width: 1280, height: 1200 })
-  /**
-   * ⚠ **计时环境的两个前提**（2026-09-16 踩过：一个假数字差点进了决策文档）：
-   * ① 从未显示过的窗口（`show:false`）**合成器不出帧** → `requestAnimationFrame` 的间隔被拉到
-   *    ~850ms（实测），于是所有"基于 rAF 的耗时"（如 `refreshMs`）都会虚高成 ~1.7s。
-   * ② 隐藏窗口还会节流计时器。
-   * 故：关掉后台节流，并**用 `showInactive()` 让窗口真的出帧**（不抢焦点）。
-   * 页面侧还有一道自检：空闲 rAF 间隔（见下方 `rafGapMs`），环境不可信就直接判 FAIL ——
-   * **探针的假阴性/假数字比 FAIL 更危险**，它会把真回归盖住。
-   */
+  const displays = screen.getAllDisplays().map((display) => display.bounds)
+  if (!displays.length) throw new Error('No display bounds available for quiet gallery placement')
+  const quietPosition = SHOW ? {} : {
+    x: Math.min(...displays.map((bounds) => bounds.x)) - 1280 - 128,
+    y: Math.min(...displays.map((bounds) => bounds.y))
+  }
+  const win = new BrowserWindow({ show: false, width: 1280, height: 1200,
+    ...quietPosition, skipTaskbar: !SHOW, focusable: SHOW,
+    webPreferences: { backgroundThrottling: false } })
+  // 屏外非激活显示使合成器正常出帧；不能用隐藏窗口的失真计时冒充有效检查。
   win.webContents.setBackgroundThrottling(false)
   win.showInactive()
   win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
@@ -133,14 +155,12 @@ app.whenReady().then(async () => {
       const toc = demo.querySelector('.toc-list')
       const card = demo.querySelector('.rail-card')
       if (!toc || !card) return { error: 'panels missing', toc: !!toc, card: !!card }
+      if (${FAULT === 'card-width'}) card.style.width = 'calc(var(--page-w) * 0.8)'
       const box = demo.getBoundingClientRect()
       const t = toc.getBoundingClientRect()
       const c = card.getBoundingClientRect()
       const cardCs = getComputedStyle(card)
-      const gap = Number.parseFloat(getComputedStyle(demo).getPropertyValue('--rail-gap')) || 16
-      /* 批1.18 定稿（flex 行）：阅读区 = 槽位的左邻（flex-1），卡片页是它的兄弟卡 */
       const mainArea = card.closest('.reader-card-slot')?.previousElementSibling
-      const mainRight = mainArea ? Math.round(mainArea.getBoundingClientRect().right - box.left) : -1
       // 目录当前条目：滚动容器必须真的能滚，否则"居中"是平凡成立的
       const rowsBox = demo.querySelector('.toc-list__rows')
       const rows = rowsBox ? rowsBox.querySelectorAll('.toc-row') : []
@@ -152,16 +172,14 @@ app.whenReady().then(async () => {
       const hitRect = hit ? hit.getBoundingClientRect() : null
       const first = {
         demoWidth: Math.round(box.width),
-        /* ① 左垂挂贴卡缘（阅读区左缘 = 演示框左缘） */
+        /* ① 左垂挂贴阅读区左缘 */
         tocFlushLeft: Math.round(t.left - box.left),
         tocWidth: Math.round(t.width),
         tocMaxH: getComputedStyle(toc).maxHeight,
-        /* ② 右欄卡片页 = 兄弟卡：贴演示框右缘、圆角/描边、与阅读区之间一道沟（--rail-gap） */
+        /* ② 右欄卡片组件尺寸与令牌（真实 AppShell 双卡沟宽/转场由 shellRegression.mjs 验） */
         cardWidth: Math.round(c.width),
-        cardRightInset: Math.round(box.right - c.right),
-        siblingGap: mainRight >= 0 ? Math.round(c.left - box.left - mainRight) : -1,
-        railGap: Math.round(gap),
         cardRadius: cardCs.borderRadius,
+        expectedRadius: Number.parseFloat(cardCs.getPropertyValue('--radius-panel')),
         cardBorder: cardCs.borderTopWidth,
         /* ④ **工具不遮可见正文**（R1 新语义：目录收缩到留白内——toc 右缘 ≤ 纸左缘；
            旧判据"纸让位后的净空"已随永久让位算式退役） */
@@ -187,15 +205,24 @@ app.whenReady().then(async () => {
       first.tocShrinkExpected = Math.round(tocExpected)
       // 换一个纸宽再量宽度（判据 ③：**卡宽**不许是纸宽的函数；目录宽随纸收缩是 R1 的新语义，
       // 由 tocShrinkExpected 的量算吻合覆盖——旧"两件都不随纸变"断言随让位算式退役）
-      demo.style.setProperty('--read-width', '520px')
+      const originalPageW = demo.style.getPropertyValue('--page-w')
+      const otherPageW = mainW - 80
+      first.paperWidth = paperEl ? Math.round(paperEl.getBoundingClientRect().width) : 0
+      demo.style.setProperty('--page-w', otherPageW + 'px')
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       const wide = {
-        cardWidth: Math.round(card.getBoundingClientRect().width)
+        cardWidth: Math.round(card.getBoundingClientRect().width),
+        paperWidth: paperEl ? Math.round(paperEl.getBoundingClientRect().width) : 0,
+        tocWidth: Math.round(toc.getBoundingClientRect().width),
+        tocExpected: Math.round(Math.min(railW, Math.max(0, (mainW - otherPageW) / 2 - 8)))
       }
-      demo.style.setProperty('--read-width', '260px')
+      demo.style.setProperty('--page-w', originalPageW)
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       return Object.assign(first, {
         widthAtOtherPaper: wide.cardWidth,
+        otherPaperWidth: wide.paperWidth,
+        otherTocWidth: wide.tocWidth,
+        otherTocExpected: wide.tocExpected,
         rows: rows.length,
         scrollable: rowsBox ? rowsBox.scrollHeight - rowsBox.clientHeight : -1,
         hitFound: !!hit,
@@ -207,87 +234,6 @@ app.whenReady().then(async () => {
   } catch (e) {
     logs.push({ kind: 'geometry-throw', message: String(e) })
   }
-
-  /**
-   * ————— 纸静止机检（批1.19 立）—————
-   *
-   * 批1.18 的准绳"呼出/收起，纸纹丝不动"此前只有静帧量法（cardOk/paperClearOk 量的是停稳态），
-   * 过渡进行中的漂移"实机截图静帧看不出来"（TODO 批1.18 收尾原话）。根因 = 旧机制两条
-   * 独立 transition（槽位 width 走主线程排版、纸补偿 transform 走合成器）靠"同 token 同曲线"
-   * 在时间上对齐，线程一忙就错开。批1.19 改单驱动（--slot-w 注册属性，两处每帧同值），
-   * 这里给**过渡中**的动态判据：
-   * ① still：拨真实开合（window.__railDemoToggleCtl，基準演示注册），过渡全程采样纸的
-   *    视口左缘（getBoundingClientRect 含 transform），与收回态基线差 ≤ 1px；
-   * ② 同源：每帧实测槽位宽 ≈ 2 × 纸位移（都派生自同一个 --slot-w；旧机制下 --slot-w
-   *    会瞬时跳到终值而槽位宽还在过渡，中途必然量出大幅偏差 → 此判据能抓住回归）。
-   */
-  let paperStill = null
-  try {
-    paperStill = await win.webContents.executeJavaScript(`(async () => {
-      const demos = Array.prototype.slice.call(document.querySelectorAll('[data-rail-demo]'))
-      const demo = demos.filter((el) => (el.dataset.railDemo || '').indexOf('基準') >= 0)[0]
-      if (!demo) return { error: 'base demo not found' }
-      const stage = demo.querySelector('.reader-stage')
-      const slot = demo.querySelector('.reader-card-slot')
-      if (!stage || !slot) return { error: 'stage/slot missing' }
-      const toggle = window.__railDemoToggleCtl
-      if (typeof toggle !== 'function') return { error: 'toggle hook missing' }
-      const settle = (ms) => new Promise((r) => setTimeout(r, ms))
-      await settle(300)
-      /* 基线：收回态的纸左缘（基準演示默认开着 → 先收到位） */
-      if (demo.hasAttribute('data-card-open')) {
-        toggle()
-        await settle(400)
-      }
-      const restLeft = stage.getBoundingClientRect().left
-      const sample = () => {
-        const w = Number.parseFloat(getComputedStyle(demo).getPropertyValue('--slot-w')) || 0
-        const tf = getComputedStyle(stage).transform
-        const tx = tf === 'none' ? 0 : new DOMMatrixReadOnly(tf).m41
-        return { slotW: slot.getBoundingClientRect().width, tx, left: stage.getBoundingClientRect().left }
-      }
-      const run = async () => {
-        const out = []
-        const t0 = performance.now()
-        while (performance.now() - t0 < 400) {
-          out.push(sample())
-          await new Promise((r) => requestAnimationFrame(r))
-        }
-        return out
-      }
-      toggle()
-      const openSamples = await run()
-      await settle(120)
-      const openLeft = stage.getBoundingClientRect().left
-      toggle()
-      const closeSamples = await run()
-      await settle(120)
-      const restLeft2 = stage.getBoundingClientRect().left
-      const drift = (arr) => arr.reduce((m, s) => Math.max(m, Math.abs(s.left - restLeft)), 0)
-      const srcDev = (arr) => arr.reduce((m, s) => Math.max(m, Math.abs(s.slotW - 2 * s.tx)), 0)
-      return {
-        restLeft,
-        openLeft,
-        restLeft2,
-        driftOpen: Math.round(drift(openSamples) * 100) / 100,
-        driftClose: Math.round(drift(closeSamples) * 100) / 100,
-        srcMaxDev: Math.round(Math.max(srcDev(openSamples), srcDev(closeSamples)) * 100) / 100,
-        n: openSamples.length + closeSamples.length
-      }
-    })()`)
-  } catch (e) {
-    logs.push({ kind: 'paperstill-throw', message: String(e) })
-  }
-  const paperStillOk = Boolean(
-    paperStill &&
-      !paperStill.error &&
-      paperStill.n >= 6 &&
-      paperStill.driftOpen <= 1 &&
-      paperStill.driftClose <= 1 &&
-      Math.abs(paperStill.openLeft - paperStill.restLeft) <= 1 &&
-      Math.abs(paperStill.restLeft2 - paperStill.restLeft) <= 1 &&
-      paperStill.srcMaxDev <= 1
-  )
 
   /**
    * ————— 聊天卡片页机检（2026-09-17 立，批1.13 随右段换形重定义）—————
@@ -470,35 +416,23 @@ app.whenReady().then(async () => {
     !stats || (stats.noteFlows > 0 && stats.noteCards >= 2 && (stats.noteHeights?.length ?? 0) >= 3)
 
   /**
-   * 几何判据（**逐条独立**，便于失败时一眼看出是哪一条破了）：
-   * ① 镜像 = 两挂件**等宽**且**各贴线的一端**（等宽 + 贴齐 ⟺ 关于线中心互为镜像）+ 高度上限同值；
-   * ② 不随内容 = 把 `--read-width` 改成 520px 后，两挂件宽度**一点不变**（v1.8 的错就在这条）；
-   * ③ 跟随 = 目录滚动容器**真的能滚**（否则平凡成立，必须防假通过）+「第十二章」落在容器正中（±8px）；
-   * ④ 输入栏 = 零可见文字 + 无 placeholder + 非透明纯色底 + 发丝描边 + 居中 ±2px + 挂载即聚焦
-   *    + **宽 = 纸宽 × 0.9**（两侧各 5% 缝）+ **矮**（单行；三轮文本约 90px，这里判 ≤56px）。
-   */
-  /**
-   * 卡片页几何（批1.13 立，批1.14 平级化再定义；原 mirrorOk 随右段换形退役）：
-   * ① cardOk = 右欄卡片页是阅读卡的**兄弟卡**（批1.18 定稿）：与左垂挂同宽（同一 token）、
-   *    左垂挂贴阅读区左缘、卡贴演示框右缘、**与阅读区之间一道沟**（--rail-gap）、圆角、1px 边；
-   * ② 不随内容 = 改 --read-width 后两件宽度**一点不变**（v1.8 的错就在这条）；
-   * ③ 跟随 = 目录滚动容器**真的能滚**（否则平凡成立，必须防假通过）+「第十二章」落在容器正中（±8px）；
-   * ④ 输入栏 = 零可见文字 + 无 placeholder + 非透明纯色底 + 发丝描边 + 居中 ±2px + 挂载即聚焦
-   *    + **宽 = 纸宽 × 0.9**（两侧各 5% 缝）+ **矮**（单行；三轮文本约 90px，这里判 ≤56px）。
+   * ReaderRail 组件几何（样张聚焦组件本身：左垂挂目录收缩/贴缘、右卡片圆角/边框、不随纸宽变、跟随居中；
+   * 真实 AppShell 双卡沟宽、转场纸静止与底板阴影已迁往 shellRegression.mjs）：
    */
   const cardOk = Boolean(
     geometry &&
       !geometry.error &&
       geometry.tocWidth === geometry.tocShrinkExpected &&
       Math.abs(geometry.tocFlushLeft ?? 99) <= 1 &&
-      Math.abs(geometry.cardRightInset ?? 99) <= 1 &&
-      Math.abs((geometry.siblingGap ?? 99) - (geometry.railGap ?? -1)) <= 1 &&
-      Math.abs(Number.parseFloat(geometry.cardRadius ?? '') - 12) <= 0.6 &&
+      (geometry.cardWidth ?? 0) > 0 &&
+      Math.abs(Number.parseFloat(geometry.cardRadius ?? '') - geometry.expectedRadius) <= 0.6 &&
       Number.parseFloat(geometry.cardBorder ?? '0') > 0 &&
       Number.parseFloat(geometry.cardBorder ?? '0') <= 1.5
   )
   const widthIndependentOk = Boolean(
-    geometry && !geometry.error && geometry.widthAtOtherPaper === geometry.cardWidth
+    geometry && !geometry.error && geometry.widthAtOtherPaper === geometry.cardWidth &&
+      Math.abs(geometry.otherPaperWidth - geometry.paperWidth) > 20 &&
+      geometry.otherTocWidth === geometry.otherTocExpected && geometry.otherTocWidth < geometry.tocWidth
   )
   /** 工具不遮可见正文（R1 新语义：目录收缩到左侧留白内；旧"纸让位净空"随让位算式退役） */
   const paperClearOk = Boolean(geometry && !geometry.error && geometry.tocInsideGutter === true)
@@ -563,14 +497,35 @@ app.whenReady().then(async () => {
   // 压力场景（可选）：`?notes-scale=N` → 读 window.__notesScale（笔记管理瀑布流的规模数字）
   let scale = null
   let rafGapMs = -1
+  const measureFrameInterval = () => win.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('No reliable animation frames')), 3000)
+      const gaps = []
+      let last
+      const tick = (now) => {
+        if (last !== undefined) gaps.push(now - last)
+        last = now
+        if (gaps.length < 12) requestAnimationFrame(tick)
+        else { clearTimeout(timer); resolve(Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)) }
+      }
+      requestAnimationFrame(tick)
+    })`)
+  try {
+    rafGapMs = await measureFrameInterval()
+    if (rafGapMs > 60) logs.push({ kind: 'timing-env', message: `rAF 间隔 ${rafGapMs}ms，出帧不可信` })
+  } catch (error) { logs.push({ kind: 'timing-env', message: String(error) }) }
+  const bounds = win.getBounds()
+  const overlapsDisplay = displays.some((display) => bounds.x < display.x + display.width &&
+    bounds.x + bounds.width > display.x && bounds.y < display.y + display.height && bounds.y + bounds.height > display.y)
+  const presentation = { mode: SHOW ? 'interactive' : 'quiet', bounds, displays,
+    overlapsDisplay, focused: win.isFocused(), focusable: win.isFocusable() }
+  if (!SHOW && (overlapsDisplay || presentation.focused || presentation.focusable)) {
+    logs.push({ kind: 'window-env', message: 'Quiet gallery window entered a display or accepted focus' })
+  }
   if (SCALE > 0) {
     try {
       await win.loadURL(`${URL}?notes-scale=${SCALE}${NO_WINDOW ? '&no-window=1' : ''}`)
       // 计时环境自检：空闲时 rAF 的平均间隔（> 60ms 说明被节流 → 所有 rAF 指标不可信）
-      rafGapMs = await win.webContents.executeJavaScript(`new Promise((res) => {
-        const t0 = performance.now()
-        requestAnimationFrame(() => requestAnimationFrame(() => res(Math.round((performance.now() - t0) / 2))))
-      })`)
+      rafGapMs = await measureFrameInterval()
       if (rafGapMs > 60) logs.push({ kind: 'timing-env', message: `rAF 间隔 ${rafGapMs}ms（被节流）—— rAF 类指标不可信` })
       const deadline = Date.now() + 120000
       while (Date.now() < deadline) {
@@ -599,15 +554,14 @@ app.whenReady().then(async () => {
         chatDrawerOk &&
         noRoomTabsOk &&
         composerOk &&
-        paperStillOk &&
+        rafGapMs >= 0 && rafGapMs <= 60 &&
+        (SHOW || (!overlapsDisplay && !presentation.focused && !presentation.focusable)) &&
         (SCALE <= 0 || (scale && rafGapMs <= 60))
     ),
     url: URL,
+    injectedFault: FAULT,
     notesOk,
-    /** 几何判据（批1.13 重定义）：卡片页成卡 / 宽度不随纸变 / 纸不被压住 / 卡内页签对称 /
-     *  当前条目居中 / 输入栏 ＋ 聊天卡片页 `chatDrawerOk` / 非房间无聊天页签 `noRoomTabsOk`
-     *  （原 mirrorOk = 两挂件镜像，随右段换形退役——右段已是内收沟的独立卡片）
-     *  批1.19 增 `paperStillOk` = 开合**过渡中**纸纹丝不动（单驱动 --slot-w 的动态判据） */
+    /** ReaderRail / NoteComposer 组件机检（真实 AppShell 双卡沟宽与开合纸静止在 runtime.shell-regression 验证） */
     cardOk,
     widthIndependentOk,
     paperClearOk,
@@ -616,8 +570,6 @@ app.whenReady().then(async () => {
     chatDrawerOk,
     noRoomTabsOk,
     composerOk,
-    paperStillOk,
-    paperStill,
     stats,
     geometry,
     chatGeometry,
@@ -626,15 +578,22 @@ app.whenReady().then(async () => {
     scale,
     /** 空闲 rAF 间隔（计时环境是否可信；> 60ms 时上面的 commit/refresh 数字都不要当真） */
     rafGapMs,
+    presentation,
     pageErrors
   }
   fs.mkdirSync(path.dirname(OUT), { recursive: true })
   fs.writeFileSync(OUT, JSON.stringify({ verdict, logs }, null, 2))
   console.log(
     `[style-gallery smoke] ${verdict.ok ? 'OK' : 'FAIL'}` +
-      ` | card=${cardOk ? 'ok' : 'FAIL'} fixedWidth=${widthIndependentOk ? 'ok' : 'FAIL'} paperClear=${paperClearOk ? 'ok' : 'FAIL'} tabsSym=${tabsSymOk ? 'ok' : 'FAIL'} followed=${followedOk ? 'ok' : 'FAIL'} chatCard=${chatDrawerOk ? 'ok' : 'FAIL'} noRoomChatTab=${noRoomTabsOk ? 'ok' : 'FAIL'} composer=${composerOk ? 'ok' : 'FAIL'} paperStill=${paperStillOk ? 'ok' : 'FAIL'}` +
+      ` | card=${cardOk ? 'ok' : 'FAIL'} fixedWidth=${widthIndependentOk ? 'ok' : 'FAIL'} paperClear=${paperClearOk ? 'ok' : 'FAIL'} tabsSym=${tabsSymOk ? 'ok' : 'FAIL'} followed=${followedOk ? 'ok' : 'FAIL'} chatCard=${chatDrawerOk ? 'ok' : 'FAIL'} noRoomChatTab=${noRoomTabsOk ? 'ok' : 'FAIL'} composer=${composerOk ? 'ok' : 'FAIL'}` +
       (scale ? ` | scale n=${scale.n} commit=${scale.commitMs}ms settle=${scale.settleMs}ms refresh=${scale.refreshMs}ms cards=${scale.cardCount}/${scale.n} rafGap=${rafGapMs}ms` : '') +
       ` → ${OUT}`
   )
-  app.exit(verdict.ok ? 0 : 1)
+  const loadError = logs.find((entry) => ['fail-load', 'loadURL-throw', 'gone', 'timing-env', 'window-env'].includes(entry.kind))
+  console.log(JSON.stringify({ status: loadError ? 'error' : verdict.ok ? 'passed' : 'failed',
+    outcome: 'assertion', message: loadError?.message, injectedFault: FAULT, evidence: OUT }))
+  app.exit(loadError ? 2 : verdict.ok ? 0 : 1)
+}).catch((error) => {
+  console.error(JSON.stringify({ status: 'error', outcome: 'assertion', message: String(error) }))
+  app.exit(2)
 })

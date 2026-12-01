@@ -206,10 +206,11 @@ export class ScanService implements IScanService {
     }
 
     // ② 库 → 磁盘：**重读 holdings**（阶段①的 upsert 已把移动/改名的收录指向最终路径）。
-    //    缺失判据（验收 f264bd1b 问题5/6 的覆盖模型）：
+    //    缺失判据（覆盖模型 + 祖先链证明）：
     //    ① 父目录本次枚举完整且最终路径不在磁盘结果 → 确认缺失；
-    //    ② 父目录不在覆盖账，但其父目录枚举完整且**没有列出它** → 整子目录被移走，确认缺失；
-    //    ③ 其余（父目录不可读/被截断/未遍历）→ 保留原状态。
+    //    ② 沿映射根内祖先链向上找：某祖先的父目录已完整枚举且**没有列出该祖先** → 整支子树被移出，确认缺失；
+    //    ③ 若祖先已出现在子目录清单中（但自身不可读/被截断/未遍历）或向上未遇完整覆盖 → 状态未知，保留原状。
+    const rootKey = normalizePath(root)
     const current = await this.store.listHoldings(libraryId)
     for (const h of current) {
       if (!h.path) continue
@@ -217,10 +218,7 @@ export class ScanService implements IScanService {
       const parent = h.parentPath ?? parentDir(h.path)
       if (!parent) continue
       const parentKey = normalizePath(parent)
-      const parentCovered = covered.has(parentKey)
-      const parentConfirmedAbsent =
-        !parentCovered && covered.has(parentOf(parentKey)) && !subdirsSeen.has(parentKey)
-      if (!parentCovered && !parentConfirmedAbsent) continue
+      if (!isMissingConfirmed(parentKey, rootKey, covered, subdirsSeen)) continue
       if (h.missing) continue // 已经是缺失态，不重复计数
       await this.store.setHoldingMissing(libraryId, h.editionId, true)
       summary.missing++
@@ -246,4 +244,29 @@ function parentDir(filePath: string): string | undefined {
 function parentOf(dir: string): string {
   const idx = Math.max(dir.lastIndexOf('\\'), dir.lastIndexOf('/'))
   return idx > 0 ? dir.slice(0, idx) : dir
+}
+
+/**
+ * 在映射根内沿祖先链寻找可靠的缺失证明：
+ * - 直接父目录已完整覆盖 → 确认缺失；
+ * - 否则沿祖先链向上到映射根：遇到首个已完整覆盖的祖先父目录时，若未列出该祖先则确认缺失；
+ *   若已列出该祖先（说明该祖先自身不可读/被截断/未遍历）则状态未知，不标缺失。
+ */
+function isMissingConfirmed(
+  parentKey: string,
+  rootKey: string,
+  covered: Set<string>,
+  subdirsSeen: Set<string>
+): boolean {
+  if (covered.has(parentKey)) return true
+  let cur = parentKey
+  while (cur !== rootKey && cur.startsWith(`${rootKey}\\`)) {
+    const ancParent = parentOf(cur)
+    if (ancParent === cur) break
+    if (covered.has(ancParent)) {
+      return !subdirsSeen.has(cur)
+    }
+    cur = ancParent
+  }
+  return false
 }

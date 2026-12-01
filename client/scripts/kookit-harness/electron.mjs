@@ -1,4 +1,21 @@
-﻿/**
+/* @test-asset
+{
+  "id": "engine.harness",
+  "kind": "regression",
+  "target": [
+    "client/scripts/kookit-harness/index.html",
+    "client/src/vendor/kookit.esm.js"
+  ],
+  "proves": "引擎隔离页的加载、渲染和自检标记",
+  "excludes": "隔离页无应用 CSP，不验证 AppShell 和完整应用；SKIP 不算通过",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "engine-harness",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
+/**
  * kookit 单体测试 —— 无头自检（默认）或可见查看（--show）。
  * 用法：
  *   # 无头自检（捕获 TUREAD-TEST-* 标记退出；退出码 0=OK/SKIP，1=FAIL，2=超时）

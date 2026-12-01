@@ -1,0 +1,12 @@
+{
+  "self-check": { "outcome": "assertion", "requiresBook": true },
+  "library": { "outcome": "assertion", "requiresBook": true },
+  "note": { "outcome": "assertion", "requiresBook": true },
+  "link": { "outcome": "assertion", "requiresBook": true },
+  "pdf-note": { "outcome": "assertion", "requiresBook": true },
+  "pdf-bake": { "outcome": "assertion", "requiresBook": true },
+  "pdf-flash": { "outcome": "assertion", "requiresBook": true },
+  "room": { "outcome": "assertion", "requiresBook": false },
+  "pdf-width": { "outcome": "diagnostic", "requiresBook": true },
+  "room-peer": { "outcome": "diagnostic", "requiresBook": false, "resident": true }
+}

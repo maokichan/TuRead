@@ -1,3 +1,20 @@
+/* @test-asset
+{
+  "id": "style.gallery",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/renderer/src/components",
+    "client/src/renderer/src/styles.css"
+  ],
+  "proves": "真实组件在展示页中的状态、样式与演示布局",
+  "excludes": "未经过真实 AppShell，不验证底层书库、实际阅读引擎和转场",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "gallery-smoke",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 样式样张（style gallery）—— 渲染层风格基线（`client/docs/style.md`）的可视化基准。
  *
@@ -454,7 +471,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="动作文字档"
         path="styles.css · .text-action / .text-action--primary / --danger"
-        note="动作即文字：18px 加粗衬线、无框无底色；主/次靠色温区分，破坏性动作仍是文字"
+        note="主动作、次动作、移除与禁用状态。"
       >
         <div className="flex flex-wrap items-center gap-7">
           <button className="text-action text-action--primary">主动作 · 导入</button>
@@ -467,9 +484,9 @@ export function Gallery(): React.JSX.Element {
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <input
             className="rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-2.5 py-2 text-[13px] outline-none focus:border-[var(--accent)]"
-            placeholder="例外① 输入类保留边框"
+            placeholder="输入文字"
           />
-          <span className="text-[12px] text-[var(--muted)]">← 唯一保留边框的控件</span>
+          <span className="text-[12px] text-[var(--muted)]">输入框状态</span>
         </div>
       </Panel>
 
@@ -477,7 +494,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="书库底部状态栏（视图切换 + 三角负片标记）"
         path="components/LibraryToolbar.tsx + styles.css · .view-switch"
-        note="视图切换是单个文字按钮：显示**当前**视图名，点击播放 900ms 动画（旧文字被吞没 → 新文字浮出 → 复原）；动画期间按钮 disabled，连点无效。三角取 currentColor（墨色），四套主题都可见。⚠ 2026-09-16：`crumbs`（当前层级面包屑）是**必填** prop —— 缺了会在渲染期抛错、整页黑屏（样张曾因此黑屏）"
+        note="点击左下角切换视图。"
       >
         <LibraryToolbar
           view="list"
@@ -496,7 +513,7 @@ export function Gallery(): React.JSX.Element {
           ]}
         />
         <p className="mt-3 mb-0 text-[11px] text-[var(--muted)]">
-          ↑ 点左下角「列表」试一次：注意三角标记与 900ms 动画，动画期间再点无效。
+          视图切换期间按钮暂不可用。
         </p>
       </Panel>
 
@@ -504,7 +521,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="侧边栏功能导航（选中 = 负片）"
         path="AppShell.tsx + styles.css · .feature-nav / .feature-nav--active"
-        note="未选中=单色汉字；选中=负片块（反色），不再用圆角按钮/底色/描边。样式取自同一 CSS 类，未复制组件逻辑"
+        note="选中与未选中状态。"
       >
         <div className="flex items-center gap-2">
           {(
@@ -530,7 +547,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="字体（全局统一）与字号阶梯"
         path="styles.css · --font-ui = 'Times New Roman' + 'GenRyuMin TW'"
-        note="界面 chrome 只有一套字体：西文 Times New Roman、中文源流明體（顺序不可反）；阅读器正文在 kookit iframe 内，不受此约束"
+        note="界面文字与字号样张。"
       >
         <div className="grid gap-3 md:grid-cols-3">
           <Specimen voice="中文 · 源流明體（仅 Bold 一个切面）">
@@ -557,7 +574,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="负片（反色矩形块）"
         path="styles.css · --negative-bg / --negative-text"
-        note="用途仅两处（§5.5）：① 详情抽屉的标题与字段 ② 侧边栏选中项。文字块成为纸的反面：页面白 → 块黑字白"
+        note="反色文字块样张。"
       >
         <div className="flex flex-col items-start gap-2">
           <span className="inline-block bg-[var(--negative-bg)] px-1.5 py-1 text-[var(--negative-text)]">
@@ -577,20 +594,20 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="FeatureCard —— 卡片层标准表面"
         path="components/FeatureCard.tsx · styles.css .feature-card"
-        note="五张功能卡共用一套卡面：桌色面 + radius-panel + 1px 边 + 面板阴影；进场 = 自下 8px 浮起显影（@starting-style，样张静态不可见）；scrim 在 AppShell 层分支（阅读卡独占）"
+        note="普通卡片与可滚动卡片。"
       >
         <div className="grid gap-3 md:grid-cols-2">
           <div className="h-44">
             <FeatureCard>
               <div className="p-4 text-[13px] text-[var(--text)]">
-                scroll = false：overflow-hidden 收边（书库 / 阅读 / 笔记 / 房间——自带内滚）
+                普通卡片
               </div>
             </FeatureCard>
           </div>
           <div className="h-44">
             <FeatureCard scroll>
               <div className="p-4 text-[13px] text-[var(--text)]">
-                scroll = true：卡内滚动（设置页）
+                可滚动卡片
                 <div className="mt-2 h-32 text-[var(--muted)]">
                   超出卡高的内容 → 卡面自身滚动，卡框与圆角不动。
                 </div>
@@ -604,7 +621,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="中文排版"
         path="styles.css · .cjk-ui / .cjk-body"
-        note="混排间距 / 标点禁则 / 段距与缩进二选一（默认段距、不缩进）"
+        note="中西文混排、标点与段落样张。"
       >
         <div className="grid gap-6 md:grid-cols-2">
           <div className="cjk-body text-[14px]">
@@ -619,7 +636,7 @@ export function Gallery(): React.JSX.Element {
             <p className="m-0 mb-3">段距版（本项目默认）：段落之间用间距分隔，首行不缩进。</p>
             <p className="m-0">第二段紧接上一段，靠段距形成节奏，而不是靠两格缩进。</p>
             <p className="m-0 mt-4 text-[12px] text-[var(--muted)]">
-              ⚠ 缩进版只属于将来的"纸书排版"档，两者不得并用（§4.1-5）。
+              此处展示段落间距。
             </p>
           </div>
         </div>
@@ -629,7 +646,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="书库 · 列表行（BookRow）"
         path="components/BookRow.tsx"
-        note="有封面 / 无封面（文字封面）—— 两者同等对待"
+        note="有封面与文字封面。"
       >
         <div className="flex flex-col gap-1">
           <BookRow
@@ -678,7 +695,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="阅读器 · 挂载线与右欄卡片页（ReaderRail：桌/纸 + 目录垂挂 + 卡片页）"
         path="components/ReaderRail.tsx（内含 TocPanel / NotesPanel / ReaderControls）"
-        note="沉浸态（style.md §5.8）：全屏的是「桌」不是「正文」—— 纸在居中定宽列里，靠 --desk-bg / --page-edge **用颜色区分**。挂载线退役第一步（批1.13 用户定）：**左段 = 目录垂挂（暂留）**；**右段 = 独立的卡片页**（.rail-card：圆角族卡面、内收一道沟、自右滑入显影），单槽位，页签切换 參數/筆記/聊天/插件格。召唤 = 反引号（总开关）/ p / c / 命令面板。**目录的当前条目自动滚到容器正中**（这里把位置钉在第 12 章）。目录条目高亮 = **遮罩按到鼠标的距离**；右侧槽位恒占位（--page-w 算式不变，呼出不挪正文）"
+        note="切换纸宽、目录和右侧卡片；示例定位在第 12 章。"
       >
         <div className="grid gap-6 md:grid-cols-2">
           <RailDemo label="只剩掛載線（左欄與右卡都收起）" />
@@ -707,7 +724,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="阅读器 · 右键挂载菜单与批注输入栏（形态复核）"
         path="components/ContextMenu.tsx / components/NoteComposer.tsx"
-        note="2026-09-16（用户定）改的两处形态：① **右键菜单**原来是「线 + 纯文字、透明底」，用户报「整个容器太透明了」→ 动作区改**纯色底 + 1px 描边 + 全强度文字**（选项色仍只在色块上，见 STYLE §5.2 例外⑤/⑥）；② **批注输入栏**改为**屏幕底部居中**的**纯色带边框容器**、**一个字都没有**（无标题、无 placeholder、无按钮），焦点态由容器给强调边 —— 操作逻辑不变（Enter 提交 / Shift+Enter 换行 / Esc 取消）。两个按钮在下面，点开即在真实位置出现（输入栏是 `fixed`，会浮在本页底部 —— 与 App 内一致）"
+        note="下方按钮打开菜单或输入栏；Enter 提交，Shift+Enter 换行，Esc 取消。"
       >
         <div className="flex flex-wrap items-center gap-6">
           <button
@@ -749,23 +766,23 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="最小补全对照（裸 CM6 + autocompletion）"
         path="无工厂——纯 CM6 最小配置"
-        note="在文本尾部敲 @：弹「MIN-候选」= 环境正常，问题在我的工厂装配；不弹 = 环境问题。"
+        note="在文本尾部输入 @ 查看候选。"
       >
         <MinimalCompletionBench />
       </Panel>
 
       <Panel
-        title="文檔編輯器試驗台（CM6 Live Preview + @ 索引——真机失灵复现用）"
+        title="文档编辑器 · 预览与引用候选"
         path="components/mdEditor.ts / features/NotesFeature/noteRefCompletion.ts"
-        note="實例 = createMdEditor 实装(live 开)。点进正文看:其他块是否渲染成版面(widget)、**粗**星号是否隐藏;敲 @ 看候选是否自动弹出。"
+        note="点击正文编辑；输入 @ 查看候选。"
       >
         <EditorBench />
       </Panel>
 
       <Panel
-        title="文档排版 · 标题层级（.note-doc 定妆：h1 底线 / h2 / h3 三阶）"
+        title="文档排版 · 标题层级"
         path="components/noteMarkdown.tsx（渲染器）/ styles.css .note-doc .md-editor（落点）"
-        note="层级定稿（样张 A' 胜者）：h1 = 1.4em + 底线、h2 = 1.2em、h3 = 1.05em,均 Bold——# 和 ## 一眼可分,正文流不被打断。编辑器活动标题行走同阶（.md-editor .md-heading-N）。"
+        note="标题、正文与编辑状态的排版样张。"
       >
         <div className="note-doc rounded-md border border-[var(--border-soft)] bg-[var(--desk-bg)] p-6" style={{ maxWidth: 720 }}>
           {renderNoteMarkdown(BENCH_MD)}
@@ -774,16 +791,16 @@ export function Gallery(): React.JSX.Element {
 
       <Panel
         title="笔记管理 · 卡片与流（NoteCard / NoteFlow）"
-        path="components/NoteFlow.tsx / components/NoteCard.tsx（视觉 = STYLE §5.10 立案）"
-        note="视图两态（**瀑布流默认** / 網格）与文字主次两档（默认「批註為主」）都是真实的受控 props —— 点左上按钮切视图、点第二个按钮切主次。卡片高度**随内容长短变**（摘录 ≤4 行、批注 ≤6 行由 line-clamp 封顶，长批注截断）。点任意卡片看**选中态**（试验档：1px --accent-ring 直角矩形；卡片常驻 8px 内边距，所以选中不会抖）。⚠ 卡片零 chrome：无边框、无底色、无阴影、无圆角（书库封面格的 1px 边框是因为「图需要槽」，文字卡没有图）。单击选中 / 双击跳转 / 右键菜单由 NotesFeature 接，本页只验视觉"
+        path="components/NoteFlow.tsx / components/NoteCard.tsx"
+        note="切换视图和文字主次；点击卡片查看选中状态。"
       >
         <NotesDemo />
       </Panel>
 
       <Panel
-        title="阅读统计（ReadingStatsView）· 批1.24 寄生筆記卡片页尾部的「閱讀」段"
+        title="阅读统计（ReadingStatsView）"
         path="components/ReadingStats.tsx"
-        note="贡献图 = 26 周 × 7 日列流,--accent 透明度 5 档(不引新色相),今天描边;Top 榜 = 时长投影倒序,长题 Marquee(目录同款);格子无点击(无按日下钻口径,v1 只读)。真实取数段 ReadingStatsSection 挂 NotesPanel 尾部(容器 prop);这里挂纯视图 + mock。page 变体窄容器 = 两栏自动堆叠(2026-11-10 修竖排:摘要 CJK min-content 一字宽被 300px 轨道挤成竖排,改 auto-fit 420px 轨道;摘要行居中置图下,不平行并排)。"
+        note="阅读统计的普通、全宽与窄容器样张。"
       >
         <ReadingStatsView
           days={MOCK_READ_DAYS}
@@ -802,7 +819,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="房间 · 大厅行（RoomRow）"
         path="components/RoomRow.tsx"
-        note="同样是导航文字：无边框/无底色/无分隔线，靠留白分行（五列对齐不变）"
+        note="房间列表样张。"
       >
         {ROOMS.map((r) => (
           <RoomRow key={r.roomId} room={r} onEnter={noop} />
@@ -825,7 +842,7 @@ export function Gallery(): React.JSX.Element {
       <Panel
         title="浮层 · 确认弹窗（ConfirmDialog）"
         path="components/ConfirmDialog.tsx"
-        note="（2026-11-03 详情抽屉退役 = 「聚焦舞台」，原 BookDetailPanel 进 trash/；Marquee 保留待复用）"
+        note="点击按钮打开确认弹窗。"
       >
         <button onClick={() => setShowDialog(true)} className="text-action text-action--primary mt-4">
           打开确认弹窗
@@ -843,7 +860,7 @@ export function Gallery(): React.JSX.Element {
       </Panel>
 
       <footer className="mt-8 border-t border-[var(--border)] pt-4 font-[var(--mono)] text-[11px] text-[var(--muted)]">
-        基线：client/docs/style.md v0.1 · 本页只用于**确认效果**与**指认部件**，不参与产品构建
+        组件试验台 · 完整应用场景由对应测试验证
       </footer>
     </div>
   )
@@ -868,11 +885,9 @@ const MOCK_READ_TOP: TopReadEdition[] = [
 function noop(): void {}
 
 /**
- * 挂载线实体的可交互样张（**只导入真实件**，不复制组件内部逻辑）。
- * 真实结构 = 桌（相对定位宿主）→ 纸（正文列）+ `ReaderRail`（**兄弟节点**，不参与纸的滚动）。
- * 纸宽靠 `--read-width` 等比缩小到样张宽度；`--sidebar-w` 在样张里置 0（没有真实侧边栏，
- * 否则"两段各贴线的一端"这条就量不准）；`--rail-panel-h` 收窄以免溢出演示框。
- * ⚠ 挂载线两段的宽度**与 `--read-width` 无关**（v1.9 起）—— 样张的 `smoke.cjs` 会现场改纸宽复核。
+ * ReaderRail 的交互样张：导入真实目录与右卡组件，使用收窄令牌演示组件状态。
+ * 演示宿主不等同于 AppShell；目录按留白收缩，右卡宽度独立于纸宽。
+ * 真实阅读器的双卡组合、工具开合与正文稳定性由应用回归验证。
  */
 function RailDemo({
   label,
@@ -915,21 +930,12 @@ function RailDemo({
         onToggleFollow: () => setFollowing((v) => !v)
       }
     : null
-  // 纸静止机检的驱动钩（批1.19）：smoke.cjs 经 window 钩子拨开合、采样过渡中的纸位置。
-  // 只在基準演示上登记（smoke 找的就是它），避免多演示互相覆盖。
-  useEffect(() => {
-    if (label.indexOf('基準') < 0) return
-    ;(window as unknown as Record<string, unknown>).__railDemoToggleCtl = () => setCtlOpen((v) => !v)
-    return () => {
-      delete (window as unknown as Record<string, unknown>).__railDemoToggleCtl
-    }
-  }, [label])
+  // 样张仅展示 ReaderRail 组件形态与令牌响应；真实双卡组合与转场由 runtime.shell-regression 在真实 AppShell 中验收。
 
   return (
     <div className="flex flex-col gap-2">
       <span className="text-[12.5px] text-[var(--muted)]">{label}</span>
-      {/* reader-scrim 类 = 借真机的 --slot-w 驱动（data-card-open 拨注册属性，槽位与纸补偿同源）。
-          槽位开合经 --slot-w 过渡驱动（批1.19 单驱动），纸的位移补偿（.reader-stage）让纸全程静止 */}
+      {/* 本地样张舞台：使用 --rail-panel-w 等收窄令牌演示左内嵌目录与右卡片组件（真实双卡布局在 AppShell 测） */}
       <div
         className="reader-scrim flex h-[300px] w-full"
         data-rail-demo={label}
@@ -939,10 +945,7 @@ function RailDemo({
             '--read-width': '260px',
             /* 样张里没有真实侧边栏 → 置 0，这样"线"就是演示框本身（贴齐判据才量得准） */
             '--sidebar-w': '0px',
-            /* 演示框只有 ~564px：按比例收窄挂件，好让"**纸给挂件让位**"也能量出来
-               （见 styles.css 的 .reader-stage 与 smoke.cjs 的 paperClearOk）。
-               ⚠ **这里必须钉 --page-w**：真机算式锚定视口（100vw），演示框不是视口，
-               不钉就会量出窗口级的纸宽 */
+            /* 演示框不是窗口视口：指定本地纸宽，检验目录在留白内收缩。 */
             '--page-w': '150px',
             '--rail-panel-w': '120px',
             /* 左垂挂的高度上限（卡片页是全高兄弟卡，不再吃这个 token） */
@@ -950,13 +953,12 @@ function RailDemo({
           } as React.CSSProperties
         }
       >
-        {/* 批1.18 定稿（用户拍板"就是这个"）：阅读区（阅读卡的化身）与卡片页槽位是**兄弟**，
-            中间一道沟露出底板 */}
+        {/* 组件样张主区与右侧卡片槽位 */}
         <div className="relative h-full min-w-0 flex-1">
           <div className="reader-paper absolute inset-0">
             <div className="reader-stage">
               <p className="m-0 text-[13px] leading-[1.9] text-[var(--page-text)]">
-                紙（正文列 = 宿主容器）：它的 clientWidth 就是 kookit 的排版寬度依據。點掛載線（目錄段）開合目錄。
+                正文展示區。目錄內嵌在左緣；右上角「卡」按鈕呼出工具卡片。
               </p>
             </div>
           </div>

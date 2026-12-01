@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "sync.swarm",
+  "kind": "regression",
+  "target": [
+    "client/src/core/usecases/RoomSession.ts",
+    "client/src/main/net/wsNetAdapter.ts",
+    "server"
+  ],
+  "proves": "多人进房、位置转发、聊天回执、离房和错误事件",
+  "excludes": "渲染端口为替身，不覆盖 React、IPC 或画面",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "swarm",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 蜂群编排器（单机 服务-客户端 测试机制，dev-only）。
  *

@@ -29,5 +29,5 @@
   z-index 只用档位 token（`--z-chrome/drawer/menu/modal/command`）、字号走白名单（[风格规范](docs/style.md) §3.2）。
 - dev 探针/自检的隔离与沙箱事实（`TUREAD_USER_DATA` 绝对路径、EPERM、GPU 路径）=
   [`docs/testing.md`](../docs/testing.md)「环境事实」。
-- 渲染行为断言的唯一手段 = 无头探针（[`docs/testing.md`](../docs/testing.md)），别用截图目测替代。
+- 真实渲染、转场与交互按 [测试流程](../docs/testing.md) 取得对应证据；源码规则或样张检查不得扩大为真实应用验收。
 - 版本滚动只动 [`package.json`](package.json) / [`package-lock.json`](package-lock.json)（client 侧）；清单与配方 = [`docs/build.md`](docs/build.md)。

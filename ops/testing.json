@@ -1,0 +1,605 @@
+{
+  "version": 1,
+  "discovery": {
+    "programRoots": [
+      "client/scripts",
+      "client/src/renderer/src/dev",
+      "client/src/main/dev",
+      "ops/scripts",
+      "ops/testing"
+    ],
+    "exclude": []
+  },
+  "runners": {
+    "asset-check": {
+      "command": [
+        "node",
+        "ops/scripts/testGuard.mjs",
+        "check"
+      ],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "outcome": "assertion",
+      "protocol": "exit"
+    },
+    "client-unit": {
+      "command": [
+        "node",
+        "node_modules/vitest/vitest.mjs",
+        "run"
+      ],
+      "cwd": "client",
+      "timeoutMs": 120000,
+      "outcome": "assertion",
+      "protocol": "vitest"
+    },
+    "client-typecheck": {
+      "command": [
+        "node",
+        "ops/scripts/typecheck.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 120000,
+      "outcome": "assertion",
+      "protocol": "exit"
+    },
+    "governance-unit": {
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "ops/testing/registry.test.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 120000,
+      "outcome": "assertion",
+      "protocol": "node"
+    },
+    "server-unit": {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "./internal/..."
+      ],
+      "cwd": "server",
+      "timeoutMs": 120000,
+      "outcome": "assertion",
+      "protocol": "go"
+    },
+    "server-e2e": {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "./test/e2e/..."
+      ],
+      "cwd": "server",
+      "timeoutMs": 180000,
+      "outcome": "assertion",
+      "protocol": "go",
+      "knownIssues": [
+        "洪泛 TestE2EFloodNoDrop 已登记时序不稳，不进入快速提交集合"
+      ]
+    },
+    "gallery-smoke": {
+      "command": [
+        "node",
+        "node_modules/electron/cli.js",
+        "scripts/style-gallery/smoke.cjs"
+      ],
+      "cwd": "client",
+      "timeoutMs": 120000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "须先启动样张服务；只验证展示页，真实应用组合未覆盖"
+      ]
+    },
+    "engine-harness": {
+      "command": [
+        "node",
+        "node_modules/electron/cli.js",
+        "scripts/kookit-harness/electron.mjs"
+      ],
+      "cwd": "client",
+      "timeoutMs": 150000,
+      "outcome": "assertion",
+      "protocol": "probe",
+      "knownIssues": [
+        "须先启动隔离页静态服务并提供样书；隔离页无应用 CSP"
+      ]
+    },
+    "swarm": {
+      "command": [
+        "node",
+        "scripts/swarm/swarm.cjs"
+      ],
+      "cwd": "client",
+      "timeoutMs": 180000,
+      "outcome": "assertion",
+      "protocol": "exit",
+      "knownIssues": [
+        "替身渲染端口；八机器人偶发启动竞态尚未定位"
+      ]
+    },
+    "cdp-shot": {
+      "command": [
+        "node",
+        "scripts/ui-shot/cdp-shot.mjs"
+      ],
+      "cwd": "client",
+      "timeoutMs": 45000,
+      "outcome": "diagnostic",
+      "protocol": "exit",
+      "knownIssues": [
+        "需要外部已启动的主窗口 CDP 端口；取证可能置前窗口"
+      ]
+    },
+    "legacy-sqlite": {
+      "command": [
+        "node",
+        "ops/scripts/mainFixture.mjs",
+        "sqlite"
+      ],
+      "cwd": ".",
+      "timeoutMs": 180000,
+      "outcome": "diagnostic",
+      "protocol": "exit",
+      "knownIssues": [
+        "历史主进程兼容驱动；只记录执行完成，未晋升为业务验收"
+      ]
+    },
+    "legacy-migrate": {
+      "command": [
+        "node",
+        "ops/scripts/mainFixture.mjs",
+        "migrate"
+      ],
+      "cwd": ".",
+      "timeoutMs": 300000,
+      "outcome": "diagnostic",
+      "protocol": "exit",
+      "knownIssues": [
+        "历史主进程夹具与断言待复核；退出0不等于完整迁移验收"
+      ]
+    },
+    "doc-index": {
+      "command": [
+        "node",
+        "ops/scripts/docIndex.mjs",
+        "check"
+      ],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "outcome": "assertion",
+      "protocol": "exit"
+    },
+    "repo-guard": {
+      "command": [
+        "node",
+        "ops/scripts/repoGuard.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "outcome": "assertion",
+      "protocol": "exit"
+    },
+    "doc-guard": {
+      "command": [
+        "node",
+        "ops/scripts/docGuard.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "outcome": "assertion",
+      "protocol": "exit"
+    },
+    "probe-list": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "--list"
+      ],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "outcome": "diagnostic",
+      "protocol": "exit"
+    },
+    "electron-inspect": {
+      "command": [
+        "node",
+        "client/scripts/testing/inspect.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 240000,
+      "outcome": "diagnostic",
+      "protocol": "exit",
+      "knownIssues": [
+        "隔离真实 Electron；准备夹具、收集画面和过程帧后关闭应用，不自动裁定视觉基线"
+      ]
+    },
+    "probe-self-check": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "self-check"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-library": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "library"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-note": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "note"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-link": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "link"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-pdf-note": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "pdf-note"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-pdf-bake": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "pdf-bake"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-pdf-flash": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "pdf-flash"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-room": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "room"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "assertion",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需匹配的外部房间服务；隔离实例执行后关闭，服务不可用不是业务通过"
+      ]
+    },
+    "probe-pdf-width": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "pdf-width"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "diagnostic",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --book <仓库相对样书路径>；隔离实例执行后关闭，缺前提报告执行环境错误"
+      ]
+    },
+    "probe-room-peer": {
+      "command": [
+        "node",
+        "client/scripts/testing/probe.mjs",
+        "room-peer"
+      ],
+      "cwd": ".",
+      "timeoutMs": 360000,
+      "outcome": "diagnostic",
+      "protocol": "probe-json",
+      "knownIssues": [
+        "需 --residence-ms <1..60000>；有界驻留后关闭，仅诊断用途"
+      ]
+    },
+    "shell-regression": {
+      "timeoutMs": 180000,
+      "protocol": "probe-json",
+      "outcome": "assertion",
+      "command": [
+        "node",
+        "client/scripts/testing/shellRegression.mjs"
+      ],
+      "cwd": "."
+    }
+  },
+  "quick": [
+    "governance-unit",
+    "client-unit",
+    "client-typecheck"
+  ],
+  "tasks": {},
+  "support": [
+    {
+      "path": "ops/testing/registry.mjs",
+      "serves": [
+        "ops.test-guard",
+        "ops.test-runner",
+        "ops.governance-tests"
+      ],
+      "reason": "资产发现、声明校验、快照和复核指纹实现"
+    },
+    {
+      "path": "ops/testing/outcomes.mjs",
+      "serves": [
+        "ops.test-runner",
+        "ops.governance-tests"
+      ],
+      "reason": "对不同运行器结果进行保守归一"
+    },
+    {
+      "path": "server/test/e2e/helpers_test.go",
+      "serves": [
+        "server.e2e.chat",
+        "server.e2e.e2e"
+      ],
+      "reason": "HTTP/WS 服务与令牌夹具"
+    },
+    {
+      "path": "client/scripts/demo/sample-book.mjs",
+      "serves": [
+        "probe.self-check",
+        "runtime.shell-regression"
+      ],
+      "reason": "生成确定性 EPUB 样书"
+    },
+    {
+      "path": "client/scripts/demo/sample-pdf.mjs",
+      "serves": [
+        "probe.pdf-width",
+        "probe.pdf-bake",
+        "probe.pdf-flash",
+        "probe.pdf-note",
+        "runtime.shell-regression"
+      ],
+      "reason": "生成确定性 PDF 样书"
+    },
+    {
+      "path": "client/scripts/style-gallery/index.html",
+      "serves": [
+        "style.gallery",
+        "style.smoke"
+      ],
+      "reason": "样张 HTML 宿主入口"
+    },
+    {
+      "path": "client/scripts/style-gallery/vite.config.ts",
+      "serves": [
+        "style.gallery",
+        "style.smoke"
+      ],
+      "reason": "样张构建与服务配置"
+    },
+    {
+      "path": "client/scripts/kookit-harness/index.html",
+      "serves": [
+        "engine.harness"
+      ],
+      "reason": "引擎隔离页与自检实现"
+    },
+    {
+      "path": "client/scripts/kookit-harness/serve.mjs",
+      "serves": [
+        "engine.harness"
+      ],
+      "reason": "隔离页静态服务及 vendor 映射"
+    },
+    {
+      "path": "client/scripts/swarm/build.cjs",
+      "serves": [
+        "sync.swarm"
+      ],
+      "reason": "机器人核心代码打包"
+    },
+    {
+      "path": "client/scripts/swarm/roombot.ts",
+      "serves": [
+        "sync.swarm"
+      ],
+      "reason": "真实协议与同步核心的脚本化客户端"
+    },
+    {
+      "path": "client/src/renderer/src/dev/debugBridge.ts",
+      "serves": [
+        "client.unit.debug-bridge",
+        "runtime.electron-inspect"
+      ],
+      "reason": "开发服务驱动与只读观察，供桥接契约测试和真实应用诊断使用"
+    },
+    {
+      "path": "client/src/renderer/src/dev/debugBridgeTypes.ts",
+      "serves": [
+        "client.unit.debug-bridge",
+        "runtime.electron-inspect"
+      ],
+      "reason": "开发桥接口形状"
+    },
+    {
+      "path": "client/src/renderer/src/dev/probeSession.ts",
+      "serves": [
+        "client.unit.probe-session",
+        "probe.self-check",
+        "probe.library",
+        "probe.note",
+        "probe.link",
+        "probe.pdf-note",
+        "probe.pdf-bake",
+        "probe.pdf-flash",
+        "probe.room",
+        "probe.pdf-width",
+        "probe.room-peer"
+      ],
+      "reason": "单次探针会话与终止结果管理"
+    },
+    {
+      "path": "client/src/renderer/src/dev/probeRegistry.ts",
+      "serves": [
+        "probe.self-check",
+        "probe.library",
+        "probe.note",
+        "probe.link",
+        "probe.pdf-note",
+        "probe.pdf-bake",
+        "probe.pdf-flash",
+        "probe.room",
+        "probe.pdf-width",
+        "probe.room-peer",
+        "runtime.probe-launcher"
+      ],
+      "reason": "集中探针名称、入口与能力定义"
+    },
+    {
+      "path": "client/src/shared/probeContract.ts",
+      "serves": [
+        "probe.self-check",
+        "probe.library",
+        "probe.note",
+        "probe.link",
+        "probe.pdf-note",
+        "probe.pdf-bake",
+        "probe.pdf-flash",
+        "probe.room",
+        "probe.pdf-width",
+        "probe.room-peer",
+        "runtime.probe-launcher",
+        "runtime.electron-inspect",
+        "client.unit.probe-session"
+      ],
+      "reason": "跨进程探针能力与结果契约"
+    },
+    {
+      "path": "client/src/shared/probes.json",
+      "serves": [
+        "probe.self-check",
+        "probe.library",
+        "probe.note",
+        "probe.link",
+        "probe.pdf-note",
+        "probe.pdf-bake",
+        "probe.pdf-flash",
+        "probe.room",
+        "probe.pdf-width",
+        "probe.room-peer",
+        "runtime.probe-launcher",
+        "runtime.electron-inspect",
+        "client.unit.probe-session"
+      ],
+      "reason": "跨进程探针能力与结果契约"
+    },
+    {
+      "path": "client/scripts/testing/electronSession.mjs",
+      "serves": [
+        "runtime.probe-launcher",
+        "runtime.electron-inspect",
+        "runtime.shell-regression"
+      ],
+      "reason": "隔离 Electron 构建、启动、取证和进程清理"
+    }
+  ],
+  "nonTests": [
+    {
+      "path": "client/scripts/logsClean.mjs",
+      "reason": "生产与工作区日志清理工具，不执行测试或验证"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "style-gallery",
+      "asset": "style.gallery",
+      "inputs": [
+        "client/src/renderer/src/components",
+        "client/src/renderer/src/styles.css",
+        "client/src/renderer/src/AppShell.tsx",
+        "client/src/renderer/src/features/ReaderFeature",
+        "client/src/renderer/src/assets",
+        "client/scripts/style-gallery",
+        "client/tsconfig.json",
+        "client/tsconfig.preview.json",
+        "client/tsconfig.web.json",
+        "client/src/core/domain",
+        "client/src/renderer/src/features/NotesFeature/noteRefCompletion.ts",
+        "client/package.json",
+        "client/package-lock.json",
+        "client/docs/style.md",
+        "client/docs/style",
+        "client/docs/interactions.md",
+        "client/docs/features",
+        "docs/direction.md"
+      ],
+      "evidence": "ops/testing/style-gallery.review.json"
+    }
+  ],
+  "hookRunners": [
+    "asset-check",
+    "doc-index",
+    "repo-guard",
+    "doc-guard"
+  ]
+}

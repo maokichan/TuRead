@@ -1,21 +1,25 @@
 # ops/ —— 仓库治理（agent 子树入口）
 
 > 本目录只放**仓库治理**脚本：守卫与声明，防的是仓库因 agent 而变形——路径泄漏、密钥入库、
-> 文档膨胀、文档与事实脱钩。业务与验证探针在 [`client/scripts/`](../client/scripts)（信任分级见其 `README`），两者分治。
+> 文档膨胀、文档与事实脱钩，以及测试资产失管；测试调度只负责运行与取证，业务场景仍归所属域。
 > 红线由全局入口注入；文档维护规则归 [文档维护](../docs/documentation.md)。
 
-## 脚本（三件套，`<域><动作>.mjs`；Guard 族挡提交，报错自带修法）
+## 脚本（Guard 族挡提交，报错自带修法）
 
 | 脚本 | 拦什么 |
 |---|---|
 | [`docIndex`](scripts/docIndex.mjs) | 引用即链接；文件引用未用链接、向祖先回指、死链／死引用 = 拦；事实变而引用文档未动 = 漂移提醒 |
 | [`repoGuard`](scripts/repoGuard.mjs) | 绝对路径（三形态，只扫文档/配置扩展）与 [API](../server/docs/api.md) key（八类，扫全部文本源）= 拦；密钥命中不回显；`<占位符>` 豁免 |
 | [`docGuard`](scripts/docGuard.mjs) | Markdown 行数与行长双门禁 = 拦（行数：入口类硬上限、其余默认 300；行长：非表格叙述行 800 字符、500 软提示、表格行豁免；口径见其头注） |
+| [testGuard](scripts/testGuard.mjs) | 资产发现、自身声明、对象与运行器关联、辅助归属；生成清单，hook 检查暂存区 |
+| [testRun](scripts/testRun.mjs) | 按配置执行快速或按需运行器，保留输出与结构化结果；资产合规不等于业务通过 |
 
 ## 门控链（pre-commit；clone 后一次性激活 `git config core.hooksPath .githooks`）
 
-`set -e` 串联：docIndex hook → repoGuard → docGuard，任一失败即中止提交。`--no-verify` 是
-人类的绕行特权，agent 不用——门控为纪律而设，不是安全机制。体检：各脚本 `--report` / `check`。
+`set -e` 串联文档、卫生与测试门控，任一阻断错误即中止提交。测试资产门控检查即将提交的快照，
+相关程序变更再执行稳定快速集合；与工作区不一致时不能把其结果当成暂存区通过。
+本地 hook 不保证远端所有提交均经过检查。`--no-verify` 是人类的绕行特权，agent 不用。
+测试规范、命令和例外处理统一见 [测试流程](../docs/testing.md)，不在本入口维护另一份资产清单。
 
 ## 路径红线（repoGuard 的口径依据）
 

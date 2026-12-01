@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.pdf-flash",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks event-level PDF theme baking and page background observations during selected jumps.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-pdf-flash",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * PDF 目录跳转闪白探针（dev-only；委托 R3：先复现定因、再修、以逐帧判据收口）。
  *
@@ -12,9 +30,9 @@
  * ② **about:blank 白底**：`createPDFIframe` 先挂 iframe，页内容经一次异步 fetch 才填入
  *    body——窗口期 Chromium 对空白 iframe 初始白底渲染。
  *
- * 断言 = **可靠逐帧判据**（testing.md 口径；非渲染后单截图）：
+ * 断言 = 事件级像素与背景采样（非完整合成器逐帧验收）：
  *   事件级仪器（MutationObserver 微任务）在**可见翻转的那一拍**当场读画布像素——
- *   "合成器将要呈现的那一帧是什么颜色"没有采样间隙。
+ *   此采样不能证明每个合成帧的最终绘制结果；真实转场另取过程帧。
  *   四主题 × 两烘焙 × 新远页／缓存页回跳／快速连跳：
  *   - 深色主题：可见帧亮度必须 < 0.6（烘焙深纸 < 0.5；未烘焙白页 > 0.9）；
  *   - 浅色主题：亮度判据平凡成立（纸即亮），保留运行覆盖全矩阵；

@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.reader-css",
+  "kind": "regression",
+  "target": [
+    "client/src/core/adapters/render/readerCss.ts"
+  ],
+  "proves": "受控样式令牌输入下正文 CSS 字符串生成",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * buildReaderCss 单测 —— 注入口径的判据钉子：
  * ① 四主题都注入底色+文字色（2026-11-19 用户改判原「浅色不注入」裁决）

@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.render-open-cache",
+  "kind": "regression",
+  "target": [
+    "client/src/core/adapters/render/renderOpenCache.ts"
+  ],
+  "proves": "开书缓存的 LRU、淘汰、失效与销毁回调",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 开书缓存单测（纯类，无 kookit / 无 IO）：LRU 次序、容量淘汰触发销毁回调、
  * 显式失效、同键覆盖、销毁抛错不阻断淘汰。

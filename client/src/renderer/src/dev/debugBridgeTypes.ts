@@ -4,6 +4,16 @@
  */
 import type { ServiceContainer } from '@core/container'
 import type { ResolvedTheme } from '@core/domain/theme'
+import type { FeatureId } from '../features/types'
+import type { ProbeSnapshot } from './probeSession'
+import type { PROBE_DEFINITIONS } from '@shared/probeContract'
+
+export interface DevUiState {
+  activeFeature: FeatureId
+  readerBookId: string | null
+  readerClosing: boolean
+  readerTabs: string[]
+}
 
 export interface TureadDevBridge {
   /** 渲染层正式 API 面（ports/usecases）全量引用——调试即调既有 API */
@@ -14,6 +24,15 @@ export interface TureadDevBridge {
   openReader(editionId: string): void
   /** 关当前标签（host 真实路径） */
   closeReader(): void
+  /** The real FeatureHost navigation path, including its transition orchestration. */
+  navigate(feature: FeatureId): void
+  /** Read-only state: useful alongside actual render observations, not a pixel verdict. */
+  getUiState(): DevUiState
+  probes: {
+    list(): Array<(typeof PROBE_DEFINITIONS)[number] & { singleUse: boolean }>
+    state(): ProbeSnapshot
+    run(name: string): Promise<ProbeSnapshot>
+  }
   /**
    * 经 ReaderFeature 的真实 changeParams 应用一个阅读参数补丁（readerParamsBus 登记；
    * 应用 + 落库 + 重开编排全走产品管线）。PDF 缩放等"所有权在参数面板"的量，绕过面板

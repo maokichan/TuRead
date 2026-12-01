@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.pdf-bake",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks selected PDF canvas pixel baking invariants for the generated fixture.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-pdf-bake",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * PDF 烘焙探针（dev-only，不是产品代码）。
  *

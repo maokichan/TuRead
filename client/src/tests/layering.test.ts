@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.layering",
+  "kind": "regression",
+  "target": [
+    "client/src"
+  ],
+  "proves": "源码导入扫描的分层依赖约束及扫描范围自检",
+  "excludes": "源码扫描不执行浏览器；规则通过不证明架构适当或实际画面正确",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 分层依赖守卫（架构纪律机器化）—— 2026-09-12 架构审查要求，2026-09-14 随 vitest 引入落地。
  *

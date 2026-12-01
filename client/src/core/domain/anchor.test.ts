@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.anchor",
+  "kind": "regression",
+  "target": [
+    "client/src/core/domain/anchor.ts"
+  ],
+  "proves": "选区锚点的序列化、定位转换与降级规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * `core/domain/anchor.ts` 单元断言 —— 定位转换机制（选区级）的语义回归。
  *

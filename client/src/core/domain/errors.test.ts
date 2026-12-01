@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.errors",
+  "kind": "regression",
+  "target": [
+    "client/src/core/domain/errors.ts"
+  ],
+  "proves": "业务错误识别与消息分流函数",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 错误二分单测 —— 判据纯逻辑：BizError 是业务错误、其余是程序错误、bizMessage 分流。
  * （单测验判据、探针验链路——弹窗链路由 dev 探针与真机负责。）

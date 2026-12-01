@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.migrate",
+  "kind": "regression",
+  "target": [
+    "client/src/main/store/migrate.ts"
+  ],
+  "proves": "旧行转换、库模式与路径归一、旧 sidecar 文件清理",
+  "excludes": "不加载 better-sqlite3，不验证真实 SQLite 迁移或启动链路",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 存储迁移器单测（T1 旧 JSON / T2 多 .db → 全局单库）。
  * 依据：`client/docs/data-model.md` §6.3 状态转移表。

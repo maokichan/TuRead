@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.pdf-width",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Collects actual PDF width and parameter-reset facts; successful collection is diagnostic completion.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-pdf-width",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头探针：PDF 改纸宽行为复现（TODO「渲染与阅读器」首条，2026-09-12）。
  *
@@ -20,7 +38,7 @@ import type { FeatureHost } from '../features/types'
 let autoRan = false
 
 export function runPdfWidthProbe(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'pdf-width' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   void (async () => {

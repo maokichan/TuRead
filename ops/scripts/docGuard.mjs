@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "ops.doc-guard",
+  "kind": "governance",
+  "target": [
+    "docs",
+    "client/docs",
+    "server/docs"
+  ],
+  "proves": "Markdown 命名、篇幅、行长及散文日期约束",
+  "excludes": "不判断文档业务语义、产品行为或测试覆盖充分性",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "doc-guard",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * docGuard —— 文档门控（全项目 Markdown 行数上限；挂在 git pre-commit，见 .githooks/）
  *
@@ -65,6 +83,7 @@ const tracked = execSync('git ls-files', { encoding: 'utf8' })
 const validName = (p) => {
   const name = p.split('/').at(-1)
   if (name === 'AGENTS.md' || name === 'README.md') return true
+  if (/^\.agents\/skills\/[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/.test(p)) return true
   if (/[A-Z]/.test(name) || !name.endsWith('.md')) return false
   return /[^\x00-\x7f]/.test(name) || /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(name)
 }

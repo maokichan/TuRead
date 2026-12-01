@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.reader-jump-history",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/features/ReaderFeature/readerJumpHistory.ts"
+  ],
+  "proves": "跳转历史的去重、分支、失败和标签隔离规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * ReaderJumpHistory 单测 —— R4「跳转后返回原处」的语义判据（interactions.md §9）：
  * 源/到达成对落账、同位去重、失败不入栈、新分支截断前进、重放不产生新历史。

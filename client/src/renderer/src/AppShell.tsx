@@ -32,18 +32,7 @@ import type { PaletteCommand } from './components/commandFilter'
 import { playSettle } from './components/motion'
 import { applyDataThemeResolved } from './components/themeTransition'
 import { useKeyIntents } from './components/useKeyIntents'
-import { runDevSelfCheck } from './dev/selfCheck'
-import { runPdfWidthProbe } from './dev/pdfWidthProbe'
-import { runPagedInteractProbe } from './dev/pagedInteractProbe'
-import { runLibraryProbe } from './dev/libraryProbe'
-import { runNoteProbe } from './dev/noteProbe'
-import { runLinkProbe } from './dev/linkProbe'
-import { runDemoProbe } from './dev/demoProbe'
-import { runPdfNoteProbe } from './dev/pdfNoteProbe'
-import { runPdfBakeProbe } from './dev/pdfBakeProbe'
-import { runPdfFlashProbe } from './dev/pdfFlashProbe'
-import { runRoomProbe } from './dev/roomProbe'
-import { runRoomPeer } from './dev/roomPeer'
+import { runRegisteredProbe } from './dev/probeRegistry'
 
 const EBOOK_EXT_SET = new Set<string>(EBOOK_EXTENSIONS)
 
@@ -110,6 +99,18 @@ export default function AppShell(): React.JSX.Element {
     activeFeatureRef.current = activeFeature
   }, [activeFeature])
 
+  /** 取消在途的阅读卡退场定时器（回到阅读态 / 连续开书时调用，防止过期回调切走 activeFeature） */
+  const cancelReaderExit = useCallback((): void => {
+    if (readerExitTimer.current !== null) {
+      window.clearTimeout(readerExitTimer.current)
+      readerExitTimer.current = null
+    }
+    if (readerClosingRef.current) {
+      readerClosingRef.current = false
+      setReaderClosing(false)
+    }
+  }, [])
+
   /** 播阅读卡退场，落定后执行 after；非阅读态 / 已在退场中 → 返回 false（调用方直接切） */
   const beginReaderExit = useCallback((after: () => void): boolean => {
     if (activeFeatureRef.current !== 'reader' || !readerBookIdRef.current || readerClosingRef.current)
@@ -135,6 +136,7 @@ export default function AppShell(): React.JSX.Element {
        */
       navigate: (id) => {
         if (id !== 'reader' && beginReaderExit(() => setActiveFeature(id))) return
+        if (id === 'reader') cancelReaderExit()
         setActiveFeature(id)
         if (id === 'reader' && !readerBookIdRef.current) {
           void (async () => {
@@ -158,12 +160,7 @@ export default function AppShell(): React.JSX.Element {
       },
       openReader: (editionId, target) => {
         // 快速连续开书：取消在途的退场动画（否则落定回调会把刚打开的书关掉）
-        if (readerExitTimer.current !== null) {
-          window.clearTimeout(readerExitTimer.current)
-          readerExitTimer.current = null
-          readerClosingRef.current = false
-          setReaderClosing(false)
-        }
+        cancelReaderExit()
         // 标签页模型（批1.10）：一本书一个标签 —— 已开着 = 激活既有标签，没开过 = 新建标签。
         // 目标就是当前活跃书时 readerBookId 不变 → ReaderFeature 不重跑 open；跨标签切换
         // readerBookId 变化 → 走完整重开链（位置靠 ReadingState 持久化找回；B1 现状，见 TODO「B2 真并行」）。
@@ -216,6 +213,7 @@ export default function AppShell(): React.JSX.Element {
       },
       /** 激活一个既有标签（顶栏标签条）：切活跃书 + 回阅读态。目标即当前活跃书时不重跑 open；跨标签切换走重开链（B1 现状，见 TODO「B2 真并行」） */
       activateReaderTab: (editionId) => {
+        cancelReaderExit()
         activateTab(editionId)
         selectedBookIdRef.current = editionId
         readerBookIdRef.current = editionId
@@ -243,7 +241,7 @@ export default function AppShell(): React.JSX.Element {
       },
       pushLog
     }),
-    [container, beginReaderExit, activateTab]
+    [container, beginReaderExit, cancelReaderExit, activateTab]
   )
 
   /** 「關閉其他標籤」（标签右键菜单，2026-11-03）：只留右键的这个——标准语义。
@@ -265,56 +263,23 @@ export default function AppShell(): React.JSX.Element {
   )
 
   // dev-only：TUREAD_DEV_BOOK 指定书时启动即导入并打开（无头验证渲染链路，实现见 dev/selfCheck.ts）；
-  // TUREAD_DEV_PROBE 指定专项探针（实现见 dev/pdfWidthProbe.ts / dev/pagedInteractProbe.ts）时优先走探针
+  // TUREAD_DEV_PROBE 指定专项探针（实现见 dev/probeRegistry.ts）时优先走探针
   useEffect(() => {
     // dev 调试桥（仅开发态挂载；container 全量 + 常用动作，见 dev/debugBridge.ts）——
     // 控制台 / CDP 调试的正式入口，先于探针分发挂载
-    mountDebugBridge(container, host)
-    if (window.turead.devProbe === 'pdf-width') {
-      runPdfWidthProbe(container, host)
-      return
+    const unmountBridge = mountDebugBridge(container, host, () => ({
+      activeFeature: activeFeatureRef.current,
+      readerBookId: readerBookIdRef.current,
+      readerClosing: readerClosingRef.current,
+      readerTabs: readerTabsRef.current.map((tab) => tab.editionId)
+    }))
+    const requested = window.turead.devProbe || (window.turead.devBook ? 'self-check' : null)
+    if (requested && window.turead.development) {
+      void runRegisteredProbe(requested, container, host).catch((error) => {
+        console.error(`[TUREAD-TEST-FAIL] ${String(error)}`)
+      })
     }
-    if (window.turead.devProbe === 'paged-interact') {
-      runPagedInteractProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'library') {
-      runLibraryProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'note') {
-      runNoteProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'link') {
-      runLinkProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'pdf-note') {
-      runPdfNoteProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'pdf-bake') {
-      runPdfBakeProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'pdf-flash') {
-      runPdfFlashProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'room') {
-      runRoomProbe(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'room-peer') {
-      runRoomPeer(container, host)
-      return
-    }
-    if (window.turead.devProbe === 'demo') {
-      runDemoProbe(container, host)
-      return
-    }
-    return runDevSelfCheck(container, host)
+    return unmountBridge
   }, [container, host])
 
   // 房间会话共享态的绑定（v0.4.3）：阅读器右抽屉的「聊天」与「房间」功能组件读同一份
@@ -640,10 +605,9 @@ export default function AppShell(): React.JSX.Element {
               </div>
             )
           }
-          // 书库在阅读态保持存活（卡片层的下层）；其余功能互斥切换
-          const beneath = f.id === 'library' && activeFeature === 'reader'
+          // 功能组件常驻挂载、非激活隐藏绘制 → 状态天然继承；书库不在阅读卡之下参与绘制
           return (
-            <div key={f.id} className={`h-full ${activeFeature === f.id || beneath ? '' : 'hidden'}`}>
+            <div key={f.id} className={`h-full ${activeFeature === f.id ? '' : 'hidden'}`}>
               <FeatureCard scroll>
                 <C
                   container={container}

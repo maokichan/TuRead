@@ -1,3 +1,20 @@
+/* @test-asset
+{
+  "id": "client.unit.plugin-capabilities",
+  "kind": "regression",
+  "target": [
+    "client/src/shared/plugin.ts",
+    "client/src/main/pluginBridge.ts"
+  ],
+  "proves": "插件权限闭集和能力代理的规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 插件通用能力的安全判据单测：联网代理只许 https、密钥名形状、调用面→能力映射、
  * 桥 shim 源的形态约束。这些是**安全判据**——散在 handler 里没有失败即红的断言，

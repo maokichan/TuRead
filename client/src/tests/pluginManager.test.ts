@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.plugin-manager",
+  "kind": "regression",
+  "target": [
+    "client/src/main/plugins.ts"
+  ],
+  "proves": "临时目录与替身依赖下插件发现和生命周期规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 插件管理器（主进程）单测：syncFrom（dev 同步：覆盖、不删多余、缺源目录正常）/
  * 扫描（坏 manifest 跳过不中断）/ 入口读取（只认扫描结果、越界在 manifest 校验阶段就被拒）/

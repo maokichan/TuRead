@@ -7,3 +7,5 @@ node "$(git rev-parse --show-toplevel)/ops/scripts/docIndex.mjs" hook
 node "$(git rev-parse --show-toplevel)/ops/scripts/repoGuard.mjs"
 # 文档行数门控：超限=拦截。
 node "$(git rev-parse --show-toplevel)/ops/scripts/docGuard.mjs"
+# 测试资产声明按暂存快照检查；相关源码提交再运行稳定快速集合。
+node "$(git rev-parse --show-toplevel)/ops/scripts/testGuard.mjs" hook

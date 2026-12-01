@@ -40,6 +40,7 @@
 `.reader-paper--scrollx` 横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷
 `getFixedPageAspect()` 折算。**位置恢复链路**：`changeParams`／尺寸观察点调用 `captureScrollAnchor`，close 保留
 页内位移；`renderTo` 按 lastLocation 定位，页级不符时按章号兜底，再由 `restoreInPageOffset` 回放位移。
+PDF 页级校正使用实际页容器；真实目录可能只列部分页面，目录项数量不得充当总页数或截断跳转目标。
 该链路的存在不保证恢复正确；页内恢复的暂缓边界与排查入口见 [问题文档](../../../docs/pdf-position-recovery.md)，
 其他待修缺陷归待办，页级与页内分别按测试口径验证。参数分组 =
 `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
@@ -78,8 +79,8 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交**不截断**前进分支；回放失败
 `cancelReplay` 拨回指针）。普通滚动/翻页、自动恢复、参数重开、房间跟随不经过 navigateTo；重放持旗标
 不再入栈。底面后退/前进按激活域分流：阅读域 = `readerNavBus`（`featureNavBus` 工厂实例，与书库/
-笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可切到强制挂载态，空间恢复后解除强制态；
-全宽时的容器宽度仍受留白算式钳制，挂载不代表条目已有可读宽度。
+笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可切到强制挂载态（`.reader-section[data-toc-forced]`），
+同时将阅读视口 `.reader-paper` 左缘让出目录通道并启用横向滚动，保持纸宽与缩放不变，空间恢复后解除强制态。
 
 **退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；离开阅读器若仍全屏 →
 退出全屏并保持最大化（`win:set-maximized`）；全屏状态由 main 在 `enter/leave-full-screen` 广播，
@@ -88,7 +89,7 @@ chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交*
 ## 3. 验证路径
 
 `dev/selfCheck.ts`（TUREAD_DEV_BOOK 无头渲染自检：导入→打开→渲染→位置，退出码经 main）·
-`dev/pagedInteractProbe.ts`（分页交互）/ `dev/pdfWidthProbe.ts`（PDF 纸宽）——事实行探针 ·
-`dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（目录跳转闪白逐帧判据，见
-[testing.md](../../../docs/testing.md) 探针表）· `dev/noteProbe.ts` 渲染半链 ·
+[`shellRegression.mjs`](../../scripts/testing/shellRegression.mjs)（真机壳层转场、双卡、PDF 排版切换/强展目录与 EPUB 单页交互回归）· `dev/pdfWidthProbe.ts`（PDF 纸宽事实探针）·
+`dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（跳转事件与像素采样，不保证所有转场帧；流程见
+[测试规范](../../../docs/testing.md)）· `dev/noteProbe.ts` 渲染半链 ·
 单测 `readerFollow.test.ts` / `readerJumpHistory.test.ts` · 样张：ReaderRail/批注输入栏段落。

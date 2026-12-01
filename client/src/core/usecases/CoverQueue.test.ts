@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.cover-queue",
+  "kind": "regression",
+  "target": [
+    "client/src/core/usecases/CoverQueue.ts"
+  ],
+  "proves": "替身端口下封面队列串行、去重、取消与失败处理",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * CoverQueue 单测 —— 覆盖"脆弱点恰好都在无覆盖区"里点名的**双队列**之一
  * （见 `todo.md`「工程与测试设施」组的单测覆盖缺口条目）。

@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.book-service",
+  "kind": "regression",
+  "target": [
+    "client/src/core/usecases/BookService.ts"
+  ],
+  "proves": "注入存储与文件端口时的有效副本路径回退",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * BookService 单测——打开路径回退判据（验收 f264bd1b 问题7）：
  * edition.filePath 是全局单值，任一库缺失不悬空另一库的有效副本。

@@ -15,6 +15,7 @@
 > 跟踪声明）工作前，先读该子树自己的 `AGENTS.md`（只放该域的地图与增量红线，全局内容不重复）。
 
 1. [`todo.md`](todo.md) —— 实施待办；暂缓的 PDF 页内落点单独见 [问题文档](docs/pdf-position-recovery.md)，不在待办重复登记
+   新建／迭代测试、修改相关实现、升级依赖、调查假绿或退役资产时，先加载 [测试维护 skill](.agents/skills/turead-testing-maintain/SKILL.md)。
 2. [`docs/direction.md`](docs/direction.md) —— 产品方向（批次的先验；条款改动须用户明示）
 3. [`client/docs/contracts.md`](client/docs/contracts.md) —— 契约（领域类型 / 定位系统 §2 / 锚点 / [ports](client/docs/contracts/ports.md)）；插件归 [`plugins.md`](client/plugins/plugins.md)
 4. [`client/docs/data-model.md`](client/docs/data-model.md) —— 数据建模（全局 SQLite 单库）
@@ -23,12 +24,13 @@
 7. [`client/docs/interactions.md`](client/docs/interactions.md) —— UI 功能组件设计（功能划分 + 交互语义）
 8. [`client/docs/style.md`](client/docs/style.md) —— **渲染层风格基线（渲染层开发先读）**
 9. server 的 [架构](server/docs/architecture.md)、[协议](server/docs/api.md)、[运维](server/docs/operations.md)
-10. [`docs/testing.md`](docs/testing.md) —— **测试与验证口径（职能文档）**：单测 / typecheck / 探针全集 / 沙箱事实
+10. [`docs/testing.md`](docs/testing.md) —— **测试流程唯一文档**：资产声明 / 调度与生命周期 / 能力边界 / 例外维护
 11. [`client/docs/build.md`](client/docs/build.md) —— **打包与发版（职能文档）**：滚版本清单 / 配方 / 发行物缺件
 
 ## 红线（违反 = 事故）
 
 - **kookit 子模块内禁止 `git commit` / `git push`**（其上游仓库的 CLAUDE 规则）
+- **查源码先接语义工具**：使用 Serena，遵循下方「语义工具」；未接入时先诊断配置。
 - 依赖方向：UI → usecases → [ports](client/docs/contracts/ports.md) ← adapters；**领域层零依赖**
 - **渲染层开发先读 [`client/docs/style.md`](client/docs/style.md)**：新组件不得自创视觉语汇
 - UI 不直接 import kookit / better-sqlite3 / WebSocket 实现（只走 ServiceContainer）
@@ -36,10 +38,23 @@
 - **打包（`npm run dist`）只在用户明确要求时做** —— "滚了版本号"不等于"该打包"，
   打包也可能由用户交给另一个 agent 做
 - 通用开发纪律（提交/版本分工、文档维护、删除即移入 [`trash/`](trash)）见 `generate-swe` skill
-- **提交过门控链**：pre-commit 三守卫（doc-index → repoGuard → docGuard）自动跑，报错自带修法，按修法改；`--no-verify` 是人类的绕行特权，agent 不用
+- **提交过门控链**：文档、卫生、测试资产及快速回归按 [治理入口](ops/AGENTS.md) 执行；报错按修法处理，agent 不用 `--no-verify`
 - **路径一律仓库相对**：命令示例从仓库根运行；指代仓库根写 `<仓库根>` 占位；引用仓库外文件属越权（repoGuard 拦）
 - **影响项目的决定写决策笔记**：[`.agents/notes/`](.agents/notes) 生命周期（机制见其 [README](.agents/notes/README.md)）；写新笔记前先查旧笔记（supersession）
 - **装依赖先问人**：加依赖先提 proposed 决策笔记（写清用途与替代方案）征得同意，再按声明落地
+
+## 语义工具
+
+- 先调用 `initial_instructions`，必要时 `activate_project`；优先查符号总览，再按需读取符号与跨文件引用，确认改动面后修改并取诊断。
+- 使用用户级接入配置，按工作目录识别项目；从多项目父目录启动时显式激活目标，避免把全局配置绑定到单个仓库。
+- 接入验收须实际取得符号与真实调用方，配置读取或工具出现不足以证明可用。
+- HTTP 接入尚未定案，当前接入参数和方案边界暂存 [Serena 接入简记](docs/agent-tooling.md)。
+
+## 文档可写性（待实现）
+
+- **不读代码也要能写文档**：行数与单行宽度上限、引用形态、绝对路径口径、豁免边界，须由文档纪律正文给全，
+  不以「读守卫实现」为前置；只有描述当前行为的事实才核对源码与实况。
+- 现状：解析细节仍以 [守卫实现](ops/AGENTS.md) 为准，尚未进纪律正文。完成条件见 [待办](todo.md) 的治理条目。
 
 ## 常用命令
 
@@ -54,8 +69,8 @@ npm run dev            # 开发模式（Electron + 热更新）
 ### 验证工具链（口径与判据 = [`docs/testing.md`](docs/testing.md)）
 
 ```bash
-npm test && npm run typecheck:all  # 单测 + 四 tsconfig（preview 覆盖样张——改数据层/组件 props 后必跑）
-npm run style / npm run swarm      # 样式样张（token 基线） / 蜂群同步回归（A1-A5）
+node ops/scripts/testGuard.mjs list --json  # 生成资产及归属清单
+node ops/scripts/testRun.mjs quick         # 稳定快速回归；真实场景按需执行
 ```
 
 ### 仓库门控（pre-commit 自动跑；链与口径见 [`ops/AGENTS.md`](ops/AGENTS.md)）
@@ -67,11 +82,10 @@ node ops/scripts/repoGuard.mjs --report   # 卫生体检：绝对路径 / 密钥
 node ops/scripts/docIndex.mjs check       # 跟踪声明与链接方向全量校验
 ```
 
-### 无头验证（真实渲染链路）
+### 真实渲染与诊断
 
-探针全集（渲染自检 / `library` / note / `room` / paged-interact / pdfWidth / room-peer）的触发方式、
-判据与沙箱事实（⚠ `TUREAD_USER_DATA` 绝对路径隔离、受限沙箱必 EPERM 需放宽、dev 启动须脱沙箱
-否则损坏 GPU 路径）= [`docs/testing.md`](docs/testing.md)。样张机检 = `smoke.cjs`（判据见其 [README](README.md)）。
+按 [测试流程](docs/testing.md) 选择运行器并隔离数据；程序注释说明实际驱动、断言及盲区。
+展示页、事实采集完成或最终单张截图不能越界代表完整应用验收。
 
 ## 版本与提交
 

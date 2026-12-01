@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.scan-service",
+  "kind": "regression",
+  "target": [
+    "client/src/core/usecases/ScanService.ts"
+  ],
+  "proves": "注入存储与文件访问时的扫描完整性、对账和调度规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * ScanService 单测 —— R5「映射书库与磁盘状态同步」的对账判据。
  * 依据：contracts/services-container.md IScanService 节（完整性/最终状态/未变化跳过）。
@@ -7,11 +23,12 @@
  * missing 持久化）由 Electron 侧 `library` 探针跑真链路验证（better-sqlite3 是 Electron ABI）。
  */
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ScanService, type ScanSummary } from './ScanService'
 import type { IBookService, ImportResult } from './BookService'
+import { collectEbooks } from '../../main/fs/collectEbooks'
 import type { EbookListing } from '@core/ports/picker'
 import type { EditionRecord, Holding, LibraryEntry } from '@core/domain/types'
 import type { ILibraryStore } from '@core/ports/store'
@@ -204,6 +221,7 @@ async function realListEbooks(dir: string, recursive = true): Promise<EbookListi
         files.push({ path: full, size: st.size, mtimeMs: st.mtimeMs })
       } else if (recursive && it.isDirectory() && !it.name.startsWith('.')) {
         subs.push(full)
+        subdirsSeen.push(full)
       }
     }
     for (const s of subs) await walk(s, depth + 1)
@@ -468,6 +486,181 @@ describe('ScanService 对账（R5 一致性）', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+
+  it('深层祖先目录移出与移回（真实临时目录 + collectEbooks）：多层子树移出标缺失，移回恢复', async () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'turead-scan-ancestor-'))
+    try {
+      const root = join(sandbox, '映射根')
+      const outside = join(sandbox, '外部暫存')
+      const catDir = join(root, '分類')
+      const subDir = join(catDir, '子類')
+      const bookPath = join(subDir, '書.epub')
+      mkdirSync(subDir, { recursive: true })
+      mkdirSync(outside, { recursive: true })
+      writeFileSync(bookPath, 'fake epub bytes')
+
+      const state = makeState(root)
+      // 另一书库 L2 对同一 edition 持有有效路径（验证跨库互不误伤）
+      state.libraries.set('L2', {
+        id: 'L2',
+        name: '另一映射庫',
+        mode: 'mapped',
+        rootPath: join(sandbox, '另一根'),
+        sort: 1,
+        createdAt: 1
+      } as LibraryEntry)
+
+      const { readPaths } = assemble(state)
+      const books = {
+        async importBook(
+          _file: ArrayBuffer,
+          _name: string,
+          _format: unknown,
+          filePath: string,
+          libraryId: string,
+          origin?: 'scan' | 'import'
+        ): Promise<ImportResult> {
+          readPaths.push(filePath)
+          const hash = 'hash-same-book'
+          const existing = [...state.editions.values()].find((e) => e.fingerprint.hash === hash)
+          const edition: EditionRecord = {
+            id: existing?.id ?? 'e-deep',
+            work: null,
+            fingerprint: { algorithm: 'md5-sample3-v1', hash, size: 15 },
+            metadata: { title: '深層書' },
+            format: 'EPUB',
+            filePath,
+            createdAt: existing?.createdAt ?? 1
+          } as EditionRecord
+          state.editions.set(edition.id, edition)
+          const holding: Holding = {
+            libraryId,
+            editionId: edition.id,
+            containerId: null,
+            origin: origin ?? 'import',
+            path: filePath,
+            parentPath: filePath.replace(/[\\/]+$/, '').replace(/\/+/g, '\\').split('\\').slice(0, -1).join('\\'),
+            missing: false,
+            sort: 0,
+            addedAt: 1
+          }
+          state.holdings.set(`${libraryId}|${edition.id}`, holding)
+          return { edition, holding, reused: existing != null }
+        }
+      } as unknown as IBookService
+      const scan = new ScanService(
+        (dir, recursive) => collectEbooks(dir, recursive),
+        async (p) => readFileSync(p).buffer as ArrayBuffer,
+        books,
+        fakeStore(state),
+        60_000
+      )
+
+      // 首次扫描入库
+      const s1 = await scan.scanLibrary('L1')
+      expect(s1.added).toBe(1)
+      expect(holdingOf(state, 'e-deep')?.missing).toBe(false)
+
+      // 另一库 L2 也收录该 edition
+      state.holdings.set('L2|e-deep', {
+        libraryId: 'L2',
+        editionId: 'e-deep',
+        containerId: null,
+        origin: 'scan',
+        path: join(sandbox, '另一根', '書.epub'),
+        parentPath: join(sandbox, '另一根'),
+        missing: false,
+        sort: 0,
+        addedAt: 1
+      })
+
+      // 把整个「分類」移出映射根
+      const movedCat = join(outside, '分類')
+      renameSync(catDir, movedCat)
+      const s2 = await scan.scanLibrary('L1')
+      expect(s2.missing).toBe(1)
+      expect(state.holdings.get('L1|e-deep')?.missing).toBe(true)
+      expect(state.holdings.get('L2|e-deep')?.missing).toBe(false) // 跨库有效路径保留
+
+      // 把「分類」移回映射根 → 恢复且 stat 未变免重读
+      readPaths.length = 0
+      renameSync(movedCat, catDir)
+      const s3 = await scan.scanLibrary('L1')
+      expect(s3.restored).toBe(1)
+      expect(s3.unchanged).toBe(1)
+      expect(readPaths).toHaveLength(0)
+      expect(state.holdings.get('L1|e-deep')?.missing).toBe(false)
+
+      // 库内改名移动：把「書.epub」移动到「新分類/改名.epub」并删空旧「分類」
+      const newDir = join(root, '新分類')
+      mkdirSync(newDir)
+      const renamedPath = join(newDir, '改名.epub')
+      renameSync(bookPath, renamedPath)
+      rmSync(catDir, { recursive: true, force: true })
+      const s4 = await scan.scanLibrary('L1')
+      expect(s4.missing).toBe(0)
+      expect(s4.reused).toBe(1)
+      expect(state.holdings.get('L1|e-deep')?.path).toBe(renamedPath)
+      expect(state.holdings.get('L1|e-deep')?.missing).toBe(false)
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true })
+    }
+  })
+
+  it('深层祖先存在于 subdirsSeen 但不可读/被深度或数量截断 → 不得标缺失', async () => {
+    const state = makeState('C:\\lib')
+    state.holdings.set('L1|e-unreadable-anc', {
+      libraryId: 'L1',
+      editionId: 'e-unreadable-anc',
+      containerId: null,
+      origin: 'scan',
+      path: 'C:\\lib\\壞祖先\\子類\\book.epub',
+      parentPath: 'C:\\lib\\壞祖先\\子類',
+      missing: false,
+      sort: 0,
+      addedAt: 1
+    })
+    state.holdings.set('L1|e-deep-trunc', {
+      libraryId: 'L1',
+      editionId: 'e-deep-trunc',
+      containerId: null,
+      origin: 'scan',
+      path: 'C:\\lib\\正常祖先\\超深\\末層\\book.epub',
+      parentPath: 'C:\\lib\\正常祖先\\超深\\末層',
+      missing: false,
+      sort: 0,
+      addedAt: 1
+    })
+    state.holdings.set('L1|e-absent-anc', {
+      libraryId: 'L1',
+      editionId: 'e-absent-anc',
+      containerId: null,
+      origin: 'scan',
+      path: 'C:\\lib\\已移走分類\\子類\\孫類\\book.epub',
+      parentPath: 'C:\\lib\\已移走分類\\子類\\孫類',
+      missing: false,
+      sort: 0,
+      addedAt: 1
+    })
+    const scan = new ScanService(
+      async () =>
+        listing({
+          files: [],
+          coveredDirs: ['C:\\lib', 'C:\\lib\\正常祖先'],
+          subdirsSeen: ['C:\\lib\\壞祖先', 'C:\\lib\\正常祖先', 'C:\\lib\\正常祖先\\超深'],
+          unreadableDirs: 1,
+          truncatedByDepth: true
+        }),
+      async () => new ArrayBuffer(0),
+      {} as IBookService,
+      fakeStore(state)
+    )
+    const s = await scan.scanLibrary('L1')
+    expect(s.missing).toBe(1)
+    expect(holdingOf(state, 'e-unreadable-anc')?.missing).toBe(false)
+    expect(holdingOf(state, 'e-deep-trunc')?.missing).toBe(false)
+    expect(holdingOf(state, 'e-absent-anc')?.missing).toBe(true)
   })
 })
 

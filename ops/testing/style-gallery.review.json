@@ -1,0 +1,7 @@
+{
+  "id": "style-gallery",
+  "sha256": "33f44b8f749859f68e597733f2b2b989ad9d5724eab55c2e1431d3bd08390f68",
+  "files": 103,
+  "format": "normalized-text+binary-v1",
+  "note": "已完成样张默认屏外出帧复核：正常组件与千条笔记检查见 logs/testing/1796086684942-2316712c/result.json，细节见 logs/testing/gallery-quiet-final.json；窗口与两块显示器均不相交、不接受焦点，平均rAF为17ms；纸宽随动故障在屏外被拦截，见 logs/testing/gallery-quiet-width-fault.json。真实应用双卡和转场仍由独立shell-regression覆盖，未改变其产品判据。"
+}

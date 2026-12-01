@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.pdf-note",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks synthetic PDF selections, annotation geometry capture, persistence and engine overlays.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-pdf-note",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头探针：PDF 笔记全链路（笔记 v3 批N2a/N2b 的真机验证——单测碰不到引擎，
  * 真机手感探针也证不了，但**链路断没断**这里必须说得准）。
@@ -22,7 +40,7 @@ import type { FeatureHost } from '../features/types'
 let autoRan = false
 
 export function runPdfNoteProbe(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'pdf-note' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   void (async () => {

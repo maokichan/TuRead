@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "ops.repo-guard",
+  "kind": "governance",
+  "target": [
+    "ops/scripts/repoGuard.mjs"
+  ],
+  "proves": "受管文本的路径与密钥模式扫描",
+  "excludes": "不判断文档业务语义、产品行为或测试覆盖充分性",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "repo-guard",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * repoGuard —— 仓库卫生门控（绝对路径与 API key 双拦截；挂在 git pre-commit，见 .githooks/）
  *

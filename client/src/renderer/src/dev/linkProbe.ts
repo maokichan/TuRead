@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.link",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks same-document, cross-document and external book-link routes against a matching fixture.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-link",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头探针：书内链接点击回归（Issue #2「epub 脚注跳转白屏」，2026-11-09 修复）。
  *
@@ -31,7 +49,7 @@ function clickAt(doc: Document, el: Element): void {
 }
 
 export function runLinkProbe(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'link' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   void (async () => {

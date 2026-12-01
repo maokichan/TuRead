@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.self-check",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Imports and opens a book through the app, then checks selected rendered content, position and rendering facts.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-self-check",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头自检（TUREAD_DEV_BOOK）—— 从 AppShell 抽出（v0.1.7）。
  *
@@ -27,7 +45,7 @@ export function runDevSelfCheck(container: ServiceContainer, host: FeatureHost):
 
   void (async () => {
     try {
-      // 导入走**真实 ImportQueue**（demoProbe 同款）：直连 books.importBook 不发 imported/done
+      // 导入走**真实 ImportQueue**：直连 books.importBook 不发 imported/done
       // 事件 → 书库网格刷新被绕过（queues.ts 只挂队列事件）→ 「恢复」断言的 [data-book-id]
       // 查无行（"书库无书行"假 flake 实锤）。edition 取队列的 imported 事件（内容身份同源）。
       const { currentId: libraryId } = await container.store.listLibraries()

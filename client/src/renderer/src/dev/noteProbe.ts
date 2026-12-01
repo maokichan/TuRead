@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "probe.note",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/core",
+    "client/src/shared/probes.json"
+  ],
+  "proves": "Checks synthetic text selection, anchors, note render/navigation and deletion in the real reading engine.",
+  "excludes": "Legacy scenario only: does not prove all rendering states, real user gestures, visual design or absence of unobserved transition frames.",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "probe-note",
+  "review": "When the targeted interaction, legacy probe logic or reading engine changes.",
+  "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
+}
+*/
 /**
  * dev-only 无头探针：笔记/划线全链路（2026-09-14，阶段 3 验证）。
  *
@@ -28,7 +46,7 @@ import type { FeatureHost } from '../features/types'
 let autoRan = false
 
 export function runNoteProbe(container: ServiceContainer, host: FeatureHost): void {
-  if (window.turead.devProbe !== 'note' || autoRan) return
+  if (!window.turead.development || autoRan) return
   autoRan = true
 
   void (async () => {

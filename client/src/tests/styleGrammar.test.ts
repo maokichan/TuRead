@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.style-grammar",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src"
+  ],
+  "proves": "源码文本中样式令牌、字号、层级和动效语法约束",
+  "excludes": "源码扫描不执行浏览器；规则通过不证明架构适当或实际画面正确",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 设计语法守卫（styleGrammar）—— 批1 地基（设计语法 v2）的机器化纪律。
  *

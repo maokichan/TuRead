@@ -240,6 +240,7 @@ export function ReaderFeature({
    *  空间恢复后强制态自动解除，回到常规开合语义。 */
   const [tocForced, setTocForced] = useState(false)
   const tocVisible = tocOpen && (!tocYielded || tocForced)
+  const tocForcedVisible = tocVisible && tocForced
   const toggleToc = useCallback((): void => {
     if (tocVisible) {
       setTocOpen(false)
@@ -252,6 +253,9 @@ export function ReaderFeature({
   useEffect(() => {
     if (!tocYielded) setTocForced(false)
   }, [tocYielded])
+  useEffect(() => {
+    setTocForced(false)
+  }, [readerBookId])
   useEffect(() => {
     const section = sectionRef.current
     const stage = stageRef.current
@@ -769,7 +773,8 @@ export function ReaderFeature({
   return (
     <section
       ref={sectionRef}
-      className="relative h-full select-none"
+      className="reader-section relative h-full select-none"
+      data-toc-forced={tocForcedVisible ? 'true' : undefined}
       onWheel={onReaderWheel}
       // 宿主区（页边留白、点击带）的右键：正文内的右键走适配器的 context-menu 事件
       // （iframe 事件到不了宿主，故两路都要挂，最终汇到同一个菜单 state）
@@ -786,7 +791,9 @@ export function ReaderFeature({
       {/* 全屏纸（纸色铺满内容区）；正文列是它的子元素（宿主容器 = 正文列，见 styles.css .reader-stage）。
           滚轮接管在整个 section 上（含左右点击翻页带），见 onReaderWheel 注释。
           固定页缩放可超出视口 → 纸容器横向滚动（.reader-paper--scrollx） */}
-      <div className={`reader-paper absolute inset-0${isFixedPage ? ' reader-paper--scrollx' : ''}`}>
+      <div
+        className={`reader-paper absolute inset-0${isFixedPage || tocForcedVisible ? ' reader-paper--scrollx' : ''}`}
+      >
         {/* 正文列：id 是 kookit 硬编码契约；列宽 = --read-width（设置写入）→ 决定一行多长 */}
         <div className="reader-stage" id="page-area" ref={stageRef} />
       </div>
@@ -843,6 +850,11 @@ export function ReaderFeature({
         <>
           <button
             className="absolute inset-y-0 left-0 w-1/4"
+            style={
+              tocForcedVisible
+                ? { left: 'calc(var(--toc-forced-w, 280px) + var(--rail-gap, 16px))' }
+                : undefined
+            }
             aria-label="上一頁（點擊左側）"
             onClick={() => void pageTurn('prev')}
           />

@@ -1,13 +1,30 @@
+/* @test-asset
+{
+  "id": "diagnostic.cdp",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/main/index.ts"
+  ],
+  "proves": "对指定主窗口执行 CDP 取证和可选表达式",
+  "excludes": "取证工具不自带业务断言；需要既有 CDP 端口，可能将窗口置前",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "cdp-shot",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
- * ui-shot/cdp-shot.mjs —— CDP 直接截图（主真相通道；PrintWindow 对后台节流窗口会给出
- * 陈旧/空洞帧，已弃用为兜底）。用法：`node scripts/ui-shot/cdp-shot.mjs 9223 out.png [js]`
- * 第 3 参可选：截图前在页面里 eval 的表达式（例如用 CDP 派发点击后再截）。
+ * ui-shot/cdp-shot.mjs —— CDP 直接截图与 DOM 查询（PrintWindow 等桌面抓取已退役）。
+ * 用法：
+ * - 截图：`node scripts/ui-shot/cdp-shot.mjs <port> <out.png> [preJs]`
+ * - DOM 查询：`node scripts/ui-shot/cdp-shot.mjs <port> --dom <js 表达式>`（打印 JSON，不拉前台）
  *
  * 已知坑（都踩过，见 scripts/README.md 本条目）：
  * - **target 选择**：first-match 会选中隐藏的离屏解析窗口（TuRead Parse，parse.html）——
  *   必须精确匹配主窗口 URL（dev = http://localhost:5173/）。
- * - **captureScreenshot 需要合成器出帧**：后台/被遮挡窗口会无限干等——先 `Page.bringToFront`
- *   再截（或启动带 `TUREAD_DEV_OFFSCREEN=1`）。
+ * - **captureScreenshot 需要合成器出帧**：后台/被遮挡窗口会无限干等——截图模式先 `Page.bringToFront`
+ *   再截（或启动带 `TUREAD_DEV_OFFSCREEN=1`）；`--dom` 模式无需合成器出帧。
  * - **ws 必须带 error/close/总超时**，否则握手卡住 = 进程无限挂起。
  * - 截图像素 = 物理像素（×devicePixelRatio，如 1.25），与 CSS 坐标是**两套空间**。
  */
@@ -15,8 +32,10 @@ import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 
 const port = process.argv[2] ?? '9223'
-const out = process.argv[3] ?? 'cdp-shot.png'
-const preJs = process.argv[4]
+const domMode = process.argv[3] === '--dom'
+const domExpr = domMode ? (process.argv[4] ?? 'document.title') : null
+const out = domMode ? null : (process.argv[3] ?? 'cdp-shot.png')
+const preJs = domMode ? null : process.argv[4]
 
 const MAIN_URL = 'http://localhost:5173/'
 const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
@@ -50,6 +69,16 @@ const call = (method, params = {}) =>
 ws.on('open', async () => {
   try {
     await call('Runtime.enable')
+    if (domMode) {
+      const r = await call('Runtime.evaluate', { expression: domExpr, returnByValue: true, awaitPromise: true })
+      if (r.exceptionDetails) {
+        console.error('dom exception:', JSON.stringify(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text))
+        process.exit(1)
+      }
+      console.log(JSON.stringify(r.result?.value ?? r, null, 2))
+      ws.close()
+      process.exit(0)
+    }
     if (preJs) {
       const r = await call('Runtime.evaluate', { expression: preJs, awaitPromise: true, returnByValue: true })
       if (r.exceptionDetails) console.error('pre-js exception:', JSON.stringify(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text))

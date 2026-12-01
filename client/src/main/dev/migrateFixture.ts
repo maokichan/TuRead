@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "legacy.migration",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/main/store/migrate.ts"
+  ],
+  "proves": "历史库夹具构造、真实迁移结果及幂等的既有断言",
+  "excludes": "不覆盖所有真实旧库；兼容驱动尚未校准结果断言",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "legacy-migrate",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * dev-only 夹具：**T1/T2 存储迁移的端到端真链路验证**（`data-model.md` §6.3 状态转移表）。
  *

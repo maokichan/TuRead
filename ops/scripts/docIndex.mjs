@@ -1,3 +1,21 @@
+/* @test-asset
+{
+  "id": "ops.doc-index",
+  "kind": "governance",
+  "target": [
+    "docs",
+    "client/docs",
+    "server/docs"
+  ],
+  "proves": "Markdown 引用形态、链接存在及声明漂移提醒",
+  "excludes": "不判断文档业务语义、产品行为或测试覆盖充分性",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "doc-index",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * docIndex —— 引用即链接（挂在 git pre-commit，见 .githooks/）
  *

@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "server.transport.roomlist",
+  "kind": "regression",
+  "target": [
+    "server/internal/transport"
+  ],
+  "proves": "实际 Go 用例：TestListRoomsEndpoint、TestCreateRoomOwnerNickConstraint",
+  "excludes": "不运行客户端 React、IPC、阅读引擎或真实画面",
+  "lifecycle": "permanent",
+  "trigger": "related",
+  "runner": "server-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 package transport
 
 import (

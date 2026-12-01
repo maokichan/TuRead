@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "client.unit.protocol",
+  "kind": "regression",
+  "target": [
+    "client/src/core/domain/protocol.ts"
+  ],
+  "proves": "协议原因识别、WS 地址编码和聊天合并规则",
+  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * 房间协议词汇的判据（单测）—— 覆盖三处"曾经自行解释、出过偏差"的地方：
  * ① 服务器下发的失败 reason 判定（**精确匹配**契约串；服务器与客户端同仓同版本走，

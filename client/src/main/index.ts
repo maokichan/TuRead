@@ -1,7 +1,7 @@
 /**
  * Electron 主进程入口。
  */
-import { app, BrowserWindow, shell, Menu, ipcMain, protocol } from 'electron'
+import { app, BrowserWindow, shell, Menu, ipcMain, protocol, screen } from 'electron'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
 import { registerIpc } from './ipc'
@@ -12,6 +12,7 @@ import { PLUGIN_BRIDGE_SOURCE } from './pluginBridge'
 import { initFileLog, fileLog } from './logFile'
 import { consoleLevelToLogLevel } from '@shared/log'
 import { IPC } from '@shared/ipc'
+import { describeProbe, parseLegacyProbeResult, PROBE_RESULT_CHANNEL, PROBE_START_CHANNEL } from '@shared/probeContract'
 
 // 插件沙箱帧的装载协议（v2 契约 = 决策笔记 2026-11-12-plugin-system-v2）：必须在 app ready
 // 前登记特权（standard = 可作 origin 参与 CORS；supportFetchAPI + corsEnabled = 沙箱帧里的
@@ -49,14 +50,16 @@ app.on('second-instance', () => {
 
 // dev-only：远程调试口（TUREAD_DEV_CDP=<端口>）—— ui-shot/cdp-shot 与几何排障走 CDP，
 // 产品与常规探针（不设本变量）不受影响。必须在 app ready 前追加。
-if (process.env['TUREAD_DEV_CDP']) {
+if (!app.isPackaged && process.env['TUREAD_DEV_CDP']) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env['TUREAD_DEV_CDP'])
 }
 // dev-only：动图编排器的屏外拍摄（TUREAD_DEV_OFFSCREEN=1，demo/run.mjs 专用）——
 // 窗口挪出屏幕 + 关掉遮蔽节流，compositor 照常出帧，桌面与真实光标零打扰。
 // 与 TUREAD_DEV_CDP 同族 env 门控；不设即产品行为分毫不动。
-if (process.env['TUREAD_DEV_OFFSCREEN'] === '1') {
+const quietDevelopment = !app.isPackaged && (process.env['TUREAD_DEV_QUIET'] === '1' || process.env['TUREAD_DEV_OFFSCREEN'] === '1')
+if (quietDevelopment) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
 }
 
 // —— 离屏解析窗口（封面/元数据提取专用，2026-09-12）——
@@ -174,8 +177,12 @@ function registerMetadataRelay(): void {
 }
 
 function createWindow(): void {
-  const devBook = process.env['TUREAD_DEV_BOOK']
-  const devProbe = process.env['TUREAD_DEV_PROBE']
+  const development = !app.isPackaged
+  const devBook = development ? process.env['TUREAD_DEV_BOOK'] : undefined
+  const devProbe = development ? process.env['TUREAD_DEV_PROBE'] : undefined
+  let activeProbe = devProbe || (devBook ? 'self-check' : null)
+  const displays = quietDevelopment ? screen.getAllDisplays() : []
+  const quietPosition = displays.length ? { x: Math.min(...displays.map((display) => display.bounds.x)) - 1360, y: Math.min(...displays.map((display) => display.bounds.y)) } : {}
   // 探针态的自检退出逻辑（timeout/keepAlive）由下方常驻 console-message 监听读写
   let keepAlive = false
   let timeout: NodeJS.Timeout | null = null
@@ -189,6 +196,7 @@ function createWindow(): void {
     width: 1200,
     height: 800,
     show: false,
+    ...quietPosition,
     title: 'TuRead',
     // 无边框（2026-09-12 用户定）：不用系统窗口控制键，窗控自绘（今 ChromeControls 顶条带）——
     // 窗口拖拽/双击最大化/右键系统菜单由逻辑顶条带的 -webkit-app-region 承担（styles.css
@@ -200,7 +208,9 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: !quietDevelopment,
       additionalArguments: [
+        ...(development ? ['--turead-development'] : []),
         ...(devBook ? [`--turead-dev-book=${devBook}`] : []),
         ...(devProbe ? [`--turead-dev-probe=${devProbe}`] : []),
         ...(devServer ? [`--turead-dev-server=${devServer}`] : []),
@@ -212,6 +222,23 @@ function createWindow(): void {
   })
   // 单实例锁的唤醒目标（second-instance，见模块顶部锁块）：唯一主窗口赋值点；closed 清空
   mainWindow = win
+  if (development) {
+    ipcMain.handle(PROBE_START_CHANNEL, (event, request: { name?: string }) => {
+      if (event.sender !== win.webContents || !request || !describeProbe(request.name ?? '')) throw new Error('Unknown development probe')
+      if (activeProbe && activeProbe !== request.name) throw new Error(`Probe session already used by ${activeProbe}`)
+      activeProbe = request.name!
+      fileLog({ t: Date.now(), lvl: 'info', scope: `probe:${activeProbe}`, msg: 'Probe dispatched; awaiting terminal result' })
+    })
+    win.webContents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && (input.key === 'F12' || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === 'i'))) {
+        event.preventDefault()
+        win.webContents.toggleDevTools()
+      }
+    })
+    win.webContents.on('context-menu', (_event, params) => {
+      Menu.buildFromTemplate([{ label: '检查元素', click: () => win.webContents.inspectElement(params.x, params.y) }]).popup({ window: win })
+    })
+  }
 
   // 最大化状态广播（自绘控制键要切换 □/❐ 图标）
   const broadcastMaximized = (is: boolean): void => {
@@ -232,14 +259,13 @@ function createWindow(): void {
   win.on('leave-full-screen', () => broadcastFullScreen(false))
 
   win.on('ready-to-show', () => {
-    win.show()
-    // 动图屏外拍摄（同上 TUREAD_DEV_OFFSCREEN 门控）：显示即挪出屏幕，桌面零打扰
-    if (process.env['TUREAD_DEV_OFFSCREEN'] === '1') {
-      win.setPosition(-3400, 40)
-    }
+    if (quietDevelopment) win.showInactive()
+    else win.show()
   })
   // 主窗口关闭 = 应用退出（离屏解析窗口不计数，否则关掉主窗口后应用挂着不退）
   win.on('closed', () => {
+    if (development) ipcMain.removeHandler(PROBE_START_CHANNEL)
+    if (timeout) clearTimeout(timeout)
     mainWindow = null
     if (parseWindow && !parseWindow.isDestroyed()) parseWindow.destroy()
     if (process.platform !== 'darwin') app.quit()
@@ -274,6 +300,7 @@ function createWindow(): void {
     timeout = keepAlive
       ? null
       : setTimeout(() => {
+          fileLog({ t: Date.now(), lvl: 'error', scope: `probe:${activeProbe ?? 'unknown'}`, msg: JSON.stringify({ name: activeProbe, outcome: activeProbe ? describeProbe(activeProbe)?.outcome : 'diagnostic', status: 'error', message: 'Probe timed out without a terminal result', finishedAt: Date.now() }) })
           console.error('[TUREAD-TEST-FAIL] 超时未完成')
           app.exit(2)
         }, timeoutMs)
@@ -284,15 +311,18 @@ function createWindow(): void {
   // 打包产物自检的输出从此可拿，见 TODO「打包产物跑自检不自退」）。
   const probeMode = Boolean(devBook || devProbe)
   win.webContents.on('console-message', (_e, level, message) => {
-    if (probeMode && message.startsWith('[TUREAD-TEST-')) {
+    const result = activeProbe ? parseLegacyProbeResult(activeProbe, message) : null
+    if (result) {
+      fileLog({ t: Date.now(), lvl: result.status === 'failed' || result.status === 'error' ? 'error' : 'info', scope: `probe:${activeProbe}`, msg: JSON.stringify(result) })
+      win.webContents.send(PROBE_RESULT_CHANNEL, result)
       console.log(message)
       if (timeout) clearTimeout(timeout)
-      if (!keepAlive || message.startsWith('[TUREAD-TEST-FAIL')) {
-        app.exit(message.startsWith('[TUREAD-TEST-OK') ? 0 : 1)
+      if (probeMode && (!keepAlive || result.status === 'failed' || result.status === 'error')) {
+        app.exit(result.status === 'passed' || result.status === 'completed' ? 0 : result.status === 'skipped' ? 3 : 1)
       }
       return
     }
-    if (level >= 2 || probeMode) {
+    if (level >= 2 || activeProbe !== null) {
       fileLog({
         t: Date.now(),
         lvl: consoleLevelToLogLevel(level),
@@ -300,7 +330,7 @@ function createWindow(): void {
         msg: message
       })
     }
-    if (probeMode && level >= 2 && !message.startsWith('[dev]')) {
+    if (activeProbe !== null && level >= 2 && !message.startsWith('[dev]')) {
       // dev 诊断照旧进 stdout：转发渲染进程的 error/warning（CSP 拦截、JS 异常等）
       console.log(`[renderer:${level === 3 ? 'error' : 'warn'}] ${message}`)
     }

@@ -459,11 +459,8 @@ textarea {
 /* ---------- kookit 硬编码契约（kookit.md §5）: 宿主容器必须可滚动、iframe 不设 height:100% ----------
    宿主容器 = **正文列**（style/components-reader.md）：它的 clientWidth 就是 kookit 的排版宽度依据
    （getPageWidth / handleImageSize），所以"一行多长"由列宽决定 —— 不需要新端口。
-   列宽 = min(用户选的 `--read-width`（默认 760px）, 可用宽) —— **必须给两侧挂件让位**
-   （纸太宽会盖住两侧挂件的内容）。挂件宽是固定 token（`--rail-panel-w`）。
-   下限 160px：窗口窄到极限时宁可重叠，也要保住可读的正文列（那时两挂件本来也放不下）。 */
-/* ⚠ 列宽 = `--page-w`（唯一定义处见 :root）—— 它已经是
-   "用户档位 ∩ 给两挂件让位后的可用宽"，这里不再自己算一遍 min()（重复算式必然与纸脱节）。 */
+   列宽由 `--page-w` 统一决定：文字类按连续纸宽，PDF 按缩放计算；不为工具永久预留两侧宽度。
+   目录先收缩再退让；显式呼出时调整阅读视口，保持纸宽与缩放，超宽正文可横向查看。 */
 .reader-stage {
   width: var(--page-w, 760px);
   height: 100%;
@@ -1490,6 +1487,21 @@ textarea {
   display: flex;
   flex-direction: column;
   background: none;
+}
+
+/* 强制呼出目录（全宽 / 超宽退让态下按 t）：
+   把阅读视口 .reader-paper 左缘让出目录通道，同时保持 .reader-stage 纸宽与缩放不变；
+   纸宽大于剩余视口时启用横向滚动，确保不遮盖可见正文、不暗改缩放且正文两侧均可达。 */
+.reader-section[data-toc-forced] {
+  --toc-forced-w: min(var(--rail-panel-w, 280px), max(160px, calc(100% - 200px)));
+}
+
+.reader-section[data-toc-forced] .reader-paper {
+  left: calc(var(--toc-forced-w) + var(--rail-gap, 16px));
+}
+
+.reader-section[data-toc-forced] .rail-hang .toc-list {
+  width: var(--toc-forced-w);
 }
 
 /* 右缘镜像：与左内嵌目录**同一套语汇**（`left` → `right`）。

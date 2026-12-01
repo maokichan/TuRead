@@ -152,6 +152,8 @@ export interface TureadBridge {
   getPathForFile(file: File): string
   /** 写系统剪贴板（v0.4.2）：**具名方法**而非泛化 invoke —— 笔记管理的「複製批註」用 */
   writeClipboardText(text: string): Promise<void>
+  /** Main-process controlled: true only for unpackaged development windows. */
+  development?: boolean
   /** dev-only：TUREAD_DEV_BOOK 环境变量指定的书（启动即打开，用于无头验证渲染链路） */
   devBook?: string
   /** dev-only：TUREAD_DEV_PROBE 环境变量指定的探针名（如 pdf-width，无头复现专项现象） */

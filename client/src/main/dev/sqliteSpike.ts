@@ -1,3 +1,19 @@
+/* @test-asset
+{
+  "id": "legacy.sqlite",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/main/dev/sqliteSpike.ts"
+  ],
+  "proves": "Electron ABI 下 SQLite 文件读写、WAL、持久化和事务的历史自检",
+  "excludes": "不验证存储迁移和 UI；历史 spike 的断言尚未独立复核",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "legacy-sqlite",
+  "review": "对应要求、被测接口、执行环境或替身契约变化时",
+  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+}
+*/
 /**
  * dev-only spike：better-sqlite3 在 Electron 主进程的连通性验证（data-model.md 开放问题 1，
  * 2026-09-13 用户放行）。验证四件事：
