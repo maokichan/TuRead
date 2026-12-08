@@ -1,5 +1,21 @@
 /* @test-asset
-{"id":"client.types","kind":"governance","target":["client/tsconfig.node.json","client/tsconfig.web.json","client/tsconfig.test.json","client/tsconfig.preview.json"],"proves":"四个 TypeScript 工程的静态类型约束","excludes":"不执行应用、组件、样张或业务断言","lifecycle":"permanent","trigger":"commit","runner":"client-typecheck","review":"TS 配置或覆盖范围变化时","exit":"被覆盖同等项目集合的类型检查入口替代时"}
+{
+  "id": "client.types",
+  "kind": "governance",
+  "target": [
+    "client/tsconfig.node.json",
+    "client/tsconfig.web.json",
+    "client/tsconfig.test.json",
+    "client/tsconfig.preview.json"
+  ],
+  "proves": "四个 TypeScript 工程的静态类型约束",
+  "excludes": "不执行应用、组件、样张或业务断言",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-typecheck",
+  "review": "TS 配置或覆盖范围变化时",
+  "exit": "被覆盖同等项目集合的类型检查入口替代时"
+}
 */
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'

@@ -1,5 +1,19 @@
 /* @test-asset
-{"id":"ops.test-runner","kind":"governance","target":["ops/testing.json","ops/testing/outcomes.mjs"],"proves":"依配置执行程序、保留输出及源码快照，区分断言与诊断结果","excludes":"不补足被执行程序的覆盖、不自动确认视觉基线","lifecycle":"permanent","trigger":"related","runner":"governance-unit","review":"运行协议、结果格式或进程清理变化时","exit":"被保留结果语义与清理能力的新调度器替代时"}
+{
+  "id": "ops.test-runner",
+  "kind": "governance",
+  "target": [
+    "ops/testing.json",
+    "ops/testing/outcomes.mjs"
+  ],
+  "proves": "依配置执行程序、保留输出及源码快照，区分断言与诊断结果",
+  "excludes": "不补足被执行程序的覆盖、不自动确认视觉基线",
+  "lifecycle": "permanent",
+  "trigger": "related",
+  "runner": "governance-unit",
+  "review": "运行协议、结果格式或进程清理变化时",
+  "exit": "被保留结果语义与清理能力的新调度器替代时"
+}
 */
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'

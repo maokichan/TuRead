@@ -1,5 +1,18 @@
 /* @test-asset
-{"id":"diagnostic.cdp","kind":"diagnostic","target":["client/src/main/index.ts"],"proves":"人工许可后的单次截图取证；精确匹配目标，命令及总时限有界，结束断开连接","excludes":"禁止远程 DOM 表达式及任意脚本；截图不提供自动业务验收；不会关闭用户已有应用","lifecycle":"permanent","trigger":"manual","runner":"cdp-shot","review":"视觉许可、目标选择、连接预算或退出机制变化时","exit":"被同等许可及资源退出约束的人工取证工具替代时"}
+{
+  "id": "diagnostic.cdp",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/main/index.ts"
+  ],
+  "proves": "人工许可后的单次截图取证；精确匹配目标，命令及总时限有界，结束断开连接",
+  "excludes": "禁止远程 DOM 表达式及任意脚本；截图不提供自动业务验收；不会关闭用户已有应用",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "cdp-shot",
+  "review": "视觉许可、目标选择、连接预算或退出机制变化时",
+  "exit": "被同等许可及资源退出约束的人工取证工具替代时"
+}
 */
 import { createRequire } from 'node:module'
 import { writeFile } from 'node:fs/promises'

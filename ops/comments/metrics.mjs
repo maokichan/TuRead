@@ -1,7 +1,11 @@
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 const ts = createRequire(new URL('../../client/package.json', import.meta.url))('typescript')
 export const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?|go|css|html|sql)$/i
 export const EXCLUDED_PREFIXES = ['trash/', 'kookit/', 'client/src/vendor/', 'client/src/renderer/public/']
+export const COMMENT_LINE_CHARACTER_LIMIT = 300
 
 function scriptRanges(path, text) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
@@ -116,20 +120,58 @@ export function measureComments(path, text) {
     return low + 1
   }
   const allLines = new Set()
+  const perLine = new Map()
   const groups = Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: new Set(), characters: 0 }]))
   const blocks = ranges.map(({ start, end }) => {
     const raw = text.slice(start, end)
-    const body = raw.replace(/^(?:\/\*+|\/\/|--|<!--)/, '').replace(/(?:\*\/|-->)$/, '').replace(/^\s*\* ?/gm, '')
+    const parts = raw.split('\n').map((part, index, lines) => {
+      if (index === 0) part = part.replace(/^(?:\/\*+|\/\/|--|<!--)/, '')
+      if (index === lines.length - 1) part = part.replace(/(?:\*\/|-->)$/, '')
+      return part.replace(/^[\t ]*\* ?/, '')
+    })
+    const body = parts.join('\n')
     const kind = category(body)
     const characters = [...body.replace(/\s/gu, '')].length
     const from = lineAt(start), to = lineAt(Math.max(start, end - 1))
     const group = groups[kind]
     group.blocks++; group.characters += characters
     for (let line = from; line <= to; line++) { allLines.add(line); group.lines.add(line) }
+    parts.forEach((part, index) => {
+      const line = from + index
+      const characters = [...part.replace(/\s/gu, '')].length
+      const row = perLine.get(line) ?? { line, characters: 0, categories: {} }
+      row.characters += characters
+      row.categories[kind] = (row.categories[kind] ?? 0) + characters
+      perLine.set(line, row)
+    })
     return { category: kind, from, to, lines: to - from + 1, characters, preview: body.trim().replace(/\s+/g, ' ').slice(0, 100) }
   })
   const sourceLines = lineStarts.length - (text.endsWith('\n') ? 1 : 0) - (text.length ? 0 : 1)
   const categories = Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, { ...value, lines: value.lines.size }]))
   const characters = blocks.reduce((sum, block) => sum + block.characters, 0)
-  return { path, sourceLines, commentLines: allLines.size, characters, ratio: sourceLines ? allLines.size / sourceLines : 0, categories, blocks }
+  const lineCharacters = [...perLine.values()].sort((a, b) => a.line - b.line)
+  const maxLineCharacters = lineCharacters.reduce((max, row) => Math.max(max, row.characters), 0)
+  return { path, sourceLines, commentLines: allLines.size, characters, maxLineCharacters, lineCharacters, ratio: sourceLines ? allLines.size / sourceLines : 0, categories, blocks }
+}
+
+export function commentLineViolations(row) {
+  return row.lineCharacters.filter((line) => line.characters > COMMENT_LINE_CHARACTER_LIMIT)
+}
+
+export function collectCommentReport(root) {
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean)
+  const rows = [], errors = [], excluded = []
+  for (const path of files) {
+    if (EXCLUDED_PREFIXES.some((prefix) => path.startsWith(prefix))) { excluded.push(path); continue }
+    if (!SOURCE_EXTENSIONS.test(path)) continue
+    try { rows.push(measureComments(path, readFileSync(resolve(root, path), 'utf8'))) }
+    catch (error) { errors.push({ path, message: error.message }) }
+  }
+  const totals = rows.reduce((total, row) => {
+    for (const key of ['sourceLines', 'commentLines', 'characters']) total[key] += row[key]
+    total.maxLineCharacters = Math.max(total.maxLineCharacters, row.maxLineCharacters)
+    for (const [key, value] of Object.entries(row.categories)) for (const metric of ['blocks', 'lines', 'characters']) total.categories[key][metric] += value[metric]
+    return total
+  }, { sourceLines: 0, commentLines: 0, characters: 0, maxLineCharacters: 0, categories: Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: 0, characters: 0 }])) })
+  return { scope: { extensions: SOURCE_EXTENSIONS.source, excludedPrefixes: EXCLUDED_PREFIXES, trackedFilesOnly: true, counts: { measured: rows.length, excluded: excluded.length } }, limits: { maxLineCharacters: COMMENT_LINE_CHARACTER_LIMIT }, totals, errors, rows }
 }

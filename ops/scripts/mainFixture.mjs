@@ -1,5 +1,19 @@
 /* @test-asset
-{"id":"legacy.main-driver","kind":"diagnostic","target":["client/src/main/dev/sqliteSpike.ts","client/src/main/dev/migrateFixture.ts"],"proves":"以隔离 userData 运行历史主进程 SQLite 和迁移检查并保留子进程退出结果","excludes":"兼容驱动只报告执行完成；未独立校准旧断言，不证明完整应用或 UI 正确","lifecycle":"permanent","trigger":"manual","runner":"legacy-sqlite","review":"旧主进程夹具、Electron ABI 或编译入口变化时","exit":"历史夹具被统一运行时可靠接管后"}
+{
+  "id": "legacy.main-driver",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/main/dev/sqliteSpike.ts",
+    "client/src/main/dev/migrateFixture.ts"
+  ],
+  "proves": "以隔离 userData 运行历史主进程 SQLite 和迁移检查并保留子进程退出结果",
+  "excludes": "兼容驱动只报告执行完成；未独立校准旧断言，不证明完整应用或 UI 正确",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "legacy-sqlite",
+  "review": "旧主进程夹具、Electron ABI 或编译入口变化时",
+  "exit": "历史夹具被统一运行时可靠接管后"
+}
 */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:fs'

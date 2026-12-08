@@ -1,7 +1,7 @@
 {
   "id": "style-gallery",
-  "sha256": "58dad9431f1bbf517c6a0281f574737e736fc73858405a15fcb2096eaa26884a",
+  "sha256": "3c09795bc485116499bd0d52d6ced3a00a00cea0d59a8e341ae218af7c3e7aaf",
   "files": 111,
   "format": "normalized-text+binary-v1",
-  "note": "本次仅整理源码注释并校正文档中视图切换可连点／禁用的矛盾及主题渐变时长检查项。已对照实际按钮与共同闪屏状态机；规范化 Git 行尾后，11 个受影响客户端文件全部语法标记与 HEAD 一致，运行逻辑未变。复用既有样张证据，不运行 CDP、截图或视觉验收。注释识别的 6 个定向用例通过；统计和审查明细在 logs/comment-audit-review.json。机器声明和局部约束保留，样张本身无需变更。"
+  "note": "本次仅将 readerWidth 等测试文件的机器声明合法换行以满足用户单行 300 字限制；产品组件、样张逻辑和验收语义未变，复用已有样张证据。新增单行 300 允许／301 拒绝及累计 30000 字允许的定向检查通过；逐行统计已保存在 logs/comment-audit-current.json。未运行 CDP、截图或视觉验收。"
 }

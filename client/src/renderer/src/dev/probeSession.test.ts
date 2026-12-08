@@ -1,4 +1,20 @@
-/* @test-asset {"id":"client.unit.probe-session","kind":"regression","target":["client/src/renderer/src/dev/probeSession.ts","client/src/shared/probeContract.ts"],"proves":"Single-use dispatch waits for terminal evidence; diagnostic completion, skipped runs and unknown probes retain distinct meanings.","excludes":"Actual Electron lifecycle, legacy assertions, paint timing and user-visible correctness.","lifecycle":"permanent","trigger":"commit","runner":"client-unit","review":"When probe dispatch or result semantics change.","exit":"When the shared probe session contract is retired or covered by a reliable replacement."} */
+/* @test-asset
+{
+  "id": "client.unit.probe-session",
+  "kind": "regression",
+  "target": [
+    "client/src/renderer/src/dev/probeSession.ts",
+    "client/src/shared/probeContract.ts"
+  ],
+  "proves": "Single-use dispatch waits for terminal evidence; diagnostic completion, skipped runs and unknown probes retain distinct meanings.",
+  "excludes": "Actual Electron lifecycle, legacy assertions, paint timing and user-visible correctness.",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "When probe dispatch or result semantics change.",
+  "exit": "When the shared probe session contract is retired or covered by a reliable replacement."
+}
+*/
 import { describe, expect, it, vi } from 'vitest'
 import { createProbeSession } from './probeSession'
 import { parseLegacyProbeResult } from '@shared/probeContract'

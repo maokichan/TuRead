@@ -1,4 +1,19 @@
-/* @test-asset {"id":"client.unit.reader-width","kind":"regression","target":["client/src/core/domain/readerWidth.ts"],"proves":"Semantic width defaults, legacy selection, configurable ordered measures and fill geometry independent of screen pixels.","excludes":"Does not measure book fonts, mount React, resize a window or inspect actual text reflow.","lifecycle":"permanent","trigger":"commit","runner":"client-unit","review":"When width semantics, default measures or settings migration changes.","exit":"When semantic paper widths are retired or covered by equivalent checks."} */
+/* @test-asset
+{
+  "id": "client.unit.reader-width",
+  "kind": "regression",
+  "target": [
+    "client/src/core/domain/readerWidth.ts"
+  ],
+  "proves": "Semantic width defaults, legacy selection, configurable ordered measures and fill geometry independent of screen pixels.",
+  "excludes": "Does not measure book fonts, mount React, resize a window or inspect actual text reflow.",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "client-unit",
+  "review": "When width semantics, default measures or settings migration changes.",
+  "exit": "When semantic paper widths are retired or covered by equivalent checks."
+}
+*/
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_PAPER_WIDTH_PRESETS as defaults, normalizePaperWidthMode, normalizePaperWidthPresets, paperWidthExpression, validPaperWidthPresets } from './readerWidth'
 

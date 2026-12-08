@@ -384,6 +384,16 @@
       "timeoutMs": 15000,
       "outcome": "diagnostic",
       "protocol": "exit"
+    },
+    "comment-check": {
+      "command": [
+        "node",
+        "ops/scripts/commentGuard.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 15000,
+      "outcome": "assertion",
+      "protocol": "exit"
     }
   },
   "quick": [
@@ -599,7 +609,8 @@
       "path": "ops/comments/metrics.mjs",
       "serves": [
         "ops.comment-probe",
-        "ops.governance-tests"
+        "ops.governance-tests",
+        "ops.comment-guard"
       ],
       "reason": "按源码语法识别注释并统一行数、Unicode 字符数和分类口径，复用现有 TypeScript 开发依赖"
     }
@@ -645,6 +656,7 @@
     "asset-check",
     "doc-index",
     "repo-guard",
-    "doc-guard"
+    "doc-guard",
+    "comment-check"
   ]
 }

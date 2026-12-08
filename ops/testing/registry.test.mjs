@@ -1,5 +1,23 @@
 /* @test-asset
-{"id":"ops.governance-tests","kind":"governance","target":["ops/testing/registry.mjs","ops/testing/outcomes.mjs","ops/scripts/docGuard.mjs","ops/testing/access.mjs","client/scripts/testing/electronSession.mjs","ops/comments/metrics.mjs"],"proves":"故障样例验证漏声明、坏归属、过期复核、关闭任务、暂存差异与结果误报会被拦截","excludes":"不证明全仓不存在任意伪装测试，也不判断用户视觉要求","lifecycle":"permanent","trigger":"commit","runner":"governance-unit","review":"声明、快照、结果协议或门控规则变化时","exit":"被保留故障检测能力的门控自测替代时"}
+{
+  "id": "ops.governance-tests",
+  "kind": "governance",
+  "target": [
+    "ops/testing/registry.mjs",
+    "ops/testing/outcomes.mjs",
+    "ops/scripts/docGuard.mjs",
+    "ops/testing/access.mjs",
+    "client/scripts/testing/electronSession.mjs",
+    "ops/comments/metrics.mjs"
+  ],
+  "proves": "故障样例验证漏声明、坏归属、过期复核、关闭任务、暂存差异与结果误报会被拦截",
+  "excludes": "不证明全仓不存在任意伪装测试，也不判断用户视觉要求",
+  "lifecycle": "permanent",
+  "trigger": "commit",
+  "runner": "governance-unit",
+  "review": "声明、快照、结果协议或门控规则变化时",
+  "exit": "被保留故障检测能力的门控自测替代时"
+}
 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,7 +30,7 @@ import { assess } from './outcomes.mjs'
 import { runRequested } from '../scripts/testRun.mjs'
 import { enforceAccess, requireVisualApproval } from './access.mjs'
 import { readTerminalResult, waitForProbeLog } from '../../client/scripts/testing/electronSession.mjs'
-import { measureComments } from '../comments/metrics.mjs'
+import { measureComments, commentLineViolations } from '../comments/metrics.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const declaration = (patch = {}) => ({ id: 'test.one', kind: 'regression', target: ['src/item.mjs'], proves: '验证输入输出规则', excludes: '不验证真实绘制', lifecycle: 'permanent', trigger: 'related', runner: 'unit', review: '规则变化时', exit: '对象退役时', ...patch })
@@ -38,11 +56,16 @@ test('注释统计不把字符串、正则、模板正文和 JSX 文本当成注
 })
 
 test('注释物理行去重，装饰空行保留，字数按非空白 Unicode 字符', () => {
-  assert.equal(measureComments('fixture.ts', '/* 甲 */ const n = 1; // 乙\n').commentLines, 1)
+  const inline = measureComments('fixture.ts', '/* 甲 */ const n = 1; // 乙\n')
+  assert.equal(inline.commentLines, 1)
+  assert.deepEqual(inline.lineCharacters, [{ line: 1, characters: 2, categories: { explanation: 2 } }])
+  assert.equal(inline.maxLineCharacters, 2)
   const result = measureComments('fixture.ts', '/**\r\n * 甲😀\r\n *\r\n */\r\n')
   assert.equal(result.commentLines, 4)
   assert.equal(result.sourceLines, 4)
   assert.equal(result.characters, 2)
+  assert.deepEqual(result.lineCharacters.map((row) => row.characters), [0, 2, 0, 0])
+  assert.equal(result.lineCharacters.reduce((sum, row) => sum + row.characters, 0), result.characters)
 })
 
 test('说明、资产声明、编译指令与许可证分开统计', () => {
@@ -67,6 +90,14 @@ test('HTML 区分属性、原始文本及脚本样式语法，CSS URL 不产生�
 
 test('语法解析失败不能伪装成没有注释', () => {
   assert.throws(() => measureComments('broken.ts', 'const = ;'))
+})
+
+test('单行注释 300 字允许、301 字拒绝，不设累计字数上限', () => {
+  assert.equal(commentLineViolations(measureComments('fixture.ts', '// ' + '字'.repeat(300))).length, 0)
+  assert.equal(commentLineViolations(measureComments('fixture.ts', '// ' + '字'.repeat(301))).length, 1)
+  const longFile = measureComments('fixture.ts', Array.from({ length: 100 }, () => '// ' + '字'.repeat(300)).join('\n'))
+  assert.equal(longFile.characters, 30000)
+  assert.equal(commentLineViolations(longFile).length, 0)
 })
 
 test('视觉入口默认拒绝，旧 CDP 验收不能用许可参数重新开启', () => {
