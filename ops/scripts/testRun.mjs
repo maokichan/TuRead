@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { snapshot, inspect, fingerprint, git, quickMismatch } from '../testing/registry.mjs'
 import { assess } from '../testing/outcomes.mjs'
+import { enforceAccess } from '../testing/access.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -46,6 +47,8 @@ export async function runRequested(request, { root = ROOT, staged = false, args 
   if (inventory.errors.length) { console.error(inventory.errors.join('\n')); return 2 }
   const ids = request === 'quick' ? inventory.config.quick : [request]
   if (!ids?.length || ids.some((id) => !inventory.config.runners[id])) { console.error(`未知或空 runner 集合 ${request}`); return 2 }
+  try { for (const id of ids) enforceAccess(inventory.config.runners[id], args) }
+  catch (error) { console.error(error.message); return 2 }
   const runId = `${Date.now()}-${randomUUID().slice(0, 8)}`, directory = resolve(root, 'logs/testing', runId)
   mkdirSync(directory, { recursive: true })
   const inputs = ['client', 'server', 'ops', '.githooks']

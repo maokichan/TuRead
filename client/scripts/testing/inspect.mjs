@@ -1,9 +1,28 @@
-/* @test-asset {"id":"runtime.electron-inspect","kind":"diagnostic","target":["client/src/renderer/src/AppShell.tsx","client/src/renderer/src/components/FeatureCard.tsx","client/src/main/index.ts"],"proves":"Drives actual Electron, imports a generated book, captures real reader/card surfaces and transition frames plus DOM/style observations.","excludes":"Collected screenshots are not approved baselines; DOM opacity evidence is not automatic pixel classification or proof of all transition frames.","lifecycle":"permanent","trigger":"related","runner":"electron-inspect","review":"When AppShell surface structure, navigation, book readiness or frame observation changes.","exit":"When reliable real-application regressions replace this diagnostic or the observed interaction retires."} */
+/* @test-asset
+{
+  "id": "runtime.electron-inspect",
+  "kind": "diagnostic",
+  "target": [
+    "client/src/renderer/src/AppShell.tsx",
+    "client/src/renderer/src/components/FeatureCard.tsx",
+    "client/src/main/index.ts"
+  ],
+  "proves": "仅在本次人工许可后采集真实应用画面及诊断数据；60s 活动预算后退出",
+  "excludes": "人工视觉取证不构成自动验收，不作为业务通过依据",
+  "lifecycle": "permanent",
+  "trigger": "manual",
+  "runner": "electron-inspect",
+  "review": "When AppShell surface structure, navigation, book readiness or frame observation changes.",
+  "exit": "When reliable real-application regressions replace this diagnostic or the observed interaction retires."
+}
+*/
 import { launchApplication, repoRoot } from './electronSession.mjs'
+import { requireVisualApproval } from '../../../ops/testing/access.mjs'
 import { buildSamplePdf } from '../demo/sample-pdf.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
+const visualApproval = requireVisualApproval(process.argv.slice(2))
 let session
 const report = { status: 'error', capability: 'diagnostic', findings: [], qualification: 'Structural/style observations and captured frames; not an approved screenshot baseline, exhaustive paint oracle, or an error-free application verdict.' }
 const settle = async (page, selector) => page.locator(selector).evaluate(async (element) => {
@@ -16,7 +35,7 @@ const settle = async (page, selector) => page.locator(selector).evaluate(async (
   ])
 })
 try {
-  session = await launchApplication({ name: 'electron-inspect', show: process.argv.includes('--show') })
+  session = await launchApplication({ name: 'electron-inspect', show: process.argv.includes('--show'), visualApproval, timeoutMs: 60000 })
   const { page, application, runDir } = session
   report.source = session.source
   report.runtime = await application.evaluate(({ app, BrowserWindow }) => ({ versions: process.versions, packaged: app.isPackaged, windows: BrowserWindow.getAllWindows().map((win) => ({ title: win.getTitle(), focused: win.isFocused(), visible: win.isVisible(), bounds: win.getBounds() })) }))

@@ -1,108 +1,73 @@
 /* @test-asset
-{
-  "id": "diagnostic.cdp",
-  "kind": "diagnostic",
-  "target": [
-    "client/src/main/index.ts"
-  ],
-  "proves": "对指定主窗口执行 CDP 取证和可选表达式",
-  "excludes": "取证工具不自带业务断言；需要既有 CDP 端口，可能将窗口置前",
-  "lifecycle": "permanent",
-  "trigger": "manual",
-  "runner": "cdp-shot",
-  "review": "对应要求、被测接口、执行环境或替身契约变化时",
-  "exit": "对应要求取消、对象退役或被可靠检查替代时"
-}
+{"id":"diagnostic.cdp","kind":"diagnostic","target":["client/src/main/index.ts"],"proves":"人工许可后的单次截图取证；精确匹配目标，命令及总时限有界，结束断开连接","excludes":"禁止远程 DOM 表达式及任意脚本；截图不提供自动业务验收；不会关闭用户已有应用","lifecycle":"permanent","trigger":"manual","runner":"cdp-shot","review":"视觉许可、目标选择、连接预算或退出机制变化时","exit":"被同等许可及资源退出约束的人工取证工具替代时"}
 */
-/**
- * ui-shot/cdp-shot.mjs —— CDP 直接截图与 DOM 查询（PrintWindow 等桌面抓取已退役）。
- * 用法：
- * - 截图：`node scripts/ui-shot/cdp-shot.mjs <port> <out.png> [preJs]`
- * - DOM 查询：`node scripts/ui-shot/cdp-shot.mjs <port> --dom <js 表达式>`（打印 JSON，不拉前台）
- *
- * 已知坑（都踩过，见 scripts/README.md 本条目）：
- * - **target 选择**：first-match 会选中隐藏的离屏解析窗口（TuRead Parse，parse.html）——
- *   必须精确匹配主窗口 URL（dev = http://localhost:5173/）。
- * - **captureScreenshot 需要合成器出帧**：后台/被遮挡窗口会无限干等——截图模式先 `Page.bringToFront`
- *   再截（或启动带 `TUREAD_DEV_OFFSCREEN=1`）；`--dom` 模式无需合成器出帧。
- * - **ws 必须带 error/close/总超时**，否则握手卡住 = 进程无限挂起。
- * - 截图像素 = 物理像素（×devicePixelRatio，如 1.25），与 CSS 坐标是**两套空间**。
- */
 import { createRequire } from 'node:module'
-import { writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { requireVisualApproval } from '../../../ops/testing/access.mjs'
 
-const port = process.argv[2] ?? '9223'
-const domMode = process.argv[3] === '--dom'
-const domExpr = domMode ? (process.argv[4] ?? 'document.title') : null
-const out = domMode ? null : (process.argv[3] ?? 'cdp-shot.png')
-const preJs = domMode ? null : process.argv[4]
-
-const MAIN_URL = 'http://localhost:5173/'
-const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
-const page =
-  list.find((t) => t.type === 'page' && t.url === MAIN_URL) ??
-  list.find((t) => t.type === 'page' && !/devtools|style-gallery|parse\.html/.test(t.url))
-if (!page) {
-  console.error('no page target; targets =', list.map((t) => `${t.type}:${t.url}`).join(' | '))
-  process.exit(1)
+// Example: <port> <out.png> --visual-approval <existing human permission reference>
+const args = process.argv.slice(2)
+const approval = requireVisualApproval(args)
+const [port, output] = args
+if (!/^\d+$/.test(port ?? '') || !output?.endsWith('.png') || args.includes('--dom') || args[2] !== '--visual-approval' || args.length !== 4) {
+  throw new Error('只接受 <port> <out.png> --visual-approval <许可来源与范围>；DOM 查询与任意脚本入口已关闭')
 }
-
-const require = createRequire(import.meta.url)
-const WebSocket = require('ws')
-const ws = new WebSocket(page.webSocketDebuggerUrl, { perMessageDeflate: false })
-let seq = 0
+const WebSocket = createRequire(import.meta.url)('ws')
 const pending = new Map()
-ws.on('message', (raw) => {
-  const m = JSON.parse(raw)
-  if (m.id && pending.has(m.id)) {
-    pending.get(m.id)(m)
-    pending.delete(m.id)
-  }
+let ws, sequence = 0
+const controller = new AbortController()
+const fail = (error) => {
+  controller.abort(error)
+  for (const item of pending.values()) { clearTimeout(item.timer); item.reject(error) }
+  pending.clear()
+  ws?.terminate()
+}
+const deadline = setTimeout(() => fail(new Error('CDP 总时限 30s 已到')), 30000)
+const call = (method, params = {}) => new Promise((resolve, reject) => {
+  if (controller.signal.aborted) { reject(controller.signal.reason); return }
+  const id = ++sequence
+  const timer = setTimeout(() => {
+    pending.delete(id)
+    const error = new Error(`${method} 超过单步时限 5s`)
+    reject(error); fail(error)
+  }, 5000)
+  pending.set(id, { resolve, reject, timer })
+  ws.send(JSON.stringify({ id, method, params }), (error) => { if (error) fail(error) })
 })
-const call = (method, params = {}) =>
-  new Promise((resolve, reject) => {
-    const id = ++seq
-    pending.set(id, (m) => (m.error ? reject(new Error(m.error.message)) : resolve(m.result)))
-    ws.send(JSON.stringify({ id, method, params }))
+try {
+  const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
+  if (!response.ok) throw new Error(`CDP discovery HTTP ${response.status}`)
+  const targets = await response.json()
+  const matches = targets.filter((target) => target.type === 'page' && target.url === 'http://localhost:5173/')
+  if (matches.length !== 1) throw new Error('必须唯一命中已知主窗口；不回退到任意 page，不重试连接')
+  const address = new URL(matches[0].webSocketDebuggerUrl)
+  if (!['127.0.0.1', 'localhost'].includes(address.hostname) || address.port !== port) throw new Error('拒绝连接其他主机或端口')
+  controller.signal.throwIfAborted()
+  ws = new WebSocket(address, { perMessageDeflate: false, handshakeTimeout: 5000 })
+  ws.on('error', fail)
+  ws.on('close', () => fail(new Error('CDP connection closed')))
+  ws.on('message', (raw) => {
+    try {
+      const message = JSON.parse(raw)
+      const item = pending.get(message.id)
+      if (!item) return
+      clearTimeout(item.timer); pending.delete(message.id)
+      if (message.error) item.reject(new Error(message.error.message))
+      else item.resolve(message.result)
+    } catch (error) { fail(error) }
   })
-
-ws.on('open', async () => {
-  try {
-    await call('Runtime.enable')
-    if (domMode) {
-      const r = await call('Runtime.evaluate', { expression: domExpr, returnByValue: true, awaitPromise: true })
-      if (r.exceptionDetails) {
-        console.error('dom exception:', JSON.stringify(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text))
-        process.exit(1)
-      }
-      console.log(JSON.stringify(r.result?.value ?? r, null, 2))
-      ws.close()
-      process.exit(0)
-    }
-    if (preJs) {
-      const r = await call('Runtime.evaluate', { expression: preJs, awaitPromise: true, returnByValue: true })
-      if (r.exceptionDetails) console.error('pre-js exception:', JSON.stringify(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text))
-    }
-    await new Promise((r) => setTimeout(r, 400))
-    // 后台/被遮挡窗口合成器不出帧 → captureScreenshot 无限干等；先拉前台再截
-    await call('Page.bringToFront', {})
-    await new Promise((r) => setTimeout(r, 400))
-    const shot = await call('Page.captureScreenshot', { format: 'png' })
-    writeFileSync(out, Buffer.from(shot.data, 'base64'))
-    console.log(`saved ${out}`)
-    ws.close()
-    process.exit(0)
-  } catch (e) {
-    console.error('failed:', e.message)
-    process.exit(1)
-  }
-})
-ws.on('error', (e) => {
-  console.error('ws error:', e.message ?? String(e))
-  process.exit(1)
-})
-// 握手/响应卡住的防护（总超时；此前无超时 = 进程无限挂起）
-setTimeout(() => {
-  console.error('cdp-shot 总超时（30s）——目标无响应，检查实例是否存活/连接被占用')
-  process.exit(2)
-}, 30000)
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve)
+    controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
+  })
+  await call('Page.bringToFront')
+  const shot = await call('Page.captureScreenshot', { format: 'png' })
+  await writeFile(output, Buffer.from(shot.data, 'base64'))
+  await writeFile(`${output}.approval.json`, JSON.stringify({ reference: approval, target: matches[0].url, commands: 2, limitMs: 30000 }))
+  console.log(JSON.stringify({ outcome: 'diagnostic', status: 'completed', artifact: output, visualApproval: approval }))
+} catch (error) {
+  console.error(String(error)); process.exitCode = 2
+} finally {
+  clearTimeout(deadline)
+  fail(new Error('CDP session finished'))
+}

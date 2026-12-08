@@ -930,7 +930,7 @@ function RailDemo({
         onToggleFollow: () => setFollowing((v) => !v)
       }
     : null
-  // 样张仅展示 ReaderRail 组件形态与令牌响应；真实双卡组合与转场由 runtime.shell-regression 在真实 AppShell 中验收。
+  // 样张仅展示 ReaderRail 组件形态与令牌响应；旧壳层 DOM 验收已阻断；真实双卡组合与转场待迁移到应用主动探针和日志。
 
   return (
     <div className="flex flex-col gap-2">

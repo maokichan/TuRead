@@ -1,7 +1,7 @@
 /* @test-asset
 {
   "id": "runtime.shell-regression",
-  "kind": "regression",
+  "kind": "diagnostic",
   "target": [
     "client/src/renderer/src/AppShell.tsx",
     "client/src/renderer/src/components/FeatureCard.tsx",
@@ -17,13 +17,14 @@
     "client/src/renderer/src/features/ReaderFeature/usePdfLayoutSync.ts",
     "client/src/renderer/src/styles.css"
   ],
-  "proves": "真实 AppShell 双卡与设置转场、窗口全屏跨域保持及自动偏好即时生效、语义纸宽配置、按钮先反转与多类文字逐帧同进度、PDF 原位换色和可见旧页、翻页与目录导航",
-  "excludes": "不覆盖发行版、全部主题和格式、PDF 页内落点恢复或其他历史探针；转场截图须人工复核，依赖本地 Electron 与 Playwright",
-  "lifecycle": "permanent",
-  "trigger": "related",
+  "proves": "保留旧 DOM 驱动源码供探针迁移；执行已阻断，不再声明业务验收",
+  "excludes": "不运行 CDP、不产出截图、不提供现行产品覆盖；旧报告不能作为新政策下验收",
+  "lifecycle": "temporary",
+  "trigger": "manual",
   "runner": "shell-regression",
   "review": "AppShell 转场、双卡布局 tokens、ReaderOpening 或 kookitRenderAdapter 排版契约变化时",
-  "exit": "对应壳层或阅读器契约取消时"
+  "exit": "对应动作场景、应用内探针、日志断言与故障检测证据落地后退出旧入口及专属辅助",
+  "task": "probe-log-migration"
 }
 */
 import { join } from 'node:path'
@@ -31,6 +32,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { buildSampleBook } from '../demo/sample-book.mjs'
 import { buildSamplePdf } from '../demo/sample-pdf.mjs'
 import { launchApplication } from './electronSession.mjs'
+import { enforceAccess } from '../../../ops/testing/access.mjs'
+enforceAccess({ access: 'blocked' }, process.argv.slice(2))
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg)

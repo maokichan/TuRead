@@ -1,7 +1,7 @@
 {
   "id": "style-gallery",
-  "sha256": "b95a84bc8c63ca816fd211ee75aceb21178aafb86fa538c35357bd23461f45de",
+  "sha256": "0532f90d2ca0e854deb5696cb3f1cf7f9e08e2ee0bb663a7590878357513e9fa",
   "files": 111,
   "format": "normalized-text+binary-v1",
-  "note": "样张通过 logs/testing/1796723029988-0afd88dd/result.json；真实应用完整回归通过 logs/testing/1796722646749-012ed6d4/result.json，覆盖原生窗口全屏跨界面保持、自动全屏偏好即时读取、40px 按钮与先局部后全局顺序、69 帧文字及背景共同进度、PDF 当前中间页可见快照与输入取消。已查看实际阅读截图。中间色检查曾拦截错误的令牌枚举实现，progressError 为 0.84。范围为生成 EPUB/PDF 夹具及现有组合，未声称覆盖所有书籍和插件。"
+  "note": "本次仅更新验收职责规范、样张说明和注释，样张及产品组件运行逻辑未改；沿用此前样张运行证据 logs/testing/1796723029988-0afd88dd/result.json。无人工视觉许可，未截图或运行视觉验收。许可门禁及探针日志终态的 18 个治理用例通过；非 CDP 应用探针实跑通过 logs/testing/1796735110197-254591cf/result.json。旧壳层 DOM 验收已阻断，其历史结果不再作为现行产品覆盖，相关场景迁移归 todo。"
 }

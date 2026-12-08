@@ -176,7 +176,7 @@ app.whenReady().then(async () => {
         tocFlushLeft: Math.round(t.left - box.left),
         tocWidth: Math.round(t.width),
         tocMaxH: getComputedStyle(toc).maxHeight,
-        /* ② 右欄卡片组件尺寸与令牌（真实 AppShell 双卡沟宽/转场由 shellRegression.mjs 验） */
+        /* ② 右欄卡片组件尺寸与令牌（真实 AppShell 组合验收待迁移为应用主动探针和日志） */
         cardWidth: Math.round(c.width),
         cardRadius: cardCs.borderRadius,
         expectedRadius: Number.parseFloat(cardCs.getPropertyValue('--radius-panel')),
@@ -417,7 +417,7 @@ app.whenReady().then(async () => {
 
   /**
    * ReaderRail 组件几何（样张聚焦组件本身：左垂挂目录收缩/贴缘、右卡片圆角/边框、不随纸宽变、跟随居中；
-   * 真实 AppShell 双卡沟宽、转场纸静止与底板阴影已迁往 shellRegression.mjs）：
+   * 真实 AppShell 双卡沟宽、转场纸静止与底板阴影待迁移为应用探针日志验收）：
    */
   const cardOk = Boolean(
     geometry &&
@@ -561,7 +561,7 @@ app.whenReady().then(async () => {
     url: URL,
     injectedFault: FAULT,
     notesOk,
-    /** ReaderRail / NoteComposer 组件机检（真实 AppShell 双卡沟宽与开合纸静止在 runtime.shell-regression 验证） */
+    /** ReaderRail / NoteComposer 组件机检（旧壳层 DOM 回归已阻断，真实组合验收待探针日志迁移） */
     cardOk,
     widthIndependentOk,
     paperClearOk,

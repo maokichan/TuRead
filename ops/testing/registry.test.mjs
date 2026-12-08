@@ -1,5 +1,5 @@
 /* @test-asset
-{"id":"ops.governance-tests","kind":"governance","target":["ops/testing/registry.mjs","ops/testing/outcomes.mjs","ops/scripts/docGuard.mjs"],"proves":"故障样例验证漏声明、坏归属、过期复核、关闭任务、暂存差异与结果误报会被拦截","excludes":"不证明全仓不存在任意伪装测试，也不判断用户视觉要求","lifecycle":"permanent","trigger":"commit","runner":"governance-unit","review":"声明、快照、结果协议或门控规则变化时","exit":"被保留故障检测能力的门控自测替代时"}
+{"id":"ops.governance-tests","kind":"governance","target":["ops/testing/registry.mjs","ops/testing/outcomes.mjs","ops/scripts/docGuard.mjs","ops/testing/access.mjs","client/scripts/testing/electronSession.mjs"],"proves":"故障样例验证漏声明、坏归属、过期复核、关闭任务、暂存差异与结果误报会被拦截","excludes":"不证明全仓不存在任意伪装测试，也不判断用户视觉要求","lifecycle":"permanent","trigger":"commit","runner":"governance-unit","review":"声明、快照、结果协议或门控规则变化时","exit":"被保留故障检测能力的门控自测替代时"}
 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process'
 import { inspect, snapshot, parseDeclaration, fingerprint, relevantToQuick, quickMismatch } from './registry.mjs'
 import { assess } from './outcomes.mjs'
 import { runRequested } from '../scripts/testRun.mjs'
+import { enforceAccess, requireVisualApproval } from './access.mjs'
+import { readTerminalResult, waitForProbeLog } from '../../client/scripts/testing/electronSession.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const declaration = (patch = {}) => ({ id: 'test.one', kind: 'regression', target: ['src/item.mjs'], proves: '验证输入输出规则', excludes: '不验证真实绘制', lifecycle: 'permanent', trigger: 'related', runner: 'unit', review: '规则变化时', exit: '对象退役时', ...patch })
@@ -20,6 +22,62 @@ function fixture(config = configuration(), additions = {}) {
   return { files: new Set(values.keys()), read: (path) => { if (!values.has(path)) throw new Error('missing'); return Buffer.isBuffer(values.get(path)) ? values.get(path).toString('utf8') : values.get(path) }, readBytes: (path) => Buffer.from(values.get(path)), has: (path) => values.has(path) || [...values.keys()].some((file) => file.startsWith(`${path}/`)) }
 }
 const check = (config, additions) => inspect(fixture(config, additions))
+
+test('视觉入口默认拒绝，旧 CDP 验收不能用许可参数重新开启', () => {
+  assert.throws(() => requireVisualApproval([]), /人工许可/)
+  assert.throws(() => requireVisualApproval(['--visual-approval', '--show']), /人工许可/)
+  assert.throws(() => enforceAccess({ access: 'blocked' }, ['--visual-approval', 'test permission']), /已停用/)
+  assert.equal(enforceAccess({ access: 'human-visual' }, ['--visual-approval', 'test fixture only']), 'test fixture only')
+  const config = configuration()
+  config.runners.unit.access = 'human-visual'
+  assert(check(config).errors.some((error) => error.includes('受限入口')))
+  delete config.runners.unit.access
+  config.runners.unit.command.push('--visual-approval', 'pre-authorized')
+  assert(check(config).errors.some((error) => error.includes('预填')))
+})
+
+function logFixture() {
+  const userData = mkdtempSync(resolve(ROOT, 'logs-probe-test-'))
+  mkdirSync(resolve(userData, 'logs'))
+  const controller = new AbortController()
+  return {
+    userData, signal: controller.signal, controller,
+    application: { process: () => ({ exitCode: null, signalCode: null }) },
+    write: (text) => writeFileSync(resolve(userData, 'logs/app.jsonl'), text),
+    dispose: () => { controller.abort(); rmSync(userData, { recursive: true, force: true }) }
+  }
+}
+const probeRecord = (status, extra = {}) => JSON.stringify({ scope: 'probe:library', msg: JSON.stringify({ name: 'library', outcome: 'assertion', status, message: 'fixture', finishedAt: 1, ...extra }) }) + '\n'
+
+test('日志验收排除其他探针、错误用途和未完成 JSON 行', async () => {
+  const session = logFixture()
+  try {
+    session.write(probeRecord('passed', { name: 'note' }) + probeRecord('passed', { outcome: 'diagnostic' }) + probeRecord('passed').trimEnd())
+    assert.equal(await readTerminalResult(session, { name: 'library', outcome: 'assertion' }), null)
+    session.write(probeRecord('passed'))
+    assert.equal((await waitForProbeLog(session, { name: 'library', outcome: 'assertion' })).status, 'passed')
+  } finally { session.dispose() }
+})
+
+test('日志中的失败不会被迟到的成功覆盖', async () => {
+  const session = logFixture()
+  try {
+    session.write(probeRecord('failed') + probeRecord('passed'))
+    assert.equal((await readTerminalResult(session, { name: 'library', outcome: 'assertion' })).status, 'failed')
+  } finally { session.dispose() }
+})
+
+test('进程早退、取消及无终态超时不能冒充探针通过', async () => {
+  const session = logFixture()
+  try {
+    session.application.process = () => ({ exitCode: 0, signalCode: null })
+    await assert.rejects(waitForProbeLog(session, { name: 'library', outcome: 'assertion' }), /without a matching terminal/)
+    session.application.process = () => ({ exitCode: null, signalCode: null })
+    const timer = setTimeout(() => session.controller.abort(new Error('fixture deadline')), 20)
+    try { await assert.rejects(waitForProbeLog(session, { name: 'library', outcome: 'assertion' }), /abort/i) }
+    finally { clearTimeout(timer) }
+  } finally { session.dispose() }
+})
 
 test('有效声明可被列出，缺声明与无资产扫描被拒绝', () => {
   assert.equal(check().errors.length, 0)
