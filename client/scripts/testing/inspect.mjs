@@ -24,7 +24,7 @@ import { join, relative } from 'node:path'
 
 const visualApproval = requireVisualApproval(process.argv.slice(2))
 let session
-const report = { status: 'error', capability: 'diagnostic', findings: [], qualification: 'Structural/style observations and captured frames; not an approved screenshot baseline, exhaustive paint oracle, or an error-free application verdict.' }
+const report = { status: 'error', outcome: 'diagnostic', findings: [] }
 const settle = async (page, selector) => page.locator(selector).evaluate(async (element) => {
   await Promise.race([
     (async () => {

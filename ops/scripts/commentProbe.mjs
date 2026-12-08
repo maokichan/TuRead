@@ -29,6 +29,7 @@ else {
   for (const [name, value] of Object.entries(totals.categories)) console.log(`  ${name}: ${value.lines} 行，${value.characters} 字符，${value.blocks} 块`)
   console.log(`  最长单行注释：${totals.maxLineCharacters} 字符（观测值，不是限额）`)
   console.log(`  单行上限：${report.limits.maxLineCharacters} 字符；累计字数不设上限。`)
+  console.log(`  全仓注释行占比上限：${report.limits.maxRatio * 100}%。`)
   console.log('说明性注释字符数前十（只是审查线索）：')
   for (const row of rows.sort((a, b) => b.categories.explanation.characters - a.categories.explanation.characters).slice(0, 10)) console.log(`  ${row.path}: ${row.categories.explanation.lines} 行 / ${row.categories.explanation.characters} 字符`)
   for (const error of errors) console.error(`未统计 ${error.path}: ${error.message}`)

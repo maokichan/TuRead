@@ -48,7 +48,11 @@
         "node",
         "--test",
         "--test-reporter=tap",
-        "ops/testing/registry.test.mjs"
+        "ops/testing/registry.test.mjs",
+        "ops/testing/outcomes.test.mjs",
+        "ops/testing/access.test.mjs",
+        "ops/comments/metrics.test.mjs",
+        "client/scripts/testing/electronSession.test.mjs"
       ],
       "cwd": ".",
       "timeoutMs": 120000,
@@ -361,20 +365,6 @@
         "需 --residence-ms <1..60000>；有界驻留后关闭，仅诊断用途"
       ]
     },
-    "shell-regression": {
-      "timeoutMs": 180000,
-      "protocol": "probe-json",
-      "outcome": "diagnostic",
-      "command": [
-        "node",
-        "client/scripts/testing/shellRegression.mjs"
-      ],
-      "cwd": ".",
-      "access": "blocked",
-      "knownIssues": [
-        "旧远程 DOM／计算样式裁决已停用；对应探针与日志验收尚待迁移，不得引用旧通过记录冒充现行覆盖"
-      ]
-    },
     "comment-report": {
       "command": [
         "node",
@@ -401,12 +391,7 @@
     "client-unit",
     "client-typecheck"
   ],
-  "tasks": {
-    "probe-log-migration": {
-      "status": "active",
-      "reason": "壳层远程 DOM 验收迁移为应用内主动探针与结构化日志；旧入口阻断，范围及完成条件归 todo"
-    }
-  },
+  "tasks": {},
   "support": [
     {
       "path": "ops/testing/registry.mjs",
@@ -421,7 +406,7 @@
       "path": "ops/testing/outcomes.mjs",
       "serves": [
         "ops.test-runner",
-        "ops.governance-tests"
+        "ops.outcome-tests"
       ],
       "reason": "对不同运行器结果进行保守归一"
     },
@@ -436,8 +421,7 @@
     {
       "path": "client/scripts/demo/sample-book.mjs",
       "serves": [
-        "probe.self-check",
-        "runtime.shell-regression"
+        "probe.self-check"
       ],
       "reason": "生成确定性 EPUB 样书"
     },
@@ -447,8 +431,7 @@
         "probe.pdf-width",
         "probe.pdf-bake",
         "probe.pdf-flash",
-        "probe.pdf-note",
-        "runtime.shell-regression"
+        "probe.pdf-note"
       ],
       "reason": "生成确定性 PDF 样书"
     },
@@ -589,8 +572,7 @@
       "serves": [
         "runtime.probe-launcher",
         "runtime.electron-inspect",
-        "runtime.shell-regression",
-        "ops.governance-tests"
+        "runtime.log-session-tests"
       ],
       "reason": "隔离进程、探针日志终态监听与有界清理；仅人工许可的视觉诊断按需载入 Playwright"
     },
@@ -598,10 +580,9 @@
       "path": "ops/testing/access.mjs",
       "serves": [
         "ops.test-runner",
-        "ops.governance-tests",
+        "ops.access-tests",
         "diagnostic.cdp",
-        "runtime.electron-inspect",
-        "runtime.shell-regression"
+        "runtime.electron-inspect"
       ],
       "reason": "默认拒绝视觉入口与阻断旧 CDP 验收；许可参数只记录已有人工授权"
     },
@@ -609,7 +590,7 @@
       "path": "ops/comments/metrics.mjs",
       "serves": [
         "ops.comment-probe",
-        "ops.governance-tests",
+        "ops.comment-metrics-tests",
         "ops.comment-guard"
       ],
       "reason": "按源码语法识别注释并统一行数、Unicode 字符数和分类口径，复用现有 TypeScript 开发依赖"

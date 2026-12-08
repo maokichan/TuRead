@@ -87,7 +87,7 @@ chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交*
 ## 3. 验证路径
 
 `dev/selfCheck.ts`（TUREAD_DEV_BOOK 无头渲染自检：导入→打开→渲染→位置，退出码经 main）·
-[`shellRegression.mjs`](../../scripts/testing/shellRegression.mjs)（旧壳层 DOM 回归已阻断，相关场景待迁移为探针日志验收）· `dev/pdfWidthProbe.ts`（PDF 纸宽事实探针）·
+壳层转场、双卡、全屏与主题等原 DOM 回归入口已退役，相关场景待按行为迁移为探针日志验收 · `dev/pdfWidthProbe.ts`（PDF 纸宽事实探针）·
 `dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（跳转事件与像素采样，不保证所有转场帧；流程见
 [测试规范](../../../docs/testing.md)）· `dev/noteProbe.ts` 渲染半链 ·
 单测 `readerFollow.test.ts` / `readerJumpHistory.test.ts` · 样张：ReaderRail/批注输入栏段落。

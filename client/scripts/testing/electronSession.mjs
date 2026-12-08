@@ -1,4 +1,3 @@
-/** Log-driven probes own their process; Playwright is loaded only for human-approved visual diagnostics. */
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdir, readFile, writeFile, cp, rm, readdir } from 'node:fs/promises'
@@ -22,7 +21,6 @@ export async function launchApplication({ name, book, show = false, probe = null
   const env = { ...process.env, TUREAD_USER_DATA: userData, TUREAD_DEV_QUIET: show ? '0' : '1' }
   for (const key of ['ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'TUREAD_DEV_BOOK', 'TUREAD_DEV_PROBE', 'TUREAD_DEV_KEEPALIVE', 'TUREAD_DEV_CDP', 'TUREAD_DEV_OFFSCREEN', 'TUREAD_DEV_SQLITE', 'TUREAD_DEV_MIGRATE']) delete env[key]
   if (book) env.TUREAD_DEV_BOOK = resolve(book)
-  // The main process persists the terminal probe record; no remote DOM query is needed.
   if (probe) env.TUREAD_DEV_PROBE = probe
   if (probe || book) env.TUREAD_DEV_TIMEOUT_MS = String(timeoutMs)
   if (resident) env.TUREAD_DEV_KEEPALIVE = '1'

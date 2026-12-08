@@ -6,6 +6,7 @@ const ts = createRequire(new URL('../../client/package.json', import.meta.url))(
 export const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?|go|css|html|sql)$/i
 export const EXCLUDED_PREFIXES = ['trash/', 'kookit/', 'client/src/vendor/', 'client/src/renderer/public/']
 export const COMMENT_LINE_CHARACTER_LIMIT = 300
+export const COMMENT_RATIO_LIMIT = 0.1
 
 function scriptRanges(path, text) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
@@ -158,6 +159,10 @@ export function commentLineViolations(row) {
   return row.lineCharacters.filter((line) => line.characters > COMMENT_LINE_CHARACTER_LIMIT)
 }
 
+export function commentRatioExceeded(totals) {
+  return totals.commentLines > totals.sourceLines * COMMENT_RATIO_LIMIT
+}
+
 export function collectCommentReport(root) {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean)
   const rows = [], errors = [], excluded = []
@@ -173,5 +178,6 @@ export function collectCommentReport(root) {
     for (const [key, value] of Object.entries(row.categories)) for (const metric of ['blocks', 'lines', 'characters']) total.categories[key][metric] += value[metric]
     return total
   }, { sourceLines: 0, commentLines: 0, characters: 0, maxLineCharacters: 0, categories: Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: 0, characters: 0 }])) })
-  return { scope: { extensions: SOURCE_EXTENSIONS.source, excludedPrefixes: EXCLUDED_PREFIXES, trackedFilesOnly: true, counts: { measured: rows.length, excluded: excluded.length } }, limits: { maxLineCharacters: COMMENT_LINE_CHARACTER_LIMIT }, totals, errors, rows }
+  totals.ratio = totals.sourceLines ? totals.commentLines / totals.sourceLines : 0
+  return { scope: { extensions: SOURCE_EXTENSIONS.source, excludedPrefixes: EXCLUDED_PREFIXES, trackedFilesOnly: true, counts: { measured: rows.length, excluded: excluded.length } }, limits: { maxLineCharacters: COMMENT_LINE_CHARACTER_LIMIT, maxRatio: COMMENT_RATIO_LIMIT }, totals, errors, rows }
 }

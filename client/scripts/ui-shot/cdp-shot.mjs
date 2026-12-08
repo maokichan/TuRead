@@ -18,7 +18,6 @@ import { createRequire } from 'node:module'
 import { writeFile } from 'node:fs/promises'
 import { requireVisualApproval } from '../../../ops/testing/access.mjs'
 
-// Example: <port> <out.png> --visual-approval <existing human permission reference>
 const args = process.argv.slice(2)
 const approval = requireVisualApproval(args)
 const [port, output] = args

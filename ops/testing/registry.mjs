@@ -59,7 +59,7 @@ export function isCandidate(file, config) {
 }
 
 export function relevantToQuick(file) {
-  return /^client\/(?:src|scripts)\//.test(file) || /^ops\/(?:scripts\/|testing(?:\/|\.json$))/.test(file) || /^client\/(?:package(?:-lock)?\.json|.*config.*)$/.test(file)
+  return /^client\/(?:src|scripts)\//.test(file) || /^ops\/(?:scripts\/|comments\/|testing(?:\/|\.json$))/.test(file) || /^client\/(?:package(?:-lock)?\.json|.*config.*)$/.test(file)
 }
 
 export function quickMismatch(root) {

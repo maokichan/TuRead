@@ -12,7 +12,7 @@
 | [`repoGuard`](scripts/repoGuard.mjs) | 绝对路径（三形态，只扫文档/配置扩展）与 [API](../server/docs/api.md) key（八类，扫全部文本源）= 拦；密钥命中不回显；`<占位符>` 豁免 |
 | [`docGuard`](scripts/docGuard.mjs) | Markdown 命名、篇幅、行长与散文日期；口径归文档维护正文，脚本保留登记上限与执行规则 |
 | [commentProbe](scripts/commentProbe.mjs) | 按需统计注释行数、正文字符数、占比与长块；区分说明、机器声明、指令和许可证，只观测，不作质量裁决或提交门控 |
-| [commentGuard](scripts/commentGuard.mjs) | 注释单行正文上限 300 字符；过长或解析失败拦截，不设累计字数上限 |
+| [commentGuard](scripts/commentGuard.mjs) | 单行正文 300 字符及解析失败硬拦截；全仓 10% 目标按存量渐进收敛，`--strict-ratio` 严格验收，不设累计字数上限 |
 | [testGuard](scripts/testGuard.mjs) | 资产发现、自身声明、对象与运行器关联、辅助归属；生成清单，hook 检查暂存区 |
 | [testRun](scripts/testRun.mjs) | 按配置执行快速或按需运行器，保留输出与结构化结果；资产合规不等于业务通过 |
 
