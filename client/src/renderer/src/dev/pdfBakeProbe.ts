@@ -117,7 +117,7 @@ export function runPdfBakeProbe(container: ServiceContainer, host: FeatureHost):
     const fail = (msg: string): void => console.error(`[TUREAD-TEST-FAIL] ${msg}`)
     try {
       // 开局强制深色（烘焙随 open 主题走；此时尚未开书，落主题即生效无需重开）
-      applyDataThemeResolved('dark')
+      await applyDataThemeResolved('dark')
 
       // 队列导入（真实管线）→ 打开
       const { currentId: libraryId } = await container.store.listLibraries()

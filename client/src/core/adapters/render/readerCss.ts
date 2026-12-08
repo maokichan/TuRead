@@ -28,16 +28,15 @@ export function buildReaderCss(theme: ResolvedTheme | null, typography: ReaderTy
   const readVar = (name: string): string => (cs.getPropertyValue(name) || '').trim()
   const padX = readVar('--page-pad-x') || '44px'
   const parts = [`body{padding-inline:${padX}!important;}`]
-  const duration = readVar('--dur-theme') || '1000ms'
-  const easing = readVar('--ease-inout') || 'ease-in-out'
-  parts.push(`html,body,body *{transition:background-color ${duration} ${easing},color ${duration} ${easing},-webkit-text-fill-color ${duration} ${easing};}`)
+  // The shared host clock supplies each color frame. A second CSS transition would lag behind it.
+  parts.push('html,body,body *{transition-property:opacity,transform,filter,clip-path!important;}')
 
   // ④ 选区：**始终注入**（与颜色不同——它不是"书自有外观"的一部分，而是我们接手的选择反馈）。
   // 只给背景不给前景色：做成一层低饱和"淡扫"，而不是反色块 —— 阅读时更温和，且不必担心
   // 在深色纸上把正文色配错。token 缺失时留空（退回浏览器默认），并在控制台留痕。
   const selectionBg = readVar('--selection-bg')
   if (selectionBg) {
-    parts.push(`::selection{background:${selectionBg}!important;}`)
+    parts.push(`html{--reader-selection:${selectionBg};}::selection{background:var(--reader-selection)!important;}`)
   } else {
     console.warn('[render] 缺少 --selection-bg token（styles.css 未定义？）——选区将回落浏览器默认色')
   }
@@ -55,7 +54,8 @@ export function buildReaderCss(theme: ResolvedTheme | null, typography: ReaderTy
   const bg = readVar('--page-bg') || '#141619'
   const text = readVar('--page-text') || '#d8dbe0'
   parts.push(
-    `body,html{background-color:${bg}!important;color:${text}!important;-webkit-text-fill-color:${text}!important;}`
+    `html{--reader-paper:${bg};--reader-ink:${text};}` +
+    'body,html{background-color:var(--reader-paper)!important;color:var(--reader-ink)!important;-webkit-text-fill-color:var(--reader-ink)!important;}'
   )
   // 深色补偿：仅深色主题（浅色不接管这四项——见头注 ③ 的用户裁定）
   const dark = theme ? isDarkResolvedTheme(theme) : false

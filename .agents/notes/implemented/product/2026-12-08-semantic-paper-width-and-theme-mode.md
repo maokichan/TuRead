@@ -2,6 +2,8 @@
 
 Status: implemented
 
+主题过渡由 [窗口全屏与共同颜色进度](2026-12-08-fullscreen-and-theme-clock.md) 部分取代；纸宽与低频配置决定保留。
+
 ## Problem
 
 纸宽精确输入把常用阅读选择变成数值编辑，固定像素又不能表达不同字号与窗口下的阅读偏好。

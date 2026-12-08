@@ -15,7 +15,7 @@ import type {
 } from '@vendor/kookit.esm'
 import { TypedEmitter } from '@core/ports/emitter'
 import { normalizeLocation, isZeroLocation } from '@core/domain/location'
-import { isDarkResolvedTheme, type ResolvedTheme } from '@core/domain/theme'
+import { isDarkResolvedTheme, type ResolvedTheme, type ReaderThemeColors } from '@core/domain/theme'
 import type { IRenderService, RenderServiceEvents } from '@core/ports/render'
 import type {
   BookFormat,
@@ -136,8 +136,11 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   /** R3 闪白修复①：页画布烘焙观察器（外层文档 + 逐子文档两级；生命周期随 renderTo/close） */
   private bakeWatchOuter: MutationObserver | null = null
   private readonly bakeWatchInner = new Map<Document, MutationObserver>()
-  /** 已烘焙画布记账（WeakSet：reload 换新画布对象即自然出账，重复烘焙与漏换新画布都防住） */
-  private readonly bakedCanvases = new WeakSet<HTMLCanvasElement>()
+  /** 已烘焙画布按主题与模式记账；弱引用不延长页画布寿命 */
+  private readonly bakedCanvases = new WeakMap<HTMLCanvasElement, string>()
+  private readonly originalPdfPixels = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>()
+  private pdfColors: ReaderThemeColors | null = null
+  private pdfPaletteTheme: ResolvedTheme | null = null
   /**
    * PDF scroll 模式的**页内落点**（位移 px + 捕获时 stage 宽）：
    * captureScrollAnchor 在几何变化前调（changeParams / resize 观察点），renderTo 定位后
@@ -165,6 +168,10 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     // this.rendition，就会覆盖后发起的书 —— 用代次令牌让过期的那次直接作废。
     const token = ++this.openToken
     this.theme = options?.theme ?? null
+    if (!this.pdfColors || this.pdfPaletteTheme !== this.theme) {
+      this.pdfColors = { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text'), selection: readCssVar('--selection-bg') }
+      this.pdfPaletteTheme = this.theme
+    }
     this.readerMode = options?.readerMode ?? 'scroll'
     // PDF 烘焙模式（适配器自持状态：缓存命中重开时 open 重新赋值即追平，无需进 mutateRenderConfig）
     this.bakeMode = options?.bakeMode ?? 'color'
@@ -413,9 +420,38 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   }
 
   /** 向已打开的正文注入/更新主题样式（契约 = contracts/ports.md）。未 open 时只记录、renderTo 时生效。 */
-  async applyTheme(theme: ResolvedTheme): Promise<void> {
+  async applyTheme(theme: ResolvedTheme, colors?: ReaderThemeColors): Promise<void> {
     this.theme = theme
+    this.pdfColors = colors ?? (this.pdfPaletteTheme === theme ? this.pdfColors : null)
+      ?? { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text'), selection: readCssVar('--selection-bg') }
+    this.pdfPaletteTheme = theme
+    if (this.record?.format === 'PDF') {
+      const outer = this.element?.querySelector('iframe')?.contentDocument
+      outer?.querySelectorAll('iframe').forEach((frame) => {
+        const layer = frame.contentDocument?.querySelector('#koodoPDFLayer')
+        if (layer) this.bakeDocLayerCanvases(layer, true)
+      })
+    }
     await this.applyStoredTheme()
+  }
+
+  updateThemeColors(colors: ReaderThemeColors): void {
+    const outer = this.element?.querySelector('iframe')?.contentDocument
+    if (!outer) return
+    const documents = [outer, ...Array.from(outer.querySelectorAll('iframe')).map((frame) => frame.contentDocument)]
+    for (const doc of documents) {
+      if (!doc) continue
+      doc.documentElement.style.setProperty('--reader-paper', colors.paper)
+      doc.documentElement.style.setProperty('--reader-ink', colors.ink)
+      doc.documentElement.style.setProperty('--reader-selection', colors.selection)
+      if (this.record?.format === 'PDF') {
+        // The old bitmap is composited once against the target page, using the shared progress.
+        // Interpolating the target backdrop as well would square the visual progress of transparent pages.
+        const targetPaper = this.pdfColors?.paper ?? colors.paper
+        doc.documentElement.style.backgroundColor = targetPaper
+        if (doc.body) doc.body.style.backgroundColor = targetPaper
+      }
+    }
   }
 
   /** 向已打开的正文注入/更新排版参数（契约 = contracts/ports.md）。与 applyTheme 共用一份 CSS。 */
@@ -454,24 +490,28 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
   }
 
   /** 烘焙一层里全部主画布（跳过 fabric 批注画布与已烘焙画布——reload 换新画布会再入烤） */
-  private bakeDocLayerCanvases(docLayer: Element): void {
-    const colors = { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text') }
+  private bakeDocLayerCanvases(docLayer: Element, force = false): void {
+    const colors = this.pdfColors ?? { paper: readCssVar('--page-bg'), ink: readCssVar('--page-text') }
     for (const canvas of Array.from(docLayer.querySelectorAll<HTMLCanvasElement>('canvas'))) {
       if (canvas.classList.contains('fabric')) continue
-      this.bakeCanvas(canvas, colors)
+      this.bakeCanvas(canvas, colors, force)
     }
   }
 
-  /** 单画布烘焙（幂等：WeakSet 记账——同一画布不重复烤；replaceChildren 换新画布即新对象，会再入烤） */
-  private bakeCanvas(canvas: HTMLCanvasElement, colors: { paper: string; ink: string }): void {
-    if (this.bakedCanvases.has(canvas)) return
+  /** 单画布按配置幂等；换主题从原像素重算，避免在已烘焙结果上重复变换 */
+  private bakeCanvas(canvas: HTMLCanvasElement, colors: { paper: string; ink: string }, force = false): void {
+    const profile = `${this.theme}|${this.bakeMode}|${colors.paper}|${colors.ink}`
+    if (this.bakedCanvases.get(canvas) === profile && !force) return
     try {
       const ctx2d = canvas.getContext('2d')
       if (!ctx2d) return
       const image = ctx2d.getImageData(0, 0, canvas.width, canvas.height)
+      const original = this.originalPdfPixels.get(canvas)
+      if (original?.length === image.data.length) image.data.set(original)
+      else this.originalPdfPixels.set(canvas, image.data.slice())
       bakePagePixels(image.data, { theme: this.theme, mode: this.bakeMode, colors })
       ctx2d.putImageData(image, 0, 0)
-      this.bakedCanvases.add(canvas)
+      this.bakedCanvases.set(canvas, profile)
     } catch (err) {
       console.warn('[render] PDF 烘焙失败（跳过该画布）：', err)
     }
@@ -484,7 +524,7 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
    * 观察器微任务在两次批改之间运行，画布**在可见之前就已烤好**，合成器拿不到未烘焙帧。
    * 结构：外层文档观察器发现新页 iframe → 给子文档挂二级观察器 → 任何批改到达即按当前
    * DOM 状态烘焙未烤画布（懒渲染/预渲染/reload 统一覆盖）。rendered 钩子的 bakePdfPage
-   * 保留为兜底（幂等，WeakSet 去重）。
+   * 保留为兜底（按配置幂等去重）。
    */
   private setupPdfBakeWatch(outerDoc: Document): void {
     this.teardownPdfBakeWatch()

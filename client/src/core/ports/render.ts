@@ -103,10 +103,12 @@ export interface IRenderService extends EventEmitter<RenderServiceEvents> {
    * 向已打开的正文（kookit iframe）注入/更新主题样式（v0.3.0）。
    * 非 PDF 电子书正文是 HTML：四主题都在这里注入底色+文字色（`rendition.setStyle`，kookit 唯一样式注入口，
    * 默认 CSS 未注入 → 内容完全可控；浅色接管范围 = 底色+文字色，深色另有补偿项，见 readerCss.ts ③）。
-   * PDF 是位图，本方法无操作（正文颜色走像素烘焙，见 pdfBake.ts）。
-   * 颜色取自宿主 CSS 语义 token（`--page-bg/--page-text`），深浅判定走 `core/domain/theme.ts`。
+   * PDF 从原始画布像素重新烘焙，保持页面实例与定位；过渡期旧页快照由显示层管理。
+   * 目标配色由宿主传入，过渡帧经 updateThemeColors 投影；深浅判定走领域主题模型。
    */
-  applyTheme(theme: ResolvedTheme): Promise<void>
+  applyTheme(theme: ResolvedTheme, colors?: import('@core/domain/theme').ReaderThemeColors): Promise<void>
+  /** Apply one frame of the shared color clock without replacing the book stylesheet or reopening it. */
+  updateThemeColors(colors: import('@core/domain/theme').ReaderThemeColors): void
   /**
    * 向正文注入**排版参数**（v0.3.3）—— 与 `applyTheme` 共用同一条注入通道（`setStyle`），
    * 可任意次调用（每次重建整份 reader style，避免多次注入互相覆盖）。

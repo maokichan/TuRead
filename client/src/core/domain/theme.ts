@@ -14,6 +14,8 @@
 
 /** 4 套 resolved 取向（= styles.css 的 data-theme 枚举） */
 export type ResolvedTheme = 'dark' | 'light' | 'sepia-light' | 'sepia-dark'
+/** Colors produced by the shared theme clock; the renderer does not interpret UI theme tokens. */
+export interface ReaderThemeColors { paper: string; ink: string; selection: string }
 
 /** 主题（取向）：表达"这一套是什么纸/什么色相"，不表达明暗 */
 export type ThemeTone = 'solid' | 'parchment'

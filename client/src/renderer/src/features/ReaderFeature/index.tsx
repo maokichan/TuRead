@@ -106,9 +106,7 @@ export function ReaderFeature({
 
   /** 触发原地重开（reopenTick bump 的唯一封装；PDF 环境同步与参数路径共用） */
   const requestReopen = useCallback(() => setReopenTick((t) => t + 1), [])
-  // PDF 环境同步（用户定稿口径）：窗口 resize = 缩放续帧置顶 + 防抖原地重开；
-  // 切主题 = 同一重开通路（深色烘焙按开书主题执行，运行时注题对 PDF 不生效）。
-  // 两事件汇入同一防抖调度器串行合并，详见 usePdfLayoutSync 头注。
+  // PDF 宽度变化保留防抖重开；主题快照跟随公共颜色进度，位图由适配器原位换色。
   usePdfLayoutSync({
     stageRef,
     container,
@@ -513,19 +511,12 @@ export function ReaderFeature({
   useReadSessionRecorder(container, activeFeature === 'reader' && readerBookId !== null, readerBookId)
 
   // 激活到阅读器时热更新主题（设置里改主题后返回阅读器不重开书也生效）。
-  // PDF 例外：注题对位图 no-op，深色烘焙按开书主题执行——烘焙主题与环境主题失配时
-  // 自动原地重开（补上「设置里切主题后返回阅读器」这条勾子：观察器只在激活时挂着）
+  // PDF 同样由 applyTheme 原位重算，不因激活或主题改变重开书。
   useEffect(() => {
     if (activeFeature !== 'reader') return
     if (!readerBookId) return
     void container.render.applyTheme(currentTheme())
-    if (
-      book?.format === 'PDF' &&
-      openedThemeRef.current != null &&
-      openedThemeRef.current !== currentTheme()
-    ) {
-      requestReopen()
-    }
+
   }, [activeFeature, readerBookId, container, book, openedThemeRef, requestReopen])
 
   const pageTurn = useCallback(

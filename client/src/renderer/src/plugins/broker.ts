@@ -20,6 +20,7 @@
  * （源 = `main/pluginBridge.ts`，经协议 `turead-plugin://__host__/bridge.mjs` 送达）。
  */
 import type { ServiceContainer } from '@core/container'
+import { subscribeThemeFrames } from '../components/themeTransition'
 import type { Note } from '@core/domain/types'
 import { IPC } from '@shared/ipc'
 import {
@@ -142,6 +143,7 @@ function computeTokenCss(): string {
 
 /** 主题 token 变化 → 推给所有帧（主题切换 / 跟随系统换深浅） */
 function pushTokens(): void {
+  if (!frames.size) return
   const css = computeTokenCss()
   for (const rec of frames.values()) post(rec, { type: 'tokens', css })
 }
@@ -149,6 +151,7 @@ function pushTokens(): void {
 function bindThemeObserver(): void {
   if (themeBound || typeof MutationObserver === 'undefined') return
   themeBound = true
+  subscribeThemeFrames(pushTokens)
   new MutationObserver(pushTokens).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme']

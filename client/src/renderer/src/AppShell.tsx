@@ -498,7 +498,7 @@ export default function AppShell(): React.JSX.Element {
           {/* 弹性空隙：标签区贴着功能流，「設」独自钉底 */}
           <div className="flex-1" aria-hidden="true" />
           <nav className="flex w-full flex-col items-center gap-1.5">
-            <ThemeModeSwitch preference={themePreference} onChange={(pref) => void setThemePreference(pref)} />
+            <ThemeModeSwitch preference={themePreference} onChange={setThemePreference} />
             {FEATURES.filter((f) => f.pinned).map((f) => (
               <button
                 key={f.id}

@@ -49,18 +49,19 @@ function setTokens(t: Partial<Record<string, string>>): void {
 }
 
 describe('buildReaderCss（正文注入 CSS 拼装）', () => {
-  it('正文与宿主共用明暗过渡时长，避免 iframe 内瞬间切色', () => {
+  it('正文接收共享颜色变量，不再另起一条过渡时间线', () => {
     setTokens({ '--dur-theme': '1000ms' })
     const css = buildReaderCss('light', null)
-    expect(css).toContain('background-color 1000ms ease-in-out')
-    expect(css).toContain('-webkit-text-fill-color 1000ms ease-in-out')
+    expect(css).toContain('background-color:var(--reader-paper)!important')
+    expect(css).toContain('-webkit-text-fill-color:var(--reader-ink)!important')
+    expect(css).not.toContain('background-color 1000ms')
   })
   it('浅色：注入底色+文字色，深色补偿四项不进浅色', () => {
     setTokens({ '--page-bg': '#ffffff', '--page-text': '#1b1d1f' })
     const css = buildReaderCss('light', null)
-    expect(css).toContain('background-color:#ffffff!important')
-    expect(css).toContain('color:#1b1d1f!important')
-    expect(css).toContain('-webkit-text-fill-color:#1b1d1f!important')
+    expect(css).toContain('--reader-paper:#ffffff')
+    expect(css).toContain('--reader-ink:#1b1d1f')
+    expect(css).toContain('-webkit-text-fill-color:var(--reader-ink)!important')
     expect(css).not.toContain('a{text-decoration')
     expect(css).not.toContain('code,pre')
     expect(css).not.toContain('img{opacity')
@@ -70,7 +71,7 @@ describe('buildReaderCss（正文注入 CSS 拼装）', () => {
   it('深色：底色+文字色 + 深色补偿四项全部注入', () => {
     setTokens({ '--page-bg': '#141619', '--page-text': '#d8dbe0' })
     const css = buildReaderCss('dark', null)
-    expect(css).toContain('background-color:#141619!important')
+    expect(css).toContain('--reader-paper:#141619')
     expect(css).toContain('a{text-decoration:underline!important;}')
     expect(css).toContain('code,pre{background-color:transparent!important;}')
     expect(css).toContain('img{opacity:0.85;}')
@@ -80,7 +81,7 @@ describe('buildReaderCss（正文注入 CSS 拼装）', () => {
   it('羊皮纸·深按深色判定（补偿四项在）', () => {
     setTokens({ '--page-bg': '#221c14', '--page-text': '#e6dcc9' })
     const css = buildReaderCss('sepia-dark', null)
-    expect(css).toContain('background-color:#221c14!important')
+    expect(css).toContain('--reader-paper:#221c14')
     expect(css).toContain('img{opacity:0.85;}')
   })
 
@@ -88,8 +89,8 @@ describe('buildReaderCss（正文注入 CSS 拼装）', () => {
     setTokens({})
     const light = buildReaderCss('light', null)
     const dark = buildReaderCss('dark', null)
-    expect(light).toContain('::selection{background:rgba(1, 2, 3, 0.1)!important;}')
-    expect(dark).toContain('::selection{background:rgba(1, 2, 3, 0.1)!important;}')
+    expect(light).toContain('--reader-selection:rgba(1, 2, 3, 0.1)')
+    expect(dark).toContain('--reader-selection:rgba(1, 2, 3, 0.1)')
     expect(light).toContain('body{padding-inline:44px!important;}')
   })
 
@@ -97,8 +98,8 @@ describe('buildReaderCss（正文注入 CSS 拼装）', () => {
     for (const k of Object.keys(vars)) delete vars[k]
     vars['--selection-bg'] = 'x'
     const css = buildReaderCss('light', null)
-    expect(css).toContain('background-color:#141619!important')
-    expect(css).toContain('color:#d8dbe0!important')
+    expect(css).toContain('--reader-paper:#141619')
+    expect(css).toContain('--reader-ink:#d8dbe0')
   })
 
   it('排版：有值才注入、缺省不注入', () => {

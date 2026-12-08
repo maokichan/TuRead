@@ -2,29 +2,33 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { ServiceContainer } from '@core/container'
 import { normalizeThemeSetting, resolveThemePreference, type ThemePreference } from '@core/domain/theme'
-import { applyDataThemeResolved } from '../components/themeTransition'
+import { applyDataThemeResolved, subscribeThemeFrames } from '../components/themeTransition'
 
 function createAppearanceStore(container: ServiceContainer) {
   let preference: ThemePreference = { tone: 'solid', mode: 'system' }
   let loading: Promise<void> | undefined
   let revision = 0
   const listeners = new Set<() => void>()
+  let offFrames: (() => void) | undefined
   const notify = (): void => listeners.forEach((fn) => fn())
-  const apply = (): void => {
+  const apply = (): Promise<void> => {
     const resolved = resolveThemePreference(preference, window.matchMedia('(prefers-color-scheme: dark)').matches)
-    applyDataThemeResolved(resolved)
-    void container.render.applyTheme(resolved)
+    return applyDataThemeResolved(resolved, (colors) => container.render.applyTheme(resolved, colors))
   }
   return {
     getSnapshot: () => preference,
-    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } },
+    subscribe(fn: () => void) {
+      if (!listeners.size) offFrames = subscribeThemeFrames((frame) => container.render.updateThemeColors(frame.colors))
+      listeners.add(fn)
+      return () => { listeners.delete(fn); if (!listeners.size) offFrames?.() }
+    },
     load(): Promise<void> {
       if (!loading) {
         const atLoad = revision
         loading = container.store.getSetting<{ theme?: unknown }>('appearance', {}).then((cfg) => {
           if (revision !== atLoad) return
           preference = normalizeThemeSetting(cfg.theme)
-          apply()
+          void apply()
           notify()
         })
       }
@@ -33,14 +37,14 @@ function createAppearanceStore(container: ServiceContainer) {
     async set(next: ThemePreference): Promise<void> {
       revision++
       preference = normalizeThemeSetting(next)
-      apply()
+      const transition = apply()
       notify()
-      await container.store.patchSetting('appearance', { theme: preference })
+      await Promise.all([container.store.patchSetting('appearance', { theme: preference }), transition])
     },
     refreshSystem(): void {
       if (preference.mode !== 'system') return
       preference = { ...preference }
-      apply()
+      void apply()
       notify()
     }
   }

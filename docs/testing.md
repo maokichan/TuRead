@@ -22,6 +22,18 @@ node ops/scripts/testRun.mjs <runner-id> [参数…]
 
 [门控](../ops/scripts/testGuard.mjs) 生成清单并检查资产结构，[执行器](../ops/scripts/testRun.mjs) 按 [配置](../ops/testing.json) 运行测试。单个运行器可接收参数；`quick` 使用固定集合。过滤用例后按框架结果报告实际范围，关联资产不等于全部执行。
 
+### 按范围运行真实窗口检查
+
+壳层回归可选 `--case=fullscreen`（全局全屏跨域）、`--case=theme`（阅读全屏、按钮顺序、文字颜色帧与 PDF 换色）、
+`--case=pdf-theme`（PDF 原位换色及快照）、`--case=toc`（PDF 满宽目录）。例如：
+
+```bash
+node ops/scripts/testRun.mjs shell-regression --case=theme
+```
+
+迭代时选择受影响场景；最终组合验证按改动面运行完整入口。过滤后的报告只代表其实际 checks，
+不能以关联资产清单冒充全部执行。一次完整通过后，仅在改动、失败或未解决观察需要时重跑。
+
 ## 声明与归属
 
 独立程序或边界一致的用例组，在开头块注释内放置 `@test-asset` 后跟 JSON 对象；PowerShell 使用其块注释语法。每条断言无需重复声明。

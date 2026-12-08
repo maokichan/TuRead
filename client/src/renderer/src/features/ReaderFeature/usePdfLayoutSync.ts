@@ -1,23 +1,10 @@
-/**
- * PDF 环境同步钩子：窗口宽度变化 / 主题切换 → **缩放续帧置顶 + 防抖原地重开**（仅 PDF）。
- *
- * 成因：kookit PDF 按渲染时刻的容器宽把每页画成固定像素位图，且烘焙只按开书时的主题
- * 执行——运行时窗口 resize 与切主题对 PDF 都不生效（文字类分别走 CSS 重排与 setStyle
- * 注入，均已工作）。本钩子把两类事件汇入**同一个防抖调度器**：
- * - 事件发生 → 先把当前可见画面快照置顶（pdfContinuityOverlay，视觉连续不闪断）；
- * - 350ms 防抖到点 → 走既有 reopenTick 通路原地重开（按新宽度 / 新主题重新填充）；
- * - 重开落定（opening 真→假）→ 撤置顶层翻面；期间用户滚动 → 立即撤层（宁裸露不假死）；
- *   另有 8s 失败保险强制撤层（防「重开书偶发空白」把定格变成永久假状态）。
- *
- * 串行化：防抖合并 + 适配器 openToken 代次令牌（旧 open 自动作废）= 两事件撞车时
- * 天然"最后一次生效"，无竞态正确性问题；重开进行中再触发则挂起 pending、落定后
- * 若条件仍不满足（只有主题可能仍不满足——重开必然已按当前宽度渲染）再补一次。
- */
+/** PDF width changes use debounced reopen; theme snapshots consume the shared color clock without reopening. */
 import { useEffect, useRef } from 'react'
 import type { MutableRefObject } from 'react'
 import type { ResolvedTheme } from '@core/domain/theme'
 import type { ServiceContainer } from '@core/container'
 import { currentTheme } from './useReaderOpening'
+import { subscribeThemeFrames } from '../../components/themeTransition'
 import { bridgeIframeDocuments } from '../../components/iframeBridge'
 import {
   armOverlayFailsafe,
@@ -49,7 +36,6 @@ export function usePdfLayoutSync(params: {
   const lastWidthRef = useRef<number | null>(null)
   const timerRef = useRef<number | null>(null)
   const pendingRef = useRef(false)
-  const themeFadeRef = useRef(false)
   /** opening 的 ref 镜像：防抖到点/观察器回调里读实时值（不重挂观察器） */
   const openingRef = useRef(opening)
   openingRef.current = opening
@@ -92,19 +78,20 @@ export function usePdfLayoutSync(params: {
     const ro = new ResizeObserver(() => requestIfWidthDrifted())
     ro.observe(stage)
 
-    // 主题切换：data-theme 是宿主唯一主题入口（设置页/命令面板/系统跟随都经它）
-    const mo = new MutationObserver(() => {
-      const baked = openedThemeRef.current
-      if (baked == null || baked === currentTheme()) return
-      themeFadeRef.current = true
-      container.render.captureScrollAnchor()
-      if (!hasContinuityOverlay(paper)) {
-        // 定格旧主题画面：重开落定的瞬间一次翻面到新主题
-        if (mountContinuityOverlay(stage, paper)) armOverlayFailsafe(paper)
+    let themeOverlay: HTMLElement | null = null
+    const offTheme = subscribeThemeFrames((frame) => {
+      if (frame.phase === 'prepare') {
+        if (mountContinuityOverlay(stage, paper, true)) {
+          themeOverlay = paper.querySelector('.pdf-continuity-overlay')
+          armOverlayFailsafe(paper)
+        }
+        openedThemeRef.current = currentTheme()
       }
-      schedule()
+      if (!themeOverlay || !themeOverlay.isConnected || themeOverlay.dataset.dismissing === '1') return
+      themeOverlay.style.transition = 'none'
+      themeOverlay.style.opacity = String(1 - frame.progress)
+      if (frame.phase === 'end') { themeOverlay.remove(); themeOverlay = null }
     })
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
     // 置顶层存在期间用户滚动 → 立即撤层（定格帧不跟滚动；重开仍按计划进行）
     const onScroll = (): void => { if (!openingRef.current) dismissContinuityOverlay(paper) }
@@ -121,7 +108,7 @@ export function usePdfLayoutSync(params: {
 
     return () => {
       ro.disconnect()
-      mo.disconnect()
+      offTheme()
       stage.removeEventListener('scroll', onScroll)
       offInput()
       if (timerRef.current != null) window.clearTimeout(timerRef.current)
@@ -136,19 +123,11 @@ export function usePdfLayoutSync(params: {
     if (opening) return
     const stage = stageRef.current
     const paper = stage?.parentElement
-    if (paper) dismissContinuityOverlay(paper, themeFadeRef.current)
-    themeFadeRef.current = false
+    if (paper) dismissContinuityOverlay(paper)
     lastWidthRef.current = stage?.clientWidth ?? lastWidthRef.current
-    // 重开必然已按当前宽度渲染 → 宽度条件必满足；只有主题可能仍不满足
-    // （本次重开由 resize 触发、期间又切了主题）→ 补发一次（不防抖，落定后立即）
     if (pendingRef.current) {
-      const baked = openedThemeRef.current
-      if (baked != null && baked !== currentTheme()) {
-        pendingRef.current = false
-        requestReopen()
-      } else {
-        pendingRef.current = false
-      }
+      pendingRef.current = false
+      requestReopen()
     }
   }, [opening, stageRef, openedThemeRef, requestReopen])
 }

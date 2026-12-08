@@ -20,7 +20,8 @@ const VIEW_SWITCH_SWAP_MS = 120
 export function useViewSwitchFlash<V extends string>(
   view: V,
   /** 由调用方给"下一个视图值"（两处的循环语义不同：二元切换 / 三态循环等） */
-  nextOf: (current: V) => V
+  nextOf: (current: V) => V,
+  onSwap?: (next: V) => void
 ): {
   /** 动画播放中（按钮文字此时还在"旧值"，挂在按钮上的 key 用它重启动画） */
   flashing: boolean
@@ -35,6 +36,8 @@ export function useViewSwitchFlash<V extends string>(
   const [flashSeq, setFlashSeq] = useState(0)
   const [shown, setShown] = useState<V>(view)
   const timers = useRef<number[]>([])
+  const onSwapRef = useRef(onSwap)
+  onSwapRef.current = onSwap
 
   useEffect(() => {
     if (!flashing) setShown(view)
@@ -53,7 +56,7 @@ export function useViewSwitchFlash<V extends string>(
     setFlashing(true)
     setFlashSeq((s) => s + 1)
     timers.current = [
-      window.setTimeout(() => setShown(next), VIEW_SWITCH_SWAP_MS),
+      window.setTimeout(() => { setShown(next); onSwapRef.current?.(next) }, VIEW_SWITCH_SWAP_MS),
       window.setTimeout(() => setFlashing(false), VIEW_SWITCH_MS + 60)
     ]
     return next

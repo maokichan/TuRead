@@ -1,7 +1,7 @@
 {
   "id": "style-gallery",
-  "sha256": "b1584c7676f851c18248b8c0200a83bd4017314bc9e13421dfab20f6e3e38e35",
-  "files": 110,
+  "sha256": "b95a84bc8c63ca816fd211ee75aceb21178aafb86fa538c35357bd23461f45de",
+  "files": 111,
   "format": "normalized-text+binary-v1",
-  "note": "组件样张通过 logs/testing/1796720455589-68319b65/result.json；真实 AppShell 纸宽、窗口适配、设置保存与热更新、系统明暗及侧栏同步、正文中间色、PDF 一秒淡出与用户取消通过 logs/testing/1796720858419-6d7226ab/result.json，已人工查看阅读画面。瞬切故障注入被中间色断言拦截，见 logs/testing/1796720778408-409bc248/result.json。补齐新增设置和外观状态依赖；样张几何判据不变，未以展示页冒充真实引擎验收。"
+  "note": "样张通过 logs/testing/1796723029988-0afd88dd/result.json；真实应用完整回归通过 logs/testing/1796722646749-012ed6d4/result.json，覆盖原生窗口全屏跨界面保持、自动全屏偏好即时读取、40px 按钮与先局部后全局顺序、69 帧文字及背景共同进度、PDF 当前中间页可见快照与输入取消。已查看实际阅读截图。中间色检查曾拦截错误的令牌枚举实现，progressError 为 0.84。范围为生成 EPUB/PDF 夹具及现有组合，未声称覆盖所有书籍和插件。"
 }

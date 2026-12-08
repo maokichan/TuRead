@@ -12,9 +12,12 @@
     "client/src/renderer/src/features/SettingsFeature",
     "client/src/renderer/src/features/appearance.ts",
     "client/src/renderer/src/components/ThemeModeSwitch.tsx",
+    "client/src/renderer/src/components/themeTransition.ts",
+    "client/src/renderer/src/features/ReaderFeature/useReaderFullscreen.ts",
+    "client/src/renderer/src/features/ReaderFeature/usePdfLayoutSync.ts",
     "client/src/renderer/src/styles.css"
   ],
-  "proves": "真实 AppShell 双卡与设置转场、EPUB 四档纸宽及窗口适配、设置行长即时应用与落库、侧栏明暗切换和正文中间色、PDF 排版保页与强展目录、EPUB 单页翻页跳章",
+  "proves": "真实 AppShell 双卡与设置转场、窗口全屏跨域保持及自动偏好即时生效、语义纸宽配置、按钮先反转与多类文字逐帧同进度、PDF 原位换色和可见旧页、翻页与目录导航",
   "excludes": "不覆盖发行版、全部主题和格式、PDF 页内落点恢复或其他历史探针；转场截图须人工复核，依赖本地 Electron 与 Playwright",
   "lifecycle": "permanent",
   "trigger": "related",
@@ -56,6 +59,24 @@ async function readerReady(page) {
       : state.position.chapterHref))
   }, null, { timeout: 20000 })
   await settle(page)
+}
+
+async function checkGlobalFullscreen(session) {
+  const { page } = session
+  const win = await session.application.browserWindow(page)
+  await page.getByRole('button', { name: '全屏（F11）', exact: true }).click()
+  await page.getByRole('button', { name: '退出全屏（F11）', exact: true }).waitFor()
+  assert(await win.evaluate((w) => w.isFullScreen()), 'global fullscreen did not enter')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await page.waitForFunction(() => window.tureadDev.getUiState().activeFeature === 'settings')
+  assert(await win.evaluate((w) => w.isFullScreen()), 'switching from library to settings revoked global fullscreen')
+  await page.getByRole('button', { name: '书架', exact: true }).click()
+  await page.waitForFunction(() => window.tureadDev.getUiState().activeFeature === 'library')
+  assert(await win.evaluate((w) => w.isFullScreen()), 'returning to library revoked global fullscreen')
+  await page.getByRole('button', { name: '退出全屏（F11）', exact: true }).click()
+  await page.getByRole('button', { name: '全屏（F11）', exact: true }).waitFor()
+  assert(!(await win.evaluate((w) => w.isFullScreen())), 'global fullscreen did not exit')
+  return { keptAcrossNavigation: true }
 }
 
 async function changeParams(page, patch) {
@@ -148,27 +169,135 @@ async function checkAdaptiveReading(session) {
 
 async function checkPdfThemeFade(session) {
   const { page } = session
-  await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'))
-  await page.getByRole('button', { name: '切換明暗', exact: true }).click()
-  await page.waitForFunction(() => {
-    const overlay = document.querySelector('.pdf-continuity-overlay')
-    return overlay?.getAttribute('style')?.includes('1000ms')
-  }, null, { timeout: 20000 })
-  const fade = await page.locator('.pdf-continuity-overlay').evaluate((element) => ({
-    transition: element.style.transition, duration: getComputedStyle(element).transitionDuration,
-    opacity: getComputedStyle(element).opacity
-  }))
-  assert(fade.duration === '1s', `PDF opacity transition was overridden: ${JSON.stringify(fade)}`)
-  await page.screenshot({ path: join(session.runDir, 'pdf-theme-fade.png') })
-  await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'))
+  await page.evaluate(() => window.tureadDev.container.render.goToChapter(4))
   await readerReady(page)
-  // An actual input event must still cancel a frozen frame, including during its fade.
+  await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'))
+  const before = await page.evaluate(() => {
+    window.__pdfThemeFrame = document.querySelector('#page-area iframe')
+    return window.tureadDev.getReaderState().position.chapterDocIndex
+  })
   await page.getByRole('button', { name: '切換明暗', exact: true }).click()
-  await page.waitForFunction(() => document.querySelector('.pdf-continuity-overlay')?.getAttribute('style')?.includes('1000ms'))
+  await page.waitForFunction(() => document.querySelector('.pdf-continuity-overlay')
+    && parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--theme-progress')) > 0.2)
+  const frame = await page.evaluate(() => ({
+    progress: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--theme-progress')),
+    opacity: parseFloat(getComputedStyle(document.querySelector('.pdf-continuity-overlay')).opacity)
+  }))
+  const snapshot = await page.evaluate(() => {
+    const stage = document.getElementById('page-area').getBoundingClientRect()
+    const overlay = document.querySelector('.pdf-continuity-overlay')
+    const copies = [...overlay.querySelectorAll('canvas')].map((canvas) => canvas.getBoundingClientRect())
+    const visible = copies.filter((rect) => rect.right > stage.left && rect.left < stage.right
+      && rect.bottom > stage.top && rect.top < stage.bottom)
+    return { visibleCopies: visible.length, stageTop: stage.top, snapshotTop: visible[0]?.top }
+  })
+  assert(snapshot.visibleCopies > 0, `old PDF snapshot did not contain the current page: ${JSON.stringify(snapshot)}`)
+  assert(Math.abs(frame.opacity - (1 - frame.progress)) < 0.08, `PDF is on a different theme clock: ${JSON.stringify(frame)}`)
+  await page.screenshot({ path: join(session.runDir, 'pdf-theme-fade.png') })
+  await page.waitForFunction(() => !document.documentElement.classList.contains('theme-fade'))
+  assert(await page.evaluate(() => document.querySelector('#page-area iframe') === window.__pdfThemeFrame), 'theme change reopened the PDF')
+  assert(await page.evaluate(() => window.tureadDev.getReaderState().position.chapterDocIndex) === before, 'theme change moved the PDF')
+  await page.getByRole('button', { name: '切換明暗', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('.pdf-continuity-overlay'))
   await page.keyboard.press('ArrowRight')
   await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'), null, { timeout: 1000 })
+  await page.waitForFunction(() => !document.documentElement.classList.contains('theme-fade'))
   await readerReady(page)
-  return { ...fade, userInputCancelled: true }
+  return { ...frame, snapshot, sameFrameAndPage: true, userInputCancelled: true }
+}
+
+async function checkThemeClock(session) {
+  const { page } = session
+  if (!(await page.locator('.reader-controls').isVisible())) await page.keyboard.press('p')
+  const spacing = await page.evaluate(() => {
+    const theme = document.querySelector('.theme-mode-switch').getBoundingClientRect()
+    const setting = document.querySelector('button[aria-label="设置"]').getBoundingClientRect()
+    const nav = document.querySelector('button[aria-label="书架"]').getBoundingClientRect()
+    return { themeHeight: theme.height, settingHeight: setting.height, navHeight: nav.height, gap: setting.top - theme.bottom }
+  })
+  assert(spacing.themeHeight === spacing.navHeight && spacing.settingHeight === spacing.navHeight, `sidebar action height mismatch: ${JSON.stringify(spacing)}`)
+  await page.evaluate(() => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const rgba = (value) => { context.clearRect(0, 0, 1, 1); context.fillStyle = value; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data] }
+    const read = () => {
+      const doc = document.querySelector('#page-area iframe')?.contentDocument
+      const paragraph = doc?.querySelector('p')
+      const label = document.querySelector('.reader-controls__label')
+      const button = document.querySelector('.theme-mode-switch__label')
+      return { shell: rgba(getComputedStyle(document.querySelector('.chrome-base')).backgroundColor),
+        label: rgba(getComputedStyle(label).color),
+        text: rgba(doc.defaultView.getComputedStyle(paragraph).webkitTextFillColor),
+        paper: rgba(doc.defaultView.getComputedStyle(doc.body).backgroundColor),
+        button: rgba(getComputedStyle(button).backgroundColor) }
+    }
+    const watch = window.__themeWatch = { frames: [], before: read(), start: 0, running: true }
+    document.querySelector('.theme-mode-switch').addEventListener('click', () => { watch.start = performance.now() }, { once: true })
+    const tick = () => {
+      if (!watch.running) return
+      if (watch.start) watch.frames.push({ inline: document.documentElement.style.getPropertyValue('--bg'), t: performance.now() - watch.start,
+        theme: document.documentElement.dataset.theme,
+        progress: document.documentElement.classList.contains('theme-fade')
+          ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--theme-progress')) || 0 : 1,
+        colors: read() })
+      requestAnimationFrame(tick)
+    }
+    watch.theme = document.documentElement.dataset.theme
+    watch.read = read
+    requestAnimationFrame(tick)
+  })
+  await page.getByRole('button', { name: '切換明暗', exact: true }).click()
+  await page.waitForFunction(() => window.__themeWatch.frames.some((f) => f.theme !== window.__themeWatch.theme))
+  await page.waitForFunction(() => !document.documentElement.classList.contains('theme-fade'))
+  const watch = await page.evaluate(() => { const w = window.__themeWatch; w.running = false; return { ...w, read: undefined, after: w.read() } })
+  await writeFile(join(session.runDir, 'theme-color-frames.json'), JSON.stringify(watch, null, 2))
+  const changed = watch.frames.find((f) => f.theme !== watch.theme)
+  assert(changed && changed.t >= 90, `page changed before button inversion: ${JSON.stringify(changed)}`)
+  assert(watch.frames.some((f) => f.t < changed.t && f.colors.button[3] > 128), 'button did not invert before the page')
+  const middle = watch.frames.filter((f) => f.theme !== watch.theme && f.progress > 0.15 && f.progress < 0.85)
+  assert(middle.length >= 5, 'insufficient transition frames')
+  const delta = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
+  let maxError = 0
+  for (const key of ['shell', 'label', 'text', 'paper']) {
+    const total = delta(watch.after[key], watch.before[key])
+    if (total < 10) continue
+    for (const frame of middle) {
+      const observed = delta(frame.colors[key], watch.before[key]) / total
+      maxError = Math.max(maxError, Math.abs(observed - frame.progress))
+    }
+  }
+  assert(maxError < 0.18, `text and page colors follow different clocks: ${maxError}`)
+  await page.screenshot({ path: join(session.runDir, 'theme-clock-complete.png') })
+  return { spacing, firstPageChangeMs: changed.t, samples: watch.frames.length, maxProgressError: maxError }
+}
+
+async function checkReadingFullscreen(session) {
+  const { page } = session
+  const win = await session.application.browserWindow(page)
+  await page.getByRole('button', { name: '全屏（F11）', exact: true }).click()
+  await page.getByRole('button', { name: '退出全屏（F11）', exact: true }).waitFor()
+  await page.getByRole('button', { name: '书架', exact: true }).click()
+  await page.waitForFunction(() => window.tureadDev.getUiState().activeFeature === 'library')
+  assert(await win.evaluate((w) => w.isFullScreen()), 'leaving reader revoked manually entered fullscreen')
+  await page.locator('.tag-rail button').first().click()
+  await readerReady(page)
+  await page.getByRole('button', { name: '退出全屏（F11）', exact: true }).click()
+  await page.getByRole('button', { name: '全屏（F11）', exact: true }).waitFor()
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  const row = page.getByText('進入時全屏', { exact: true }).locator('..')
+  await row.getByRole('button', { name: '開', exact: true }).click()
+  await page.waitForFunction(async () => (await window.tureadDev.container.store.getSetting('appearance', {})).readerFullscreen === true)
+  await page.locator('.tag-rail button').first().click()
+  await page.getByRole('button', { name: '退出全屏（F11）', exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '全屏（F11）', exact: true }).waitFor()
+  assert(await page.evaluate(() => window.tureadDev.getUiState().activeFeature === 'reader'), 'Escape closed reader instead of exiting fullscreen')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await row.getByRole('button', { name: '關', exact: true }).click()
+  await page.waitForFunction(async () => (await window.tureadDev.container.store.getSetting('appearance', {})).readerFullscreen === false)
+  await page.locator('.tag-rail button').first().click()
+  await readerReady(page)
+  assert(!(await win.evaluate((w) => w.isFullScreen())), 'disabled preference still auto-entered fullscreen')
+  return { manualKept: true, livePreference: true, escapeStayedOut: true }
 }
 
 async function measureDualCardAndPaperStill(page) {
@@ -561,12 +690,17 @@ async function checkEpubSingleInteraction(page) {
 const checks = {}
 const tocOnly = process.argv.includes('--case=toc')
 const pdfThemeOnly = process.argv.includes('--case=pdf-theme')
+const fullscreenOnly = process.argv.includes('--case=fullscreen')
+const themeOnly = process.argv.includes('--case=theme')
 let cleanupError = null
 let session = null
 let report
 try {
   session = await launchApplication({ name: 'shell-regression', build: true })
   const { page, runDir } = session
+  if (fullscreenOnly) {
+    checks.fullscreen = await checkGlobalFullscreen(session)
+  } else {
 
   if (!tocOnly && !pdfThemeOnly) {
     const epubPath = join(runDir, 'shell-regression.epub')
@@ -580,10 +714,14 @@ try {
     )
     await readerReady(page)
 
+    if (!themeOnly) {
     checks.dualCardAndPaperStill = await measureDualCardAndPaperStill(page)
     checks.epubSingleInteraction = await checkEpubSingleInteraction(page)
     checks.settingsTransition = await checkSettingsTransitionAndReturn(page)
     checks.adaptiveReading = await checkAdaptiveReading(session)
+    }
+    checks.readingFullscreen = await checkReadingFullscreen(session)
+    checks.themeClock = await checkThemeClock(session)
   }
 
   const pdfPath = join(runDir, 'shell-regression-toc.pdf')
@@ -601,9 +739,10 @@ try {
     await page.evaluate(async () => window.tureadDev.container.render.goToChapter(4))
     await readerReady(page)
   }
-  if (!tocOnly && !pdfThemeOnly) checks.pdfModeSwitch = await checkPdfModeSwitch(page)
+  if (!tocOnly && !pdfThemeOnly && !themeOnly) checks.pdfModeSwitch = await checkPdfModeSwitch(page)
   if (!tocOnly) checks.pdfThemeFade = await checkPdfThemeFade(session)
-  if (!pdfThemeOnly) checks.pdfForcedToc = await checkPdfForcedToc(page)
+  if (!pdfThemeOnly && !themeOnly) checks.pdfForcedToc = await checkPdfForcedToc(page)
+  }
 
   report = { status: 'passed', outcome: 'assertion', checks }
 } catch (error) {
@@ -620,6 +759,7 @@ try {
     return { state: window.tureadDev.getReaderState(), scrollTop: stage?.scrollTop,
       scrollHeight: stage?.scrollHeight, height: stage?.clientHeight,
       docTop: doc?.documentElement.getBoundingClientRect().top,
+      themeInline: document.documentElement.style.cssText,
       pages: [...(doc?.querySelectorAll('.pdf-container') ?? [])].map((node) => ({
         id: node.id, top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height,
         canvas: node.querySelector('iframe')?.contentDocument?.querySelector('canvas')?.width

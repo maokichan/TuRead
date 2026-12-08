@@ -8,7 +8,7 @@
 
 | 层 | 归属 |
 |---|---|
-| Feature 组件 | [`src/renderer/src/features/ReaderFeature/`](../../src/renderer/src/features/ReaderFeature)：`index.tsx`（编排 + 键鼠意图 + JSX）+ 六钩子 `useReaderParams`（参数态与应用）、`useReaderOpening`（开书/关书与位置持久化）、`useReaderNotes`（笔记/划线全生命周期）、`useRoomFollow`（跟随三道闸门）、`useReaderFullscreen`（沉浸全屏）、`usePdfLayoutSync`（PDF 环境同步：resize/切主题 → 续帧重开）+ `pdfContinuityOverlay.ts`（缩放续帧置顶层）+ `readSessionRecorder.ts`（阅读时间，数据面归 [notes](notes.md) 域 ReadingStats）；域内组件 `ReaderRail`/`ReaderControls`/`TocPanel`/`iframeBridge`/`readerFollow`(+test) |
+| Feature 组件 | [`src/renderer/src/features/ReaderFeature/`](../../src/renderer/src/features/ReaderFeature)：`index.tsx`（编排 + 键鼠意图 + JSX）+ 六钩子 `useReaderParams`（参数态与应用）、`useReaderOpening`（开书/关书与位置持久化）、`useReaderNotes`（笔记/划线全生命周期）、`useRoomFollow`（跟随三道闸门）、`useReaderFullscreen`（沉浸全屏）、`usePdfLayoutSync`（PDF 环境同步：resize → 续帧重开；主题 → 原位换色）+ `pdfContinuityOverlay.ts`（缩放续帧置顶层）+ `readSessionRecorder.ts`（阅读时间，数据面归 [notes](notes.md) 域 ReadingStats）；域内组件 `ReaderRail`/`ReaderControls`/`TocPanel`/`iframeBridge`/`readerFollow`(+test) |
 | usecases | 无独立 usecase——`render` 端口即用例 |
 | [ports](../contracts/ports.md) | `render`（IRenderService：open/renderTo/翻页/goToChapter/goToPosition/applyTheme/applyTypography）；房间侧消费 render 的位置事件（解耦，互不 import） |
 | adapters | `render/kookitRenderAdapter`（699 行，有状态编排）+ 纯模块 `render/kookitAnchor.ts`（选区→锚点原语/按搜索重锚）、`render/kookitNote.ts`（Note→引擎载荷）、`render/readerCss.ts`（注入 CSS 拼装）；`render/kookitLoader`、`render/pdfjsSetup`、`render/charset`（TXT 编码） |
@@ -47,14 +47,11 @@ PDF 页级校正使用实际页容器；真实目录可能只列部分页面，�
 `core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
 內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit 渲染实现，不凭扩展名编造）。
 
-**PDF 环境同步**（`usePdfLayoutSync`，仅 PDF）：窗口 resize 与切主题对位图页面都不生效
-（前者按渲染时刻定像素、后者烘焙按开书主题）→ 两事件汇入同一 350ms 防抖调度器：先把当前
-可见画面快照置顶（`pdfContinuityOverlay`——定格旧帧、桌色打底、指针穿透；快照失败静默降级
-为裸重开），防抖到点走既有 `reopenTick` 原地重开（按新宽度/新主题重新填充），落定（`opening`
-真→假）撤层翻面。串行化 = 防抖合并 + 适配器 openToken 代次令牌，两事件撞车最后一次生效；
-置顶层存在期间滚动立即撤层；8s 失败保险强制撤层（防「重开书偶发空白」变假状态）。
-文字类不进本钩子（重排与注题均已工作）；设置里切主题后返回阅读器的失配由激活 effect 补判重开。
-烘焙 profile 随 open 选项下发（四主题 × 保留色彩/僅亮度，`pdfBake.ts`）；改烘焙模式走同一条重开闭环。
+**PDF 环境同步**：窗口或缩放引起的宽度变化仍经防抖与续帧重开；切主题不重开书。
+适配器按弱引用保留已加载画布的原始像素，主题变化时从原始像素重新烘焙，避免重复反色。
+共同颜色进度驱动外壳令牌、文字正文变量及 PDF 旧页快照的透明度；透明画布先补原纸色，
+嵌套文档坐标转换为宿主坐标，保证中间页的快照确实位于当前视口。真实输入可立即取消快照，
+不阻塞翻页与导航；缩放和烘焙模式改动仍按原路径处理。
 
 **翻页绑定**：`←/→`、`Space`（分页）、`PgUp/PgDn` + 鼠标点击左右 1/4 区域（仅分页模式）+ 侧键
 （XButton1/2 = 上/下页，仅阅读态）。
@@ -83,8 +80,8 @@ chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交*
 笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可切到强制挂载态（`.reader-section[data-toc-forced]`），
 同时将阅读视口 `.reader-paper` 左缘让出目录通道并启用横向滚动，保持纸宽与缩放不变，空间恢复后解除强制态。
 
-**退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；离开阅读器若仍全屏 →
-退出全屏并保持最大化（`win:set-maximized`）；全屏状态由 main 在 `enter/leave-full-screen` 广播，
+**退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；功能域切换保留窗口全屏。
+进入时自动全屏仅在进入阅读器时读取当前设置并请求开启；真实全屏状态由 main 在 `enter/leave-full-screen` 广播，
 渲染层只订阅跟随。
 
 ## 3. 验证路径

@@ -42,7 +42,7 @@ export function dismissContinuityOverlay(paper: HTMLElement, themeFade = false):
  * @param paper stage 的父面（桌；置顶层的定位宿主）
  * @returns 是否成功挂上（false = 快照失败已静默放弃，调用方无需重试）
  */
-export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement): boolean {
+export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement, exact = false): boolean {
   const previous = paper.querySelector<HTMLElement>(`:scope > .${OVERLAY_CLASS}`)
   if (previous && previous.dataset.dismissing !== '1') return true
   previous?.remove()
@@ -67,7 +67,16 @@ export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement): 
       subDoc.querySelectorAll('canvas:not(.fabric)').forEach((c) => {
         const source = c as HTMLCanvasElement
         if (source.width === 0 || source.height === 0) return
-        const display = source.getBoundingClientRect()
+        const localRect = source.getBoundingClientRect()
+        const subFrame = sub as HTMLIFrameElement
+        const subRect = subFrame.getBoundingClientRect()
+        const outerRect = outerIframe.getBoundingClientRect()
+        // Canvas rects belong to the inner document, not the host viewport.
+        const display = new DOMRect(
+          outerRect.left + outerIframe.clientLeft + subRect.left + subFrame.clientLeft + localRect.left,
+          outerRect.top + outerIframe.clientTop + subRect.top + subFrame.clientTop + localRect.top,
+          localRect.width, localRect.height
+        )
         if (display.width < 8) return
         oldContentWidth = Math.max(oldContentWidth, display.width)
         // 旧布局坐标（宽度变化只动 CSS，位图与其文档坐标原样保留）：
@@ -76,7 +85,7 @@ export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement): 
         snapshots.push({
           canvas: makeSnapshot(source, display, dpr),
           x: display.left - stageRect.left,
-          y: display.top - stageRect.top + scrollTop,
+          y: display.top - stageRect.top + (exact ? 0 : scrollTop),
           w: display.width,
           h: display.height
         })
@@ -88,15 +97,24 @@ export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement): 
     // 按「新 stage 宽 / 旧渲染宽」从左上原点缩放——页面铺满新宽度，旧视口构图 1:1 保真。
     // ⚠ 原点不许取顶中：左上锚定的内容绕中心缩放会被推出去（放大 = 滑出左缘消失，
     // 缩小 = 挤向左上角）。
-    const scale = stageRect.width / oldContentWidth
+    const scale = exact ? 1 : stageRect.width / oldContentWidth
 
     // 置顶层：盖住 stage 区域，桌色打底（遮住底下错位的真实内容），指针穿透
     const overlay = document.createElement('div')
     overlay.className = OVERLAY_CLASS
     overlay.style.cssText =
       'position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;background:var(--desk-bg)'
+    if (exact) {
+      const paperRect = paper.getBoundingClientRect()
+      overlay.style.inset = 'auto'
+      overlay.style.left = `${stageRect.left - paperRect.left + paper.scrollLeft}px`
+      overlay.style.top = `${stageRect.top - paperRect.top + paper.scrollTop}px`
+      overlay.style.width = `${stageRect.width}px`
+      overlay.style.height = `${stageRect.height}px`
+      overlay.style.background = getComputedStyle(document.documentElement).getPropertyValue('--desk-bg')
+    }
     const plane = document.createElement('div')
-    plane.style.cssText = `position:absolute;left:0;top:0;width:${oldContentWidth}px;height:${stageRect.height}px;transform:scale(${scale});transform-origin:0 0`
+    plane.style.cssText = `position:absolute;left:0;top:${exact ? 0 : -scrollTop * scale}px;width:${oldContentWidth}px;height:${stageRect.height}px;transform:scale(${scale});transform-origin:0 0`
     for (const s of snapshots) {
       s.canvas.style.cssText = `position:absolute;left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px`
       plane.appendChild(s.canvas)
@@ -119,6 +137,10 @@ function makeSnapshot(source: HTMLCanvasElement, display: DOMRect, dpr: number):
   const ctx = snap.getContext('2d')
   if (ctx) {
     ctx.scale(dpr, dpr)
+    // PDF text pages often have a transparent canvas; preserve their visible paper, not the desk behind it.
+    const doc = source.ownerDocument
+    ctx.fillStyle = doc.defaultView?.getComputedStyle(doc.body).backgroundColor || '#ffffff'
+    ctx.fillRect(0, 0, display.width, display.height)
     ctx.drawImage(source, 0, 0, source.width, source.height, 0, 0, display.width, display.height)
   }
   return snap

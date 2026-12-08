@@ -578,6 +578,7 @@
         "client/src/renderer/src/styles.css",
         "client/src/renderer/src/AppShell.tsx",
         "client/src/renderer/src/features/appearance.ts",
+        "client/src/renderer/src/plugins/broker.ts",
         "client/src/renderer/src/features/readerLayout.ts",
         "client/src/renderer/src/features/SettingsFeature",
         "client/src/renderer/src/features/ReaderFeature",
