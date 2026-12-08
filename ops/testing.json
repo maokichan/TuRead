@@ -374,6 +374,16 @@
       "knownIssues": [
         "旧远程 DOM／计算样式裁决已停用；对应探针与日志验收尚待迁移，不得引用旧通过记录冒充现行覆盖"
       ]
+    },
+    "comment-report": {
+      "command": [
+        "node",
+        "ops/scripts/commentProbe.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 15000,
+      "outcome": "diagnostic",
+      "protocol": "exit"
     }
   },
   "quick": [
@@ -584,6 +594,14 @@
         "runtime.shell-regression"
       ],
       "reason": "默认拒绝视觉入口与阻断旧 CDP 验收；许可参数只记录已有人工授权"
+    },
+    {
+      "path": "ops/comments/metrics.mjs",
+      "serves": [
+        "ops.comment-probe",
+        "ops.governance-tests"
+      ],
+      "reason": "按源码语法识别注释并统一行数、Unicode 字符数和分类口径，复用现有 TypeScript 开发依赖"
     }
   ],
   "nonTests": [

@@ -1,28 +1,3 @@
-/**
- * IScanService —— **映射库与真实路径的对账**（应用服务 / 用例层，v0.4.0 新增；v0.5 R5 重写对账核心）。
- * 依据：`client/docs/data-model.md` §6.1 + `client/docs/contracts/services-container.md` IScanService 节。
- *
- * **为什么需要它**：映射库（`mode='mapped'`）**不能导入** —— 书只能在真实路径上添加
- * （DATA_MODEL D5）。所以"让书库跟着文件夹走"的唯一入口就是**扫描对账**。
- *
- * **对账语义**（不是"重新导入一遍"）：
- * - 磁盘上有、库里没有 → 读文件 → `importBook(origin='scan')`（指纹去重仍生效）；
- * - 库里有、确认磁盘上没了 → **标 `missing`**（**不删收录、不删笔记、不删阅读状态**）；
- * - 又回来了 → 清掉 `missing`；
- * - 路径变了但指纹相同 → `importBook` 的 upsert 更新 `file_path` 与收录路径。
- *
- * **R5 一致性三纪律**（委托定）：
- * 1. **对账按本次最终状态**：缺失判定在导入阶段**之后**重读 holdings——同指纹移动在阶段①已把
- *    收录指向新路径，不能用扫描前的旧路径快照再次把已更新的收录标 missing（交接时的实锤错误）。
- * 2. **缺失判定只对覆盖范围成立**：遍历返回 `coveredDirs`（成功列过的目录）与截断/不可读标志；
- *    根不可读 → 整次对账不改动任何缺失状态（BizError）；未覆盖范围的原状态**原样保留**。
- * 3. **未变化文件跳过整文件重读**：收录上有 stat 快照（size+mtime，本服务写入），一致即跳过
- *    readFile+importBook——大库反复对账不再读遍整库文件（性能口，委托 R5 实测项）。
- *
- * **触发**（`reconcile`）：进入映射库 / 返回书库域 / 窗口回焦点的自动对账走**节流 + 单飞合并**
- * （AUTO_MIN_INTERVAL_MS 内跳过；在飞请求合并）；手动「掃描」与建库后扫描走 `scanLibrary`
- * （总是执行）。⚠ **不做 `fs.watch`**（用户既定取舍：监听开销不会更低）。
- */
 import type { ILibraryStore } from '@core/ports/store'
 import type { EbookListing } from '@core/ports/picker'
 import type { Holding } from '@core/domain/types'

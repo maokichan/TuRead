@@ -10,7 +10,8 @@
 |---|---|
 | [`docIndex`](scripts/docIndex.mjs) | 引用即链接；文件引用未用链接、向祖先回指、死链／死引用 = 拦；事实变而引用文档未动 = 漂移提醒 |
 | [`repoGuard`](scripts/repoGuard.mjs) | 绝对路径（三形态，只扫文档/配置扩展）与 [API](../server/docs/api.md) key（八类，扫全部文本源）= 拦；密钥命中不回显；`<占位符>` 豁免 |
-| [`docGuard`](scripts/docGuard.mjs) | Markdown 行数与行长双门禁 = 拦（行数：入口类硬上限、其余默认 300；行长：非表格叙述行 800 字符、500 软提示、表格行豁免；口径见其头注） |
+| [`docGuard`](scripts/docGuard.mjs) | Markdown 命名、篇幅、行长与散文日期；口径归文档维护正文，脚本保留登记上限与执行规则 |
+| [commentProbe](scripts/commentProbe.mjs) | 按需统计注释行数、正文字符数、占比与长块；区分说明、机器声明、指令和许可证，只观测，不作质量裁决或提交门控 |
 | [testGuard](scripts/testGuard.mjs) | 资产发现、自身声明、对象与运行器关联、辅助归属；生成清单，hook 检查暂存区 |
 | [testRun](scripts/testRun.mjs) | 按配置执行快速或按需运行器，保留输出与结构化结果；资产合规不等于业务通过 |
 

@@ -1,23 +1,3 @@
-/**
- * TextAnchor 语义标准 —— 定位转换机制的纯函数权威（**选区级**）。
- * 契约：client/docs/contracts.md §2（同族选区级）；建模与批复：client/docs/data-model.md §3.1 / §3.1.1。
- *
- * 为什么存在：笔记/划线要求"标在哪"能被**比较、合并、重锚、跳转**，而各格式的精确编码互不相通。
- * 若各组件自行解释锚串，腐化不可避免（与 `location.ts` 同因）。故收拢为一处权威：
- * - **归一化层（Norm）** 跨格式可比 → 笔记层/存储/同步**只看它**；
- * - **引擎载荷层（Fragment）** 不透明 → 只有适配器生成/解释；
- * - **比较次序：先 Fragment 后 Norm**（§3.1.1 ② 批复：先精确后模糊，
- *   避免文本比较的歧义成本污染精确路径），产出 exact/strong/weak 强弱标注。
- *
- * ⚠ 与 `location.ts` 的分工：那里管**进度级**（读到哪 / 恢复 / 同步载荷 / 进度条），
- *   这里管**选区级**（标在哪 / 划线回显 / 笔记跟随）。两者都叫"位置"但不是同一个物。
- *
- * ⚠ **实现事实（2026-09-14 逆向核实，与文档有出入）**：kookit 文字类笔记载荷**不是 CFI，而是
- *   rangy 字符范围** —— `getHightlightCoords()` = `rangy.getSelection(iframe).saveCharacterRanges(
- *   doc.body)[0]`，且 `createOneNote` / `renderHighlighters` 均做 `JSON.parse(item.range)`。
- *   `data-model.md` §3.1 写的"EPUB=CFI"与实现不符；按实现记为 `engine='kookit-rangy'`。
- *   字符偏移是**同 edition 同解析器内**的精确键；跨引擎/跨解析器只能靠 Norm 层重建（`remeasure`）。
- */
 import type {
   AnchorFragment,
   AnchorMatch,

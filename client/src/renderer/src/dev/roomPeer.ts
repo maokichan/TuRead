@@ -16,32 +16,6 @@
   "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
 }
 */
-/**
- * dev-only **双开联调**（`TUREAD_DEV_PROBE=room-peer`，2026-09-17 用户提："再起一个 client 试试效果"）。
- *
- * 它是什么：把本进程当成**第二个真人 client** —— 连服务器 → 进指定房间（默认取大厅里最新的一间）→
- * 用本地同一本书完成标定 → **打开阅读器**（于是右抽屉真的出现「聊天」格）→ 之后一直活着：
- * 打印成员快照与聊天（我能从日志里读到你发的消息），并对别人的消息**自动应答一句**（便于看往返效果）。
- *
- * ⚠ 与 `room` 探针的区别：`room` 是**断言型**（跑完即退，退出码 = 判定）；本探针是**驻留型**
- * （配 `TUREAD_DEV_KEEPALIVE=1`，不设自动退出计时器），要的就是一个真实窗口。
- *
- * ⚠ 同机双开的硬约束：服务器**按 IP 签发**成员 token 且「同 token 新连接踢旧连接」→ 第二个实例必须
- * 用**另一个 token**：`TUREAD_DEV_MEMBER_TOKEN=<7 位字母数字>`（见 `wsNetAdapter.connect` 的注释）。
- *
- * 用法（第二个实例，独立 userData）：
- * ```
- * $env:TUREAD_DEV_PROBE="room-peer"; $env:TUREAD_DEV_KEEPALIVE="1"
- * $env:TUREAD_DEV_MEMBER_TOKEN="Bbb2222"      # 必须是另一个 token，否则会把第一个 client 踢下线
- * $env:TUREAD_DEV_NICK="bob"
- * $env:TUREAD_DEV_SERVER="http://127.0.0.1:8080"; $env:TUREAD_DEV_ACCESS=""
- * $env:TUREAD_DEV_ROOM="80979f6a"              # 可留空 = 自动取大厅里最新的一间
- * $env:TUREAD_DEV_BOOK="<书路径>\同一本.pdf"     # 标定用（不匹配时会退化为"无书成员"）
- * $env:TUREAD_USER_DATA="<仓库根>\client\.probe-user-data-peer"
- * node_modules\electron\dist\electron.exe .
- * ```
- * 归属：开发工具，不是产品代码（同 dev/selfCheck.ts 纪律）。
- */
 import type { ServiceContainer } from '@core/container'
 import { extToFormat, basename } from '@core/domain/format'
 import type { BookRecord, ChatMessage, RoomMember } from '@core/domain/types'

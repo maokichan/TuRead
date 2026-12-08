@@ -1,0 +1,135 @@
+import { createRequire } from 'node:module'
+const ts = createRequire(new URL('../../client/package.json', import.meta.url))('typescript')
+export const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?|go|css|html|sql)$/i
+export const EXCLUDED_PREFIXES = ['trash/', 'kookit/', 'client/src/vendor/', 'client/src/renderer/public/']
+
+function scriptRanges(path, text) {
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+  if (source.parseDiagnostics.length) throw new Error(ts.flattenDiagnosticMessageText(source.parseDiagnostics[0].messageText, ' '))
+  const tokens = []
+  const visit = (node) => {
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) return
+    const children = node.getChildren(source)
+    if (children.length) children.forEach(visit)
+    else if (node.kind !== ts.SyntaxKind.EndOfFileToken) tokens.push([node.kind === ts.SyntaxKind.JsxText ? node.pos : node.getStart(source), node.end])
+  }
+  visit(source)
+  const ranges = []
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false)
+  const gap = (start, end) => {
+    scanner.setText(text.slice(start, end))
+    for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+      if ([ts.SyntaxKind.SingleLineCommentTrivia, ts.SyntaxKind.MultiLineCommentTrivia].includes(token)) ranges.push({ start: start + scanner.getTokenPos(), end: start + scanner.getTextPos() })
+    }
+  }
+  let end = 0
+  for (const [start, next] of tokens.sort((a, b) => a[0] - b[0])) {
+    if (start > end) gap(end, start)
+    end = Math.max(end, next)
+  }
+  gap(end, text.length)
+  return ranges
+}
+
+function delimitedRanges(text, language) {
+  const ranges = []
+  for (let i = 0; i < text.length;) {
+    if (language === 'css' && /^url\(/i.test(text.slice(i, i + 4)) && !/[\w-]/.test(text[i - 1] || '')) {
+      i += 4
+      let quote = ''
+      while (i < text.length) {
+        const character = text[i++]
+        if (character === '\\') { i++; continue }
+        if (quote) { if (character === quote) quote = '' }
+        else if ('"\''.includes(character)) quote = character
+        else if (character === ')') break
+      }
+    } else if ('"\''.includes(text[i]) || (language !== 'css' && text[i] === '`') || (language === 'sql' && text[i] === '[')) {
+      const quote = text[i++] === '[' ? ']' : text[i - 1]
+      while (i < text.length) {
+        if (text[i] === quote) {
+          if (language === 'sql' && text[i + 1] === quote) { i += 2; continue }
+          i++; break
+        }
+        if (text[i] === '\\' && !(language === 'go' && quote === '`') && language !== 'sql') i++
+        i++
+      }
+    } else if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2)
+      ranges.push({ start: i, end: end < 0 ? text.length : end + 2 })
+      i = ranges.at(-1).end
+    } else if ((language === 'go' && text.startsWith('//', i)) || (language === 'sql' && text.startsWith('--', i))) {
+      const end = text.indexOf('\n', i)
+      ranges.push({ start: i, end: end < 0 ? text.length : end })
+      i = ranges.at(-1).end
+    } else i++
+  }
+  return ranges
+}
+
+function htmlRanges(text) {
+  const ranges = []
+  for (let i = 0; i < text.length;) {
+    if (text.startsWith('<!--', i)) {
+      const end = text.indexOf('-->', i + 4)
+      ranges.push({ start: i, end: end < 0 ? text.length : end + 3 })
+      i = ranges.at(-1).end
+    } else if (text[i] === '<') {
+      const start = i++
+      let quote = ''
+      for (; i < text.length; i++) {
+        if (quote) { if (text[i] === quote) quote = '' }
+        else if ('"\''.includes(text[i])) quote = text[i]
+        else if (text[i] === '>') { i++; break }
+      }
+      const tag = text.slice(start, i)
+      const raw = /^<(script|style|textarea|title|xmp|iframe|noembed|noframes|plaintext)\b/i.exec(tag)?.[1]?.toLowerCase()
+      if (raw) {
+        const end = raw === 'plaintext' ? -1 : text.toLowerCase().indexOf(`</${raw}`, i)
+        const body = text.slice(i, end < 0 ? text.length : end)
+        const type = /\btype\s*=\s*["']?([^\s"'>]+)/i.exec(tag)?.[1]?.toLowerCase()
+        const inner = raw === 'style' ? delimitedRanges(body, 'css') : raw === 'script' && (!type || ['module', 'text/javascript', 'application/javascript'].includes(type)) ? scriptRanges('inline.js', body) : []
+        ranges.push(...inner.map((range) => ({ start: range.start + i, end: range.end + i })))
+        i = end < 0 ? text.length : end
+      }
+    } else i++
+  }
+  return ranges
+}
+
+function category(body) {
+  if (body.includes('@test-asset')) return 'declaration'
+  if (/@license|@preserve|SPDX-License-Identifier|copyright/i.test(body)) return 'license'
+  if (/^\s*(?:@ts-|eslint|istanbul|c8\s+ignore|go:|#(?:region|endregion)|[#@]\s*sourceMappingURL)/.test(body)) return 'directive'
+  return 'explanation'
+}
+
+export function measureComments(path, text) {
+  const ranges = /\.[cm]?[jt]sx?$/i.test(path) ? scriptRanges(path, text)
+    : /\.html$/i.test(path) ? htmlRanges(text)
+      : delimitedRanges(text, path.split('.').at(-1).toLowerCase())
+  const lineStarts = [0]
+  for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1)
+  const lineAt = (position) => {
+    let low = 0, high = lineStarts.length
+    while (low + 1 < high) { const middle = (low + high) >>> 1; if (lineStarts[middle] <= position) low = middle; else high = middle }
+    return low + 1
+  }
+  const allLines = new Set()
+  const groups = Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: new Set(), characters: 0 }]))
+  const blocks = ranges.map(({ start, end }) => {
+    const raw = text.slice(start, end)
+    const body = raw.replace(/^(?:\/\*+|\/\/|--|<!--)/, '').replace(/(?:\*\/|-->)$/, '').replace(/^\s*\* ?/gm, '')
+    const kind = category(body)
+    const characters = [...body.replace(/\s/gu, '')].length
+    const from = lineAt(start), to = lineAt(Math.max(start, end - 1))
+    const group = groups[kind]
+    group.blocks++; group.characters += characters
+    for (let line = from; line <= to; line++) { allLines.add(line); group.lines.add(line) }
+    return { category: kind, from, to, lines: to - from + 1, characters, preview: body.trim().replace(/\s+/g, ' ').slice(0, 100) }
+  })
+  const sourceLines = lineStarts.length - (text.endsWith('\n') ? 1 : 0) - (text.length ? 0 : 1)
+  const categories = Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, { ...value, lines: value.lines.size }]))
+  const characters = blocks.reduce((sum, block) => sum + block.characters, 0)
+  return { path, sourceLines, commentLines: allLines.size, characters, ratio: sourceLines ? allLines.size / sourceLines : 0, categories, blocks }
+}

@@ -14,31 +14,6 @@
   "exit": "对应要求取消、对象退役或被可靠检查替代时"
 }
 */
-/**
- * 样式样张的**无头核验**（2026-09-16 立，起因见下）—— 回答一个问题："样张真的渲染出来了吗？"
- *
- * 为什么需要它：2026-09-16 发现 `npm run style` **整页黑屏**（body 底色 `--bg` + React 卸掉整棵树
- * = 一片黑）。根因是**数据层换代后样张没跟着走**：v0.4.0 把 `BookRecord` 拆成
- * `EditionRecord` + `ReadingState`，而 `LibraryToolbar` 的 `crumbs` 是必填 prop ——
- * 缺失时 `crumbs.map` 在**渲染期抛错**，React 卸载整棵树。⚠ 这不是"样式不对"，是**页面没了**，
- * 而样张又是 `style.md` §8.0 规定的"效果确认第一手段" → 基线等于瞎了一半。
- *
- * 两道防线（**先跑第一道，它更便宜**）：
- * 1. `npm run typecheck:preview`（或 `typecheck:all`）—— tsconfig.preview.json 覆盖样张，
- *    任何 prop/类型漂移都会当场列出（本次 15 处漂移一个不漏）。**改数据层/组件 props 后必跑**。
- * 2. 本脚本 —— 类型过了**不等于**能渲染（运行时依然可能抛）。它用 Electron 真载入页面，
- *    量 DOM 事实 + 抓控制台，落盘 JSON。
- *
- * 用法（两个终端）：
- * ```
- * npm run style                                  # 起 dev server（5199；被占则顺延）
- * node ops/scripts/testRun.mjs gallery-smoke [url]   # 从仓库根运行
- * ```
- * ⚠ 环境约束（与 `dev/selfCheck.ts` 同类）：Electron 的 Mojo 通道走**命名管道**，
- *   **受限文件沙箱下必然 `FATAL: platform_channel.cc ... 拒绝访问`** → 必须在放宽模式下跑；
- *   且 userData 要落在**工作区内的可写目录**（默认 `%APPDATA%\Electron` 在工作区外会被拒）。
- *   脚本自己设 userData + `no-sandbox`，因此只需外层放宽。
- */
 const fs = require('fs')
 const os = require('os')
 const path = require('path')

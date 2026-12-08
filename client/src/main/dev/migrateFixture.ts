@@ -14,28 +14,6 @@
   "exit": "对应要求取消、对象退役或被可靠检查替代时"
 }
 */
-/**
- * dev-only 夹具：**T1/T2 存储迁移的端到端真链路验证**（`data-model.md` §6.3 状态转移表）。
- *
- * 三个模式（`TUREAD_DEV_MIGRATE`）：
- *   `fixture` —— 在 `TUREAD_USER_DATA` 造一份 **v1/v2 时代**的 userData：v1 引导文件
- *                （`config.json` 带 `libraries[]`）+ 两个**旧 v2 schema** 的 `.db`
- *                （同指纹跨库一本、各库独有各一本、书箱/成员/笔记/设置/阅读状态俱全）。
- *   `json`    —— 造 **T1（v1 JSON 时代）**：旧"设置文件"形状的 `config.json`（无 `libraries`）
- *                + `library.json`（books/settings），逼 `migrateFromJson` 跑。
- *   `verify`  —— 走**真实启动路径**（`LibraryManager.init()` = `main/index.ts` 同一行调用）让迁移发生，
- *                再用 `SqliteStore` 公共读方法 + 一条**只读** better-sqlite3 连接断言迁移结果，
- *                最后重开一次确认**幂等**。
- *
- * 为什么必须在 Electron 里跑（不能进 vitest）：`better-sqlite3` 在本机是按 **Electron ABI** 重建的
- * （`npm run rebuild:sqlite`），普通 Node 进程加载不了 —— 与 `dev/sqliteSpike.ts` 同一条理由。
- * 分工口径：单测（`store/migrate.test.ts`）钉纯函数，这里验链路。
- *
- * 纪律：只在 `TUREAD_DEV_MIGRATE` 置位时才由 `main/index.ts` 调用 —— env 缺省时本文件完全不参与启动。
- * `TUREAD_USER_DATA` 必须显式给出（否则夹具会写进真实书库，这里直接判失败）。
- * 边界：夹具只清自己写的文件（`config.json*` / `library.json*` / `turead.db*` / `store.db*` / `lib-*.db*` / covers-*），
- * 不碰 Chromium 在 userData 下的其它产物。
- */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EditionRecord, Holding } from '@core/domain/types'

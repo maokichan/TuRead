@@ -16,46 +16,10 @@
   "exit": "对应要求取消、对象退役或被可靠检查替代时"
 }
 */
-/**
- * docGuard —— 文档门控（全项目 Markdown 行数上限；挂在 git pre-commit，见 .githooks/）
- *
- * ── 命名规范 ──
- * `ops/scripts/<域><动作>.mjs`：域 = 治理对象（小写单词），动作 = 对它做什么（驼峰，首字母大写）。
- * 动作词分两族：**Guard = 门控**（不合规 → 非零退出、挡提交）；**Probe = 探针**（只观测不挡）。
- * 本目录（ops/scripts/）只放**仓库治理**脚本（守卫链见 ops/AGENTS.md）；业务与验证探针在
- * client/scripts/（信任分级见其 README），二者分治。本脚本 = 域 `doc`（文档治理）+ 动作 `Guard`。
- *
- * ── 用途 ──
- * 扫描 git 追踪的全部 Markdown（trash/ 留档除外），逐文件比对行数与上限表，超限即挡。
- * `node ops/scripts/docGuard.mjs` = 门控（hook 调的就是它）；`--report` = 体检报告，只打印不挡。
- *
- * ── 目的 ──
- * 本项目的文档体系是 agent 的**按需加载结构**（渐进式披露，见 AGENTS.md）：入口文档必须
- * 保持"只有指针、不复读细节"，设计文档按小节承载细节。
- * 任何文档的无限膨胀都会让指针失灵、让"按需加载"退化成"全量阅读"——这才是要防的事。
- * 本脚本把文档纪律从手写自觉变成提交时的机器约束：超限 = 挡，直到把细节下沉到该在的
- * 小节、把旧条目退役进 git 历史（这正是期望的维护动作）。
- *
- * ── 上限表口径 ──
- * 只登记入口/索引类（AGENTS 族）的硬上限——渐进式披露的命脉，短是结构性的，没有商量；
- * 其余文档（契约/设计/状态/待办/README）统一默认 300（用户 2026-11-05 定，guardrail 非削减目标）：
- * 超限 = 洗——按纪律结合程序事实（对照代码现状），去没必要的形容词与不必要的推演过程，
- * 只留判定、事实与接口形状。
- *
- * ── 行长口径（用户 2026-11-11 定，防 TagHit 式「一行三千字」）──
- * 行数门禁与行长门禁并用：行数防「行多」，行长防「行巨」——只数行数时一行三千字的
- * 几十行文档照样过闸。非表格叙述行硬上限 800 字符（拦）；500~800 进 --report 软提示
- * （渐进收敛）。以 `|` 开头的表格行豁免——表格格子的长是结构密度（一格承载完整形态
- * 规格），不是叙述堆积；围栏代码块不算。
- * 运行环境：零依赖 Node ESM（node >= 20）；路径一律 / 分隔（git ls-files 口径）。
- */
-
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
-/** 上限表：路径（/ 分隔）→ 行数上限。只登记入口/索引类硬上限——其余文档一律默认 300。 */
 const DOC_LIMITS = {
-  // ── 入口/索引类（硬上限：渐进式披露命脉，短是结构性的；"其余文档统一 300"不含此级）──
   'AGENTS.md': 100, // agent 全局入口
   'docs/AGENTS.md': 80, // docs 子树入口
   'client/AGENTS.md': 80, // client 子树入口
@@ -67,19 +31,14 @@ const DOC_LIMITS = {
   '.agents/notes/README.md': 80, // 决策日志机制
   '.agents/notes/AGENTS.md': 80 // 决策日志 agent 规则
 }
-// 其余文档（契约/设计/状态/待办/README）统一默认 300（用户 2026-11-05 定，guardrail 非削减目标）：
-// 超限 = 按纪律结合程序事实洗一遍——去没必要的形容词、去不必要的推演过程，只留判定与事实。
 
-/** 未登记文档的默认上限 */
 const DEFAULT_LIMIT = 300
 
-/** git 追踪的全部 .md（含暂存区新文件；submodule/trash 之外不会混进别的） */
 const tracked = execSync('git ls-files', { encoding: 'utf8' })
   .split('\n')
   .map((p) => p.trim())
   .filter((p) => /\.md$/i.test(p) && !p.startsWith('trash/'))
 
-/** 约定入口保留大写；普通英文说明文档使用小写连字符名。 */
 const validName = (p) => {
   const name = p.split('/').at(-1)
   if (name === 'AGENTS.md' || name === 'README.md') return true
@@ -88,8 +47,6 @@ const validName = (p) => {
   return /[^\x00-\x7f]/.test(name) || /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(name)
 }
 
-/** 散文日期退役（用户 2026-11-10 结构治理批裁）：入库文档正文禁 yyyy-mm-dd——日期归 git
- *  历史与笔记文件名；.agents/notes/** 是事件日志（路径即元数据），放行。围栏代码块不算正文。 */
 const proseDates = (rel, text) => {
   if (rel.startsWith('.agents/notes/')) return []
   const hits = []
@@ -109,7 +66,6 @@ const proseDates = (rel, text) => {
 
 const report = process.argv.includes('--report')
 
-/** 行长扫描：返回 { hard, soft } = 超硬限 / 落软提示区的行号（1 起）。 */
 const LINE_HARD_LIMIT = 800
 const LINE_SOFT_LIMIT = 500
 const longLines = (text) => {
@@ -175,7 +131,7 @@ if (report) {
     }
   }
   console.log(
-    `\n${rows.length} 个文档。✓ 达标  △ ≥90%（容量提醒）  ✗ 超限或命名不合规。上限表与口径见本脚本头注。`
+    `\n${rows.length} 个文档。✓ 达标  △ ≥90%（容量提醒）  ✗ 超限或命名不合规。统计口径见文档维护规范。`
   )
   process.exit(0)
 }
@@ -208,7 +164,7 @@ if (over.length > 0 || datedRows.length > 0 || longRows.length > 0 || namedRows.
   }
   console.error(
     `\n修法（渐进式披露口径）：细节下沉到该在的小节或权威文档；过时段落退役进 git 历史。` +
-      `上限表与行长口径见 ops/scripts/docGuard.mjs 头注。`
+      `篇幅与行长口径见文档维护规范。`
   )
   process.exit(1)
 }

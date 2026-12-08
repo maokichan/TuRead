@@ -16,38 +16,6 @@
   "exit": "When the relevant requirement retires or a verified replacement covers the still-valid risks."
 }
 */
-/**
- * dev-only 无头探针：**房间同步对真实 server 的链路验证**（2026-09-17，v0.4.3 随聊天室落地）。
- *
- * 为什么需要它：项目长期存在"**同步未与真实 server 打通**（房间是半成品）"的状态，而 2026-09-17
- * 复核发现**根因是连接模型与服务器文本不一致**：服务器 WS 握手就要求 `?room=&nick=`（缺任一直接
- * 关连接），而客户端当时是"先连一条通用连接、再发 room.join" —— 在服务器上根本走不到 join。
- * 这类"两端各自解释协议"的错误，单测证不了（都自洽）、样张证不了（没有网络）→ **只有对真 server 跑**。
- *
- * 链路（全部走客户端**真实实现**：`INetService` 适配器 + `IRoomSession` 用例）：
- * ① 会话 = 成员 token（REST `POST /auth/token`）且**不含 WS**（此时 send 必须抛错）；
- * ② `POST /rooms` 建房（注册 work/edition，协议 content-hash-v1）；
- * ③ 按房间建连 + `room.join` 指纹标定 → join-ack 带**全量成员快照**；
- * ④ 发聊天 → 收 `room.message` **回执（含发送者）**；空文本不落库不广播；
- * ⑤ `GET /rooms/{id}/messages` 追加日志（REST，独立于 WS）；
- * ⑥ 离开房间 = 断连，但**历史留在服务器**；再进房 → `chat-history` 预载（聊天的生命周期归属于房间）。
- *
- * 触发（**必须独立 userData**）：
- * ```
- * $env:TUREAD_DEV_PROBE="room"
- * $env:TUREAD_DEV_BOOK="<书路径>\test_docs\任意.epub"
- * $env:TUREAD_DEV_SERVER="http://127.0.0.1:8080"   # 可选，默认同值
- * $env:TUREAD_DEV_ACCESS="<服务器 access_token>"    # 可选，服务器未配门禁则留空
- * $env:TUREAD_USER_DATA="<仓库根>\client\.probe-user-data"
- * npm run dev
- * ```
- * 服务器侧建议用**一次性的 data 目录**（本仓库的 `server/data/turead.db` 是入库文件，别拿它做探针）：
- * ```
- * $env:TUREAD_ADDR=":8099"; $env:TUREAD_DATA_DIR="$env:TEMP\turead-probe-data"
- * $env:TUREAD_ACCESS_TOKEN="probe-access"; go run ./cmd/server
- * ```
- * 归属：开发工具，不是产品代码（同 dev/selfCheck.ts 纪律）。
- */
 import type { ServiceContainer } from '@core/container'
 import { extToFormat } from '@core/domain/format'
 import type { ChatMessage } from '@core/domain/types'

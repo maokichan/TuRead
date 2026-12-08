@@ -14,28 +14,6 @@
   "exit": "对应要求取消、对象退役或被可靠检查替代时"
 }
 */
-/**
- * repoGuard —— 仓库卫生门控（绝对路径与 API key 双拦截；挂在 git pre-commit，见 .githooks/）
- *
- * ── 命名规范 ──
- * ops/scripts/<域><动作>.mjs（Guard/Probe 两族，见 docGuard.mjs 头注）。本脚本 = 域 `repo`（仓库卫生）+ 动作 `Guard`。
- *
- * ── 用途 ──
- * 逐行比对两类模式，检出即挡：
- * ① 绝对路径（三形态：Windows 盘符、Unix 家目录、git-bash 挂载）——本机路径漏进共享文档，
- *   下一届 agent 会把它读进去当真甚至照着执行。只扫文档/配置类扩展（.md .txt .json .yml
- *   .yaml .toml .ps1 .sh）——程序源码里的绝对路径形状是测试夹具的合法合成数据，不归卫生管。
- * ② API key（八类模式）——密钥入库即泄露。扫全部文本源（含 .ts .tsx .go .mjs）。
- * `node ops/scripts/repoGuard.mjs` = 门控（hook 调的就是它）；`--report` = 体检报告，只打印不挡。
- *
- * ── 口径 ──
- * 排除 trash/（留档）与 client/src/renderer/public/（vendored 第三方产物，不可洗也不必洗）；
- * kookit/ 是 submodule，不在 git ls-files 里，天然排除。逐行先试绝对路径、再试密钥，
- * 一行只报第一个命中；密钥命中的行只显示「（片段隐去）」——检出的密钥不回显。
- * 值形如 `<占位符>` 的不算密钥（`<二级令牌，可空>`、`<7位大小写字母数字>` 是文档的合法写法）。
- * 运行环境：零依赖 Node ESM（node >= 20）；路径一律 / 分隔（git ls-files 口径）。
- */
-
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 

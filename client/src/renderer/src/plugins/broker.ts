@@ -1,24 +1,3 @@
-/**
- * 插件信关（broker）—— v2 沙箱运行时的宿主侧**单点**（决策笔记 2026-11-12-plugin-system-v2）。
- *
- * 每个插件贡献点 = 一个 sandbox iframe（`sandbox="allow-scripts"`，无 allow-same-origin →
- * opaque origin）：拿不到 `window.turead`、拿不到父窗口、拿不到 localStorage——v1 同源装载的
- * 整张攻击面表由构造消灭。本模块是插件与宿主之间**唯一的信关**：
- *
- * ① **帧注册表**：每帧一个宿主分配的 token；入站消息必须 `event.source === 帧.contentWindow`
- *    且信封 token 对得上——插件身份由宿主分配，**不信自报**（v1「密钥归属可伪造」漏洞的修补点）。
- * ② **能力门**：按 manifest.capabilities 强制（`capabilityForNamespace`）；未授予的调用面
- *    拒绝并进日志——不静默。
- * ③ **路由**：net/secrets 走主进程代理（IPC）；storage/notes/docs 走 ServiceContainer 端口；
- *    reader 走 ReaderFeature 注册进来的 PluginReaderContext。密钥与私有存储的归属 id 恒取
- *    broker 分配值。
- * ④ **推送**：流式分片（scoped reqId 认领）、推式选区、主题 token 更新（插件文档的视觉
- *    语汇仍走宿主 token——STYLE §5.8 红线同样约束插件）。
- *
- * 插件文档由宿主构造（srcdoc + CSP `script-src turead-plugin:`、`connect-src 'none'`），
- * 插件代码经主进程围栏的自定义协议 `turead-plugin://` 装载；帧内跑的桥 shim 属宿主可信代码
- * （源 = `main/pluginBridge.ts`，经协议 `turead-plugin://__host__/bridge.mjs` 送达）。
- */
 import type { ServiceContainer } from '@core/container'
 import { subscribeThemeFrames } from '../components/themeTransition'
 import type { Note } from '@core/domain/types'

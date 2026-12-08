@@ -40,7 +40,7 @@ export function usePdfLayoutSync(params: {
   const openingRef = useRef(opening)
   openingRef.current = opening
 
-  // —— 共享防抖调度器：resize 与主题合流；重开进行中触发 = 挂起 pending，落定后补 ——
+  // 几何变化若发生在打开期间，保留 pending，等当前打开落定后补发。
   const scheduleRef = useRef<() => void>(() => {})
   scheduleRef.current = () => {
     pendingRef.current = true

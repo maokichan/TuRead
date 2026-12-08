@@ -1,5 +1,5 @@
 /* @test-asset
-{"id":"ops.governance-tests","kind":"governance","target":["ops/testing/registry.mjs","ops/testing/outcomes.mjs","ops/scripts/docGuard.mjs","ops/testing/access.mjs","client/scripts/testing/electronSession.mjs"],"proves":"故障样例验证漏声明、坏归属、过期复核、关闭任务、暂存差异与结果误报会被拦截","excludes":"不证明全仓不存在任意伪装测试，也不判断用户视觉要求","lifecycle":"permanent","trigger":"commit","runner":"governance-unit","review":"声明、快照、结果协议或门控规则变化时","exit":"被保留故障检测能力的门控自测替代时"}
+{"id":"ops.governance-tests","kind":"governance","target":["ops/testing/registry.mjs","ops/testing/outcomes.mjs","ops/scripts/docGuard.mjs","ops/testing/access.mjs","client/scripts/testing/electronSession.mjs","ops/comments/metrics.mjs"],"proves":"故障样例验证漏声明、坏归属、过期复核、关闭任务、暂存差异与结果误报会被拦截","excludes":"不证明全仓不存在任意伪装测试，也不判断用户视觉要求","lifecycle":"permanent","trigger":"commit","runner":"governance-unit","review":"声明、快照、结果协议或门控规则变化时","exit":"被保留故障检测能力的门控自测替代时"}
 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,6 +12,7 @@ import { assess } from './outcomes.mjs'
 import { runRequested } from '../scripts/testRun.mjs'
 import { enforceAccess, requireVisualApproval } from './access.mjs'
 import { readTerminalResult, waitForProbeLog } from '../../client/scripts/testing/electronSession.mjs'
+import { measureComments } from '../comments/metrics.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const declaration = (patch = {}) => ({ id: 'test.one', kind: 'regression', target: ['src/item.mjs'], proves: '验证输入输出规则', excludes: '不验证真实绘制', lifecycle: 'permanent', trigger: 'related', runner: 'unit', review: '规则变化时', exit: '对象退役时', ...patch })
@@ -22,6 +23,51 @@ function fixture(config = configuration(), additions = {}) {
   return { files: new Set(values.keys()), read: (path) => { if (!values.has(path)) throw new Error('missing'); return Buffer.isBuffer(values.get(path)) ? values.get(path).toString('utf8') : values.get(path) }, readBytes: (path) => Buffer.from(values.get(path)), has: (path) => values.has(path) || [...values.keys()].some((file) => file.startsWith(`${path}/`)) }
 }
 const check = (config, additions) => inspect(fixture(config, additions))
+
+test('注释统计不把字符串、正则、模板正文和 JSX 文本当成注释', () => {
+  const text = [
+    '/** 局部原因 */',
+    'const url = "https://example.test/*fake*/";',
+    'const pattern = /[/*]/;',
+    'const raw = `//fake ${1 /* 真 */} /*fake*/`;',
+    'const node = <div>/*文字*/{/* 实 */}</div>;'
+  ].join('\n')
+  const result = measureComments('fixture.tsx', text)
+  assert.equal(result.blocks.length, 3)
+  assert.equal(result.characters, 6)
+})
+
+test('注释物理行去重，装饰空行保留，字数按非空白 Unicode 字符', () => {
+  assert.equal(measureComments('fixture.ts', '/* 甲 */ const n = 1; // 乙\n').commentLines, 1)
+  const result = measureComments('fixture.ts', '/**\r\n * 甲😀\r\n *\r\n */\r\n')
+  assert.equal(result.commentLines, 4)
+  assert.equal(result.sourceLines, 4)
+  assert.equal(result.characters, 2)
+})
+
+test('说明、资产声明、编译指令与许可证分开统计', () => {
+  const result = measureComments('fixture.ts', ['/* @test-asset {} */', '// @ts-ignore', '/* SPDX-License-Identifier: MIT */', '// 局部原因'].join('\n'))
+  for (const category of ['explanation', 'declaration', 'directive', 'license']) assert.equal(result.categories[category].blocks, 1)
+})
+
+test('Go 原始字符串和 SQL 字符串及标识符不产生伪注释', () => {
+  const go = measureComments('fixture.go', ['package fixture', 'var a = `/*fake*/`', 'var b = "//fake"', "var c = '/' // 真", '/* 实 */'].join('\n'))
+  assert.equal(go.characters, 2)
+  const sql = measureComments('fixture.sql', "SELECT 'a--fake', [column--fake], `/*fake*/`; /* 真 */")
+  assert.equal(sql.characters, 1)
+})
+
+test('HTML 区分属性、原始文本及脚本样式语法，CSS URL 不产生伪注释', () => {
+  const css = measureComments('fixture.css', 'a { content: "/*fake*/"; background: url("data:x,)/' + '*fake*/"); } /* 甲 */')
+  assert.equal(css.characters, 1)
+  const html = measureComments('fixture.html', '<div data-text="<!--fake-->"></div><!--甲--><textarea><!--fake--></textarea><script>const a = "<!--fake-->"; //乙\n</script><style>/*丙*/a{content:"/*fake*/"}</style>')
+  assert.equal(html.characters, 3)
+  assert.equal(html.blocks.length, 3)
+})
+
+test('语法解析失败不能伪装成没有注释', () => {
+  assert.throws(() => measureComments('broken.ts', 'const = ;'))
+})
 
 test('视觉入口默认拒绝，旧 CDP 验收不能用许可参数重新开启', () => {
   assert.throws(() => requireVisualApproval([]), /人工许可/)
