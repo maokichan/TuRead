@@ -28,6 +28,9 @@ export function buildReaderCss(theme: ResolvedTheme | null, typography: ReaderTy
   const readVar = (name: string): string => (cs.getPropertyValue(name) || '').trim()
   const padX = readVar('--page-pad-x') || '44px'
   const parts = [`body{padding-inline:${padX}!important;}`]
+  const duration = readVar('--dur-theme') || '1000ms'
+  const easing = readVar('--ease-inout') || 'ease-in-out'
+  parts.push(`html,body,body *{transition:background-color ${duration} ${easing},color ${duration} ${easing},-webkit-text-fill-color ${duration} ${easing};}`)
 
   // ④ 选区：**始终注入**（与颜色不同——它不是"书自有外观"的一部分，而是我们接手的选择反馈）。
   // 只给背景不给前景色：做成一层低饱和"淡扫"，而不是反色块 —— 阅读时更温和，且不必担心

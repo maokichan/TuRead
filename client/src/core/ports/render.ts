@@ -116,6 +116,8 @@ export interface IRenderService extends EventEmitter<RenderServiceEvents> {
    * PDF 无操作（位图，后置像素处理）。可调参数清单见 `style.md` §5.9。
    */
   applyTypography(typography: ReaderTypography): Promise<void>
+  /** Effective body text size for adaptive line measure; null until readable text is mounted. */
+  getTextFontSize(): number | null
   /**
    * 固定页（PDF）**首页纵横比**（高/宽，来自已渲染首页 canvas 的像素尺寸）——
    * 「適合整頁」快捷的判据：渲染宽 = 视口可用高 ÷ 纵横比（委托 R1）。

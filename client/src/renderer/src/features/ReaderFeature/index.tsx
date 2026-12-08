@@ -7,8 +7,8 @@
  * 打开/关闭受 readerBookId 驱动（状态继承：Library「打开阅读」或 RoomFeature 加入后 host.openReader 触发）。
  *
  * 沉浸态（style/components-reader.md / interactions.md 阅读器节）：
- * - **全屏的是"纸"不是"正文"**：外层全屏纸（--page-bg）+ 内层**居中定宽正文列**（--read-width，
- *   由「设置」写入 documentElement）；列宽 = kookit 排版宽度依据（宿主 clientWidth）→ 决定"一行多长"。
+ * - **全屏的是"桌"不是"正文"**：外层桌（--bg）+ 内层**居中正文纸**（--read-width，
+ *   由阅读器按语义档与低频行长配置写入 documentElement）；列宽 = kookit 排版宽度依据（宿主 clientWidth）→ 决定"一行多长"。
  * - **阅读页上没有任何栏**：书名/页码/翻页/目录/关闭都不常驻、也不做"浮现栏"（浮动出来的栏同样是状态栏）。
  *   退出 = Esc（鼠标路径：底面图标栏「書」——卡片模型下图标栏恒可见、阅读态常亮）；翻页 = 键盘 + 分页模式点击区。
  * - 目录 = 阅读卡左缘的**内嵌件**（TocPanel；容器全透明）。
@@ -170,7 +170,7 @@ export function ReaderFeature({
       }
       applyParams(next, book?.format ?? null)
       const saved = container.store.patchSetting('readerSettings', {
-        readerWidth: next.readerWidth,
+        paperWidth: next.paperWidth,
         pdfZoom: next.pdfZoom,
         pagePadX: next.pagePadX,
         fontSize: next.fontSize,

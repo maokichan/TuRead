@@ -244,7 +244,7 @@ export interface BookContainer {
  * - **正文排版** = 本类型 → 走 `IRenderService.applyTypography` 注入正文 iframe（`setStyle`）
  *
  * 三态约定：字段**缺省 = 不改**（尊重书自带排版，UI 上是「默認」档）；给值才覆盖。
- * 存**数值**不存档位名 —— 档位只是控件的呈现（`contracts.md` §2）。
+ * 排版项存**数值**；纸宽语义与目标行长另归 ReaderSettings 与 readerLayout（`contracts.md` §2）。
  */
 export interface ReaderTypography {
   /** 正文字号（px） */
@@ -262,9 +262,11 @@ export interface ReaderTypography {
  * ⚠ 运行时值可能为 `null`（控件三态「默認」存的就是 null），读取侧用 `?? 默认值` 兜底。
  */
 export interface ReaderSettings {
-  /** 布局模式（低频参数，设置页管；重开书生效） */
+  /** Semantic paper width; concrete character measures are configured separately in readerLayout. */
+  paperWidth?: import('./readerWidth').PaperWidthMode
+  /** 布局模式（参数面板维护；重开书生效） */
   readerMode?: RenderOptions['readerMode']
-  /** 纸宽 px（宿主 token `--read-width`；重排类消费，连续调节） */
+  /** Legacy pixel width, used only to choose the nearest semantic width when upgrading. */
   readerWidth?: number
   /**
    * **PDF 固定页缩放**（百分比，100 = 适合宽度；渲染宽 = 视口可用宽 × zoom）。

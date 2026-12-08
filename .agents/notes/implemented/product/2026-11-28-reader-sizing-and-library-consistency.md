@@ -2,6 +2,8 @@
 
 Status: implemented
 
+重排纸宽的连续数值入口由 [语义纸宽与明暗决定](2026-12-08-semantic-paper-width-and-theme-mode.md) 部分取代；PDF 缩放、导航历史与映射来源决定保留。
+
 ## Problem
 
 小字 PDF 在既有最大纸宽下仍不可读，参数栏未按格式区分有效控制；目录跳转存在闪白，

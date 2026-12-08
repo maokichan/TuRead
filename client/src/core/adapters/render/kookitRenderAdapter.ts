@@ -424,6 +424,15 @@ export class KookitRenderAdapter extends TypedEmitter<RenderServiceEvents> imple
     await this.applyStoredTheme()
   }
 
+  getTextFontSize(): number | null {
+    if (this.record?.format === 'PDF') return null
+    const doc = this.element?.querySelector('iframe')?.contentDocument
+    const text = doc?.querySelector('p,li,blockquote') ?? doc?.body
+    if (!text || !doc?.defaultView) return null
+    const size = Number.parseFloat(doc.defaultView.getComputedStyle(text).fontSize)
+    return Number.isFinite(size) && size > 0 ? size : null
+  }
+
   /**
    * PDF 像素烘焙（rendered 钩子，每页一次）：四主题 profile × 保留色彩/仅亮度，实现 = pdfBake.ts。
    * kookit 内建烘焙已停用（config isDarkMode 恒 'no'——政策收进适配器，kookit.md §7 改判）。

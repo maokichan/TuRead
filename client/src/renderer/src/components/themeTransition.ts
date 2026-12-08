@@ -1,22 +1,19 @@
-/**
- * 主题切换过渡（批1 地基；style.md §3.3）—— data-theme 切换的唯一应用入口。
- *
- * 此前 data-theme 一换全局瞬跳（唯一的"伪平滑"来自恰好自带 transition 的散点元素）。
- * 现在：切换瞬间给 <html> 挂 `.theme-fade`（全部元素的颜色属性获得 --dur-view 过渡，
- * 见 styles.css），340ms 后摘除 —— 平时零成本。reduced-motion 下直接落值不表演。
- * ⚠ `.theme-fade` 的 transition shorthand 会暂时压掉各元素自有过渡（320ms 窗口）——
- * 主题切换本就是大状态跳变，可接受（styles.css 该规则旁有同款说明）。
- */
+/** 主题颜色过渡唯一入口；约一秒，独立于按钮与视图动效。纯颜色过渡不引入位移动画。 */
 let fadeTimer: number | undefined
+
+export function themeTransitionDuration(): number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--dur-theme').trim()
+  const amount = Number.parseFloat(value)
+  return Number.isFinite(amount) && amount >= 0 ? amount * (value.endsWith('ms') ? 1 : 1000) : 1000
+}
 
 export function applyDataThemeResolved(resolved: string): void {
   const root = document.documentElement
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    root.setAttribute('data-theme', resolved)
-    return
-  }
+  if (root.getAttribute('data-theme') === resolved) return
   root.classList.add('theme-fade')
+  // Resolve the old palette before changing custom properties; rapid reversals continue from the current colors.
+  void getComputedStyle(document.body).backgroundColor
   root.setAttribute('data-theme', resolved)
   window.clearTimeout(fadeTimer)
-  fadeTimer = window.setTimeout(() => root.classList.remove('theme-fade'), 340)
+  fadeTimer = window.setTimeout(() => root.classList.remove('theme-fade'), themeTransitionDuration() + 80)
 }

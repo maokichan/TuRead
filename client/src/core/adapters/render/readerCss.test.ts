@@ -49,6 +49,12 @@ function setTokens(t: Partial<Record<string, string>>): void {
 }
 
 describe('buildReaderCss（正文注入 CSS 拼装）', () => {
+  it('正文与宿主共用明暗过渡时长，避免 iframe 内瞬间切色', () => {
+    setTokens({ '--dur-theme': '1000ms' })
+    const css = buildReaderCss('light', null)
+    expect(css).toContain('background-color 1000ms ease-in-out')
+    expect(css).toContain('-webkit-text-fill-color 1000ms ease-in-out')
+  })
   it('浅色：注入底色+文字色，深色补偿四项不进浅色', () => {
     setTokens({ '--page-bg': '#ffffff', '--page-text': '#1b1d1f' })
     const css = buildReaderCss('light', null)

@@ -13,6 +13,7 @@
 const OVERLAY_CLASS = 'pdf-continuity-overlay'
 /** 定格画面的最长寿命（ms）：防「重开书偶发空白」旧账把定格变成永久假状态 */
 const FAILSAFE_MS = 8000
+import { themeTransitionDuration } from '../../components/themeTransition'
 
 /** 置顶层是否还挂着 */
 export function hasContinuityOverlay(paper: HTMLElement): boolean {
@@ -20,15 +21,19 @@ export function hasContinuityOverlay(paper: HTMLElement): boolean {
 }
 
 /** 立即撤层（淡出 150ms 后移除节点）；没有则无操作 */
-export function dismissContinuityOverlay(paper: HTMLElement): void {
+export function dismissContinuityOverlay(paper: HTMLElement, themeFade = false): void {
   const overlay = paper.querySelector(`:scope > .${OVERLAY_CLASS}`)
   if (!overlay) return
   const el = overlay as HTMLElement
-  if (el.dataset.dismissing === '1') return
+  if (el.dataset.dismissing === '1') {
+    if (!themeFade) el.remove()
+    return
+  }
   el.dataset.dismissing = '1'
-  el.style.transition = 'opacity 150ms ease-out'
+  const duration = themeFade ? themeTransitionDuration() : 150
+  el.style.transition = `opacity ${duration}ms ease-out`
   el.style.opacity = '0'
-  window.setTimeout(() => el.remove(), 160)
+  window.setTimeout(() => el.remove(), duration + 20)
 }
 
 /**
@@ -38,7 +43,9 @@ export function dismissContinuityOverlay(paper: HTMLElement): void {
  * @returns 是否成功挂上（false = 快照失败已静默放弃，调用方无需重试）
  */
 export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement): boolean {
-  if (hasContinuityOverlay(paper)) return true
+  const previous = paper.querySelector<HTMLElement>(`:scope > .${OVERLAY_CLASS}`)
+  if (previous && previous.dataset.dismissing !== '1') return true
+  previous?.remove()
   try {
     const stageRect = stage.getBoundingClientRect()
     if (stageRect.width < 8 || stageRect.height < 8) return false
@@ -119,5 +126,6 @@ function makeSnapshot(source: HTMLCanvasElement, display: DOMRect, dpr: number):
 
 /** 8s 失败保险：置顶层挂太久（重开卡死/偶发空白）强制撤除，宁闪断不假死 */
 export function armOverlayFailsafe(paper: HTMLElement): void {
-  window.setTimeout(() => dismissContinuityOverlay(paper), FAILSAFE_MS)
+  const overlay = paper.querySelector(`:scope > .${OVERLAY_CLASS}`)
+  window.setTimeout(() => overlay?.remove(), FAILSAFE_MS)
 }

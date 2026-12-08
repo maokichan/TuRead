@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { PdfBakeMode } from '@core/domain/types'
 import type { ReaderCapabilities } from '@core/domain/readerCapability'
+import type { PaperWidthMode } from '@core/domain/readerWidth'
 import { paintVeil as paintVeilImpl } from './veil'
 
 /**
@@ -17,8 +18,7 @@ import { paintVeil as paintVeilImpl } from './veil'
  * - **按能力分组**（委托 R2）：面板行按 `ReaderCapabilities` 呈现——只显示该格式真正
  *   支持的控制（PDF 固定页位图没有字号/行距/段距；漫画图页没有排版三件；依据 =
  *   core/domain/readerCapability.ts 的渲染实现分组，不凭扩展名编造）。
- * - **连续数值 + 精确输入**（委托 R1）：纸宽（重排）与缩放（PDF）= 步进按钮 + 数字输入行，
- *   步长/范围见各自常量；预设只作快捷入口（PDF 的适宽/适页）。
+ * - 纸宽用窄／标准／宽／填满；低频目标行长归设置页。PDF 独立保留缩放数值与适应方式。
  * - 组件是**纯 props**（值 + 回调），状态与持久化归 ReaderFeature —— 也方便样式样张直接复用。
  */
 export interface ReaderParams {
@@ -30,8 +30,8 @@ export interface ReaderParams {
   paragraphSpacing: number | null
   /** 纸内边距 px（宿主 token --page-pad-x） */
   pagePadX: number
-  /** 纸宽 px（宿主 token --read-width；重排类消费，连续调节） */
-  readerWidth: number
+  /** 重排纸宽的语义选择 */
+  paperWidth: PaperWidthMode
   /** **PDF 固定页缩放**百分比（100 = 适合宽度；渲染宽 = 视口可用宽 × zoom/100） */
   pdfZoom: number
   /** 布局模式（kookit 渲染配置，**改 = 重开书生效**）。2026-09-13 用户定：从设置页移入参数栏（单一写者） */
@@ -47,17 +47,19 @@ export const DEFAULT_READER_PARAMS: ReaderParams = {
   lineHeight: null,
   paragraphSpacing: null,
   pagePadX: 44,
-  readerWidth: 760,
+  paperWidth: 'standard',
   pdfZoom: 100,
   readerMode: 'scroll',
   pdfBakeMode: 'color'
 }
 
-/** 纸宽可调范围（委托 R1：解除固定三档上限；范围/步长 = 执行者实测定）：
- * 下限保住可读行长，上限覆盖大屏整页精读；步长 20px 让步进有手感、输入框不受限。 */
-export const READER_WIDTH_MIN = 360
-export const READER_WIDTH_MAX = 2400
-export const READER_WIDTH_STEP = 20
+/** 日常纸宽选择；具体行长在设置页配置，计算宽度受窗口约束。 */
+const PAPER_WIDTHS: Option<PaperWidthMode>[] = [
+  { value: 'narrow', label: '窄' },
+  { value: 'standard', label: '標準' },
+  { value: 'wide', label: '寬' },
+  { value: 'fill', label: '填滿' }
+]
 
 /** PDF 缩放范围（%）：50% 缩小看整页梗概，400% 覆盖"现有最大档之后仍要继续放大"的验收
  * （《斯图尔特微积分》小字样书：视口 1/4 宽的页面文字要能看清）；步长 5%。 */
@@ -283,14 +285,11 @@ export function ReaderControls({
           </>
         )}
         {capabilities.paperWidth && (
-          <StepRow
+          <Row
             label="紙寬"
-            value={params.readerWidth}
-            min={READER_WIDTH_MIN}
-            max={READER_WIDTH_MAX}
-            step={READER_WIDTH_STEP}
-            unit="px"
-            onCommit={(v) => onChange({ readerWidth: v })}
+            options={PAPER_WIDTHS}
+            value={params.paperWidth}
+            onPick={(v) => onChange({ paperWidth: v })}
           />
         )}
         {capabilities.typography && (

@@ -18,6 +18,7 @@ import type { MutableRefObject } from 'react'
 import type { ResolvedTheme } from '@core/domain/theme'
 import type { ServiceContainer } from '@core/container'
 import { currentTheme } from './useReaderOpening'
+import { bridgeIframeDocuments } from '../../components/iframeBridge'
 import {
   armOverlayFailsafe,
   dismissContinuityOverlay,
@@ -48,6 +49,7 @@ export function usePdfLayoutSync(params: {
   const lastWidthRef = useRef<number | null>(null)
   const timerRef = useRef<number | null>(null)
   const pendingRef = useRef(false)
+  const themeFadeRef = useRef(false)
   /** opening 的 ref 镜像：防抖到点/观察器回调里读实时值（不重挂观察器） */
   const openingRef = useRef(opening)
   openingRef.current = opening
@@ -94,6 +96,7 @@ export function usePdfLayoutSync(params: {
     const mo = new MutationObserver(() => {
       const baked = openedThemeRef.current
       if (baked == null || baked === currentTheme()) return
+      themeFadeRef.current = true
       container.render.captureScrollAnchor()
       if (!hasContinuityOverlay(paper)) {
         // 定格旧主题画面：重开落定的瞬间一次翻面到新主题
@@ -104,13 +107,23 @@ export function usePdfLayoutSync(params: {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
     // 置顶层存在期间用户滚动 → 立即撤层（定格帧不跟滚动；重开仍按计划进行）
-    const onScroll = (): void => dismissContinuityOverlay(paper)
+    const onScroll = (): void => { if (!openingRef.current) dismissContinuityOverlay(paper) }
     stage.addEventListener('scroll', onScroll, { passive: true })
+    // Programmatic position recovery during reopen is not user input. Real input cancels the frozen frame,
+    // including events inside the nested PDF documents that never bubble to the host.
+    const cancelFrame = (): void => dismissContinuityOverlay(paper)
+    const offInput = bridgeIframeDocuments((doc) => {
+      for (const event of ['wheel', 'pointerdown', 'keydown']) doc.addEventListener(event, cancelFrame, true)
+      return () => {
+        for (const event of ['wheel', 'pointerdown', 'keydown']) doc.removeEventListener(event, cancelFrame, true)
+      }
+    })
 
     return () => {
       ro.disconnect()
       mo.disconnect()
       stage.removeEventListener('scroll', onScroll)
+      offInput()
       if (timerRef.current != null) window.clearTimeout(timerRef.current)
       timerRef.current = null
       pendingRef.current = false
@@ -123,7 +136,8 @@ export function usePdfLayoutSync(params: {
     if (opening) return
     const stage = stageRef.current
     const paper = stage?.parentElement
-    if (paper) dismissContinuityOverlay(paper)
+    if (paper) dismissContinuityOverlay(paper, themeFadeRef.current)
+    themeFadeRef.current = false
     lastWidthRef.current = stage?.clientWidth ?? lastWidthRef.current
     // 重开必然已按当前宽度渲染 → 宽度条件必满足；只有主题可能仍不满足
     // （本次重开由 resize 触发、期间又切了主题）→ 补发一次（不防抖，落定后立即）

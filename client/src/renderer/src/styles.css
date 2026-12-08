@@ -224,6 +224,7 @@
   --dur-panel: 220ms;
   --dur-flash: 240ms;
   --dur-view: 300ms;
+  --dur-theme: 1000ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-inout: cubic-bezier(0.77, 0, 0.175, 1);
 
@@ -441,19 +442,20 @@ textarea {
 
 /* 主题切换过渡（批1；此前 data-theme 一换全局瞬跳）：
    切换瞬间给 <html> 挂 .theme-fade（components/themeTransition.ts 唯一入口），
-   全部元素的颜色属性获得 --dur-view 过渡，340ms 后摘除 —— 平时零成本、
+   全部元素的颜色属性获得独立 --dur-theme 过渡，结束后摘除 —— 平时零成本、
    不干扰各组件自有过渡；reduced-motion 下不挂（helper 侧判断）。
    ⚠ shorthand 会整个覆盖 transition 属性：fade 窗口内其他过渡（veil 透明度等）暂停
-   320ms —— 主题切换本就是大状态跳变，可接受。 */
-.theme-fade *,
+   约一秒 —— 主题切换本就是大状态跳变。 */
+.theme-fade,
+.theme-fade *:not(.pdf-continuity-overlay),
 .theme-fade *::before,
 .theme-fade *::after {
   transition:
-    color var(--dur-view) var(--ease-inout),
-    background-color var(--dur-view) var(--ease-inout),
-    border-color var(--dur-view) var(--ease-inout),
-    fill var(--dur-view) var(--ease-inout),
-    stroke var(--dur-view) var(--ease-inout) !important;
+    color var(--dur-theme) var(--ease-inout),
+    background-color var(--dur-theme) var(--ease-inout),
+    border-color var(--dur-theme) var(--ease-inout),
+    fill var(--dur-theme) var(--ease-inout),
+    stroke var(--dur-theme) var(--ease-inout) !important;
 }
 
 /* ---------- kookit 硬编码契约（kookit.md §5）: 宿主容器必须可滚动、iframe 不设 height:100% ----------
@@ -1008,6 +1010,27 @@ textarea {
   /* 时长走 --dur-flash（240ms；视图切换是高频动作，闪屏不得锁定导航）；
      闪屏中再点 = key 重挂重启（viewSwitchFlash.ts） */
   animation: view-switch-flash var(--dur-flash) ease-out both;
+}
+
+.theme-mode-switch {
+  font-size: 19px;
+  padding: 8px;
+  line-height: 1;
+}
+
+.set-number {
+  width: 4em;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+
+.set-number:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ---------- 中文排版（style.md §4）----------

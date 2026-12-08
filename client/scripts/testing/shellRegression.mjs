@@ -8,9 +8,13 @@
     "client/src/renderer/src/features/ReaderFeature/index.tsx",
     "client/src/renderer/src/features/ReaderFeature/useReaderOpening.ts",
     "client/src/core/adapters/render/kookitRenderAdapter.ts",
+    "client/src/core/domain/readerWidth.ts",
+    "client/src/renderer/src/features/SettingsFeature",
+    "client/src/renderer/src/features/appearance.ts",
+    "client/src/renderer/src/components/ThemeModeSwitch.tsx",
     "client/src/renderer/src/styles.css"
   ],
-  "proves": "真实 AppShell 双卡组合、无底板阴影与开合纸静止、设置切换不闪书库且返回保状态、PDF 排版切换保页与强展目录全宽/超宽可用、EPUB 单页真实交互翻页与跳章",
+  "proves": "真实 AppShell 双卡与设置转场、EPUB 四档纸宽及窗口适配、设置行长即时应用与落库、侧栏明暗切换和正文中间色、PDF 排版保页与强展目录、EPUB 单页翻页跳章",
   "excludes": "不覆盖发行版、全部主题和格式、PDF 页内落点恢复或其他历史探针；转场截图须人工复核，依赖本地 Electron 与 Playwright",
   "lifecycle": "permanent",
   "trigger": "related",
@@ -31,7 +35,7 @@ function assert(cond, msg) {
 
 // Fault modes exercise the same assertions against representative regressions; never accepted as product runs.
 const fault = process.argv.find((arg) => arg.startsWith('--fault='))?.slice(8)
-assert(!fault || ['underlay', 'pdf-reset', 'toc-zero'].includes(fault), `unknown fault: ${fault}`)
+assert(!fault || ['underlay', 'pdf-reset', 'toc-zero', 'theme-instant'].includes(fault), `unknown fault: ${fault}`)
 
 async function settle(page) {
   await page.locator('.reader-scrim').evaluate(async (element) => {
@@ -68,6 +72,103 @@ async function changeParams(page, patch) {
     return frame && frame !== window.__previousReaderFrame
   }, null, { timeout: 20000 })
   await readerReady(page)
+}
+
+async function checkAdaptiveReading(session) {
+  const { page } = session
+  const width = () => page.evaluate(() => ({
+    actual: document.getElementById('page-area').getBoundingClientRect().width,
+    font: window.tureadDev.container.render.getTextFontSize(),
+    pad: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--page-pad-x')),
+    available: innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w'))
+      - 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-x'))
+  }))
+  if (!(await page.locator('.reader-controls').isVisible())) await page.keyboard.press('p')
+  const row = page.locator('.reader-controls__field').filter({ hasText: '紙寬' })
+  const measured = {}
+  for (const label of ['窄', '標準', '寬', '填滿']) {
+    await row.getByRole('button', { name: label, exact: true }).click()
+    measured[label] = await width()
+  }
+  assert(measured['窄'].actual < measured['標準'].actual && measured['標準'].actual < measured['寬'].actual,
+    `semantic measures not increasing: ${JSON.stringify(measured)}`)
+  assert(Math.abs(measured['填滿'].actual - measured['填滿'].available) < 2, `fill did not use viewport: ${JSON.stringify(measured['填滿'])}`)
+  const win = await session.application.browserWindow(page)
+  const originalBounds = await win.evaluate((w) => w.getBounds())
+  await win.evaluate((w) => w.setSize(820, 720))
+  await page.waitForFunction((old) => innerWidth < old, measured['填滿'].available, { timeout: 5000 })
+  const resized = await width()
+  assert(Math.abs(resized.actual - resized.available) < 2, `fill did not follow resize: ${JSON.stringify(resized)}`)
+  await win.evaluate((w, bounds) => w.setBounds(bounds), originalBounds)
+  await page.waitForFunction((old) => innerWidth > old, resized.available, { timeout: 5000 })
+  await row.getByRole('button', { name: '標準', exact: true }).click()
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  const input = page.getByRole('spinbutton', { name: '標準紙寬行長', exact: true })
+  await input.fill('36')
+  await input.press('Enter')
+  await page.waitForFunction(async () => (await window.tureadDev.container.store.getSetting('readerLayout', {})).widthPresets?.standard === 36)
+  await page.locator('.tag-rail button').first().click()
+  await readerReady(page)
+  const configured = await width()
+  const expected = Math.min(configured.available, configured.font * 36 + configured.pad * 2)
+  assert(Math.abs(configured.actual - expected) < 2, `configured line measure not applied: ${JSON.stringify({configured, expected})}`)
+  await page.screenshot({ path: join(session.runDir, 'semantic-paper-width.png') })
+
+  // System mode changes must update the sidebar value as well as the actual theme.
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark'
+    && document.querySelector('.theme-mode-switch')?.textContent === '暗')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light'
+    && document.querySelector('.theme-mode-switch')?.textContent === '明')
+  await page.waitForFunction(() => !document.documentElement.classList.contains('theme-fade'))
+
+  const colors = () => page.evaluate(() => {
+    const doc = document.querySelector('#page-area iframe').contentDocument
+    return { shell: getComputedStyle(document.querySelector('.chrome-base')).backgroundColor,
+      paper: doc.defaultView.getComputedStyle(doc.body).backgroundColor,
+      theme: document.documentElement.dataset.theme }
+  })
+  const before = await colors()
+  if (fault === 'theme-instant') await page.evaluate(() => document.documentElement.style.setProperty('--dur-theme', '0ms'))
+  await page.getByRole('button', { name: '切換明暗', exact: true }).click()
+  await page.waitForTimeout(300)
+  const middle = await colors()
+  await page.screenshot({ path: join(session.runDir, 'theme-midpoint.png') })
+  await page.waitForFunction(() => !document.documentElement.classList.contains('theme-fade'))
+  const after = await colors()
+  assert(before.theme !== after.theme, 'sidebar mode action did not change mode')
+  assert(middle.shell !== before.shell && middle.shell !== after.shell, `shell did not show intermediate colors: ${JSON.stringify({ before, middle, after })}`)
+  assert(middle.paper !== before.paper && middle.paper !== after.paper, `book did not show intermediate colors: ${JSON.stringify({ before, middle, after })}`)
+  const persisted = await page.evaluate(() => window.tureadDev.container.store.getSetting('appearance', {}))
+  assert(persisted.theme?.mode === (after.theme.endsWith('dark') ? 'dark' : 'light'), 'mode action was not persisted')
+  await page.screenshot({ path: join(session.runDir, 'theme-complete.png') })
+  return { measured, resized, configured, colors: { before, middle, after }, persisted }
+}
+
+async function checkPdfThemeFade(session) {
+  const { page } = session
+  await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'))
+  await page.getByRole('button', { name: '切換明暗', exact: true }).click()
+  await page.waitForFunction(() => {
+    const overlay = document.querySelector('.pdf-continuity-overlay')
+    return overlay?.getAttribute('style')?.includes('1000ms')
+  }, null, { timeout: 20000 })
+  const fade = await page.locator('.pdf-continuity-overlay').evaluate((element) => ({
+    transition: element.style.transition, duration: getComputedStyle(element).transitionDuration,
+    opacity: getComputedStyle(element).opacity
+  }))
+  assert(fade.duration === '1s', `PDF opacity transition was overridden: ${JSON.stringify(fade)}`)
+  await page.screenshot({ path: join(session.runDir, 'pdf-theme-fade.png') })
+  await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'))
+  await readerReady(page)
+  // An actual input event must still cancel a frozen frame, including during its fade.
+  await page.getByRole('button', { name: '切換明暗', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('.pdf-continuity-overlay')?.getAttribute('style')?.includes('1000ms'))
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => !document.querySelector('.pdf-continuity-overlay'), null, { timeout: 1000 })
+  await readerReady(page)
+  return { ...fade, userInputCancelled: true }
 }
 
 async function measureDualCardAndPaperStill(page) {
@@ -459,6 +560,7 @@ async function checkEpubSingleInteraction(page) {
 
 const checks = {}
 const tocOnly = process.argv.includes('--case=toc')
+const pdfThemeOnly = process.argv.includes('--case=pdf-theme')
 let cleanupError = null
 let session = null
 let report
@@ -466,7 +568,7 @@ try {
   session = await launchApplication({ name: 'shell-regression', build: true })
   const { page, runDir } = session
 
-  if (!tocOnly) {
+  if (!tocOnly && !pdfThemeOnly) {
     const epubPath = join(runDir, 'shell-regression.epub')
     await buildSampleBook(epubPath)
     const epubBookId = await page.evaluate(async (p) => window.tureadDev.openBook(p), epubPath)
@@ -481,6 +583,7 @@ try {
     checks.dualCardAndPaperStill = await measureDualCardAndPaperStill(page)
     checks.epubSingleInteraction = await checkEpubSingleInteraction(page)
     checks.settingsTransition = await checkSettingsTransitionAndReturn(page)
+    checks.adaptiveReading = await checkAdaptiveReading(session)
   }
 
   const pdfPath = join(runDir, 'shell-regression-toc.pdf')
@@ -494,8 +597,13 @@ try {
   )
   await readerReady(page)
 
-  if (!tocOnly) checks.pdfModeSwitch = await checkPdfModeSwitch(page)
-  checks.pdfForcedToc = await checkPdfForcedToc(page)
+  if (pdfThemeOnly) {
+    await page.evaluate(async () => window.tureadDev.container.render.goToChapter(4))
+    await readerReady(page)
+  }
+  if (!tocOnly && !pdfThemeOnly) checks.pdfModeSwitch = await checkPdfModeSwitch(page)
+  if (!tocOnly) checks.pdfThemeFade = await checkPdfThemeFade(session)
+  if (!pdfThemeOnly) checks.pdfForcedToc = await checkPdfForcedToc(page)
 
   report = { status: 'passed', outcome: 'assertion', checks }
 } catch (error) {

@@ -51,6 +51,7 @@ vi.stubGlobal('window', {
   clearTimeout
 })
 vi.stubGlobal('document', {
+  body: {},
   documentElement: {
     getAttribute: (n: string) => rootAttrs[n] ?? null,
     setAttribute: (n: string, v: string) => {
@@ -60,6 +61,7 @@ vi.stubGlobal('document', {
     style: { setProperty: () => {} }
   }
 })
+vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '1000ms', backgroundColor: '' }))
 
 afterEach(() => {
   delete (window as unknown as { tureadDev?: unknown }).tureadDev

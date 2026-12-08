@@ -2,10 +2,10 @@
  * 阅读参数钩子（自 ReaderFeature 拆出）：参数态 + 应用到渲染层。
  * 应用分工（style.md §5.9）：**宿主几何** → CSS 变量挂在 documentElement（与主题同款做法，
  * 渲染层不感知设置来源）；**正文排版** → `applyTypography` 注入正文 iframe。
- * 改参数的落库与重开编排（readerSettings 唯一写者 = 参数面板）留在 Feature（要粘 book 格式）。
+ * 改阅读参数的落库与重开编排（readerSettings 归参数面板，低频行长归设置页的 readerLayout）留在 Feature（要粘 book 格式）。
  *
  * R1/R2 几何模型（委托定）：
- * - **文字重排**：`--read-width` = 用户纸宽（px，连续），`--page-w` = min(纸宽, 视口可用宽)
+ * - **文字重排**：`--read-width` = 语义行长 × 正文实际字号 + 两侧内边距，`--page-w` = min(纸宽, 视口可用宽)
  *   ——**不再为两侧工具永久让位**（components-reader.md §空间优先级：目录先收缩、再退让）。
  * - **PDF 固定页**：`--read-width` = **随视口缩放的算式**（视口可用宽 × `--pdf-zoom`），
  *   `--page-w-cap` 抬到无穷（缩放可以超出视口 → 横向查看）。宽度变化（缩放或窗口 resize）
@@ -16,6 +16,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { MutableRefObject } from 'react'
 import type { BookFormat, ReaderSettings } from '@core/domain/types'
 import { readerCapabilities } from '@core/domain/readerCapability'
+import { normalizePaperWidthMode, normalizePaperWidthPresets, paperWidthExpression, type PaperWidthPresets } from '@core/domain/readerWidth'
+import { subscribeReaderLayout } from '../readerLayout'
 import type { ServiceContainer } from '@core/container'
 import { DEFAULT_READER_PARAMS, type ReaderParams } from '../../components/ReaderControls'
 
@@ -39,6 +41,14 @@ export function useReaderParams(container: ServiceContainer): {
 } {
   const [params, setParams] = useState<ReaderParams>(DEFAULT_READER_PARAMS)
   const paramsRef = useRef<ReaderParams>(DEFAULT_READER_PARAMS)
+  const presetsRef = useRef<PaperWidthPresets>(normalizePaperWidthPresets(null))
+  const formatRef = useRef<BookFormat | null>(null)
+  const updatePaperWidth = useCallback((p: ReaderParams) => {
+    const caps = readerCapabilities(formatRef.current)
+    if (caps.pdfZoom) return
+    const fontSize = container.render.getTextFontSize() ?? p.fontSize ?? 17
+    document.documentElement.style.setProperty('--read-width', paperWidthExpression(p.paperWidth, presetsRef.current, fontSize, p.pagePadX))
+  }, [container])
 
   /**
    * 应用参数到渲染层（按本书格式的**能力面**，见 readerCapability.ts）。
@@ -49,6 +59,7 @@ export function useReaderParams(container: ServiceContainer): {
   const applyParams = useCallback(
     (p: ReaderParams, format: BookFormat | null) => {
       const root = document.documentElement
+      formatRef.current = format
       const caps = readerCapabilities(format)
       if (caps.pdfZoom) {
         // PDF：渲染宽 = 视口算式 × 缩放；让位钳制解除（横向查看）
@@ -58,7 +69,7 @@ export function useReaderParams(container: ServiceContainer): {
       } else {
         // 重排（文字/漫画）：纸宽 = 用户值；钳制回落 :root 默认（视口可用宽）
         root.style.removeProperty('--pdf-zoom')
-        root.style.setProperty('--read-width', `${p.readerWidth}px`)
+        updatePaperWidth(p)
         root.style.removeProperty('--page-w-cap')
       }
       if (caps.pagePad) root.style.setProperty('--page-pad-x', `${p.pagePadX}px`)
@@ -67,21 +78,36 @@ export function useReaderParams(container: ServiceContainer): {
           fontSize: p.fontSize ?? undefined,
           lineHeight: p.lineHeight ?? undefined,
           paragraphSpacing: p.paragraphSpacing ?? undefined
+        }).then(() => {
+          if (paramsRef.current === p) updatePaperWidth(p)
         })
       }
     },
-    [container]
+    [container, updatePaperWidth]
   )
 
   // 启动载入阅读参数（缺省 = 不改，尊重书自带排版）
   useEffect(() => {
-    void container.store.getSetting<ReaderSettings>('readerSettings', {}).then((cfg) => {
+    let cancelled = false
+    let layoutChanged = false
+    const offLayout = subscribeReaderLayout((presets) => {
+      layoutChanged = true
+      presetsRef.current = presets
+      updatePaperWidth(paramsRef.current)
+    })
+    const offRendered = container.render.on('rendered', () => updatePaperWidth(paramsRef.current))
+    void Promise.all([
+      container.store.getSetting<ReaderSettings>('readerSettings', {}),
+      container.store.getSetting<{ widthPresets?: unknown }>('readerLayout', {})
+    ]).then(([cfg, layout]) => {
+      if (cancelled) return
+      if (!layoutChanged) presetsRef.current = normalizePaperWidthPresets(layout.widthPresets)
       const loaded: ReaderParams = {
         fontSize: cfg.fontSize ?? DEFAULT_READER_PARAMS.fontSize,
         lineHeight: cfg.lineHeight ?? DEFAULT_READER_PARAMS.lineHeight,
         paragraphSpacing: cfg.paragraphSpacing ?? DEFAULT_READER_PARAMS.paragraphSpacing,
         pagePadX: cfg.pagePadX ?? DEFAULT_READER_PARAMS.pagePadX,
-        readerWidth: cfg.readerWidth ?? DEFAULT_READER_PARAMS.readerWidth,
+        paperWidth: normalizePaperWidthMode(cfg.paperWidth, cfg.readerWidth, cfg.fontSize ?? 17, cfg.pagePadX ?? 44),
         pdfZoom: cfg.pdfZoom ?? DEFAULT_READER_PARAMS.pdfZoom,
         readerMode: cfg.readerMode ?? DEFAULT_READER_PARAMS.readerMode,
         pdfBakeMode: cfg.pdfBakeMode ?? DEFAULT_READER_PARAMS.pdfBakeMode
@@ -90,9 +116,10 @@ export function useReaderParams(container: ServiceContainer): {
       setParams(loaded)
       // 此时尚无"当前书"格式信息 → 先按文字类应用；开书 effect 里会按本书格式再切一次。
       // readerMode 由 Feature 经打开流程读 readerSettings 消费（这里不重复设置）。
-      applyParams(loaded, null)
+      applyParams(loaded, formatRef.current)
     })
-  }, [container, applyParams])
+    return () => { cancelled = true; offLayout(); offRendered() }
+  }, [container, applyParams, updatePaperWidth])
 
   return { params, paramsRef, setParams, applyParams }
 }

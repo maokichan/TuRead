@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EBOOK_EXTENSIONS, IPC } from '@shared/ipc'
 import { createContainer, type ServiceContainer } from '@core/container'
-import { resolveThemePreference, type ThemeTone } from '@core/domain/theme'
+import type { ThemeTone } from '@core/domain/theme'
 import { FEATURES } from './features/registry'
 import type { FeatureHost, FeatureId, ReaderTarget } from './features/types'
 import { pushLog } from './features/logStore'
@@ -30,7 +30,8 @@ import { CommandPalette } from './components/CommandPalette'
 import { BizErrorDialog } from './components/BizErrorDialog'
 import type { PaletteCommand } from './components/commandFilter'
 import { playSettle } from './components/motion'
-import { applyDataThemeResolved } from './components/themeTransition'
+import { useAppearance } from './features/appearance'
+import { ThemeModeSwitch } from './components/ThemeModeSwitch'
 import { useKeyIntents } from './components/useKeyIntents'
 import { runRegisteredProbe } from './dev/probeRegistry'
 
@@ -38,6 +39,7 @@ const EBOOK_EXT_SET = new Set<string>(EBOOK_EXTENSIONS)
 
 export default function AppShell(): React.JSX.Element {
   const container = useMemo<ServiceContainer>(() => createContainer(window.turead), [])
+  const { preference: themePreference, setPreference: setThemePreference } = useAppearance(container)
   const [activeFeature, setActiveFeature] = useState<FeatureId>('library')
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
   const [readerBookId, setReaderBookId] = useState<string | null>(null)
@@ -332,13 +334,7 @@ export default function AppShell(): React.JSX.Element {
     /** 主题命令：写偏好（patchSetting 原子合并）→ 应用 data-theme → 阅读中同步注入书 iframe */
     const setTheme = (label: string, tone: ThemeTone, mode: 'dark' | 'light'): void => {
       void (async () => {
-        await container.store.patchSetting('appearance', { theme: { tone, mode } })
-        const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-        const resolved = resolveThemePreference({ tone, mode }, dark)
-        // 唯一入口应用（带全局颜色渐隐，themeTransition.ts）
-        applyDataThemeResolved(resolved)
-        // 阅读态切主题：正文 iframe 的注入不会因 data-theme 自动跟上（ReaderFeature 只在激活时应用）
-        if (readerBookIdRef.current) void container.render.applyTheme(resolved)
+        await setThemePreference({ tone, mode })
         pushLog(`主題已切換：${label}`)
       })()
     }
@@ -372,7 +368,7 @@ export default function AppShell(): React.JSX.Element {
       { id: 'theme.sepia-light', label: '主題：羊皮紙·淺', run: () => setTheme('羊皮紙·淺', 'parchment', 'light') },
       { id: 'theme.sepia-dark', label: '主題：羊皮紙·深', run: () => setTheme('羊皮紙·深', 'parchment', 'dark') }
     ]
-  }, [container, host, activeFeature, readerTabs.length, readerCardPages])
+  }, [setThemePreference, host, activeFeature, readerTabs.length, readerCardPages])
 
   // 大状态切换的"落定"瞬间（v1.14 §3.3）：内容轻微模糊 → 清晰，把整页跳变糊成一次变换
   const mainRef = useRef<HTMLElement | null>(null)
@@ -502,6 +498,7 @@ export default function AppShell(): React.JSX.Element {
           {/* 弹性空隙：标签区贴着功能流，「設」独自钉底 */}
           <div className="flex-1" aria-hidden="true" />
           <nav className="flex w-full flex-col items-center gap-1.5">
+            <ThemeModeSwitch preference={themePreference} onChange={(pref) => void setThemePreference(pref)} />
             {FEATURES.filter((f) => f.pinned).map((f) => (
               <button
                 key={f.id}

@@ -4,7 +4,7 @@
  * 设置经 ILibraryStore 持久化（key: appearance / librarySettings）；
  * 主题以 `data-theme` 应用到 <html>，CSS 语义 token 见 styles.css。
  * ⚠ 阅读器参数已全部收编：高频显示参数与布局模式都在**卡片页參數面**（ReaderFeature 拥有
- * readerSettings 的唯一写者；布局模式同样住参数面板）。
+ * readerSettings 的写者；低频目标行长配置由本页写独立 readerLayout）。
  *
  * 版面纪律（不过多引导/去折叠语法/去线）：
  * - **无标题**（侧栏「設」已说明这是哪）；**无提示段落**——优秀的交互不需要引导文案；
@@ -21,18 +21,16 @@
  * 主题（取向）= 純色（黑灰白）｜羊皮紙（暖棕）；模式 = 深｜淺｜跟隨系統（在所选主题内解析）。
  * 持久化形状 = ThemePreference{tone, mode}；旧单一字符串自动迁移（normalizeThemeSetting）。
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { LibrarySettings } from '@core/domain/types'
 import { DEFAULT_BINDINGS } from '@core/domain/input'
 import {
-  normalizeThemeSetting,
-  resolveThemePreference,
   type ThemeModeSetting,
-  type ThemePreference,
   type ThemeTone
 } from '@core/domain/theme'
 import type { FeatureProps } from '../types'
-import { applyDataThemeResolved } from '../../components/themeTransition'
+import { useAppearance } from '../appearance'
+import { PaperWidthSettings } from './PaperWidthSettings'
 import { getPluginState, installPlugin, reloadPlugin, setPluginEnabled, subscribePlugins, uninstallPlugin } from '../../plugins/runtime'
 
 const TONES: { value: ThemeTone; label: string }[] = [
@@ -101,60 +99,34 @@ const SCOPES: { scope: string; label: string }[] = [
   { scope: 'reader', label: '閱讀器' }
 ]
 
-function applyDataTheme(pref: ThemePreference): void {
-  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  // 经唯一入口应用：带全局颜色渐隐过渡（themeTransition.ts，批1）
-  applyDataThemeResolved(resolveThemePreference(pref, dark))
-}
-
 export function SettingsFeature({ container }: FeatureProps): React.JSX.Element {
-  const [themePref, setThemePref] = useState<ThemePreference>({ tone: 'solid', mode: 'system' })
+  const { preference: themePref, setPreference } = useAppearance(container)
   const [importRecursive, setImportRecursive] = useState(false)
   const [readerFullscreen, setReaderFullscreen] = useState(false)
   // 插件（v1.13，契约 = client/plugins/plugins.md）：订阅插件运行时的"已安装清单"（含被禁用的）
   const plugins = useSyncExternalStore(subscribePlugins, getPluginState)
   const [pluginActionError, setPluginActionError] = useState<string | null>(null)
-  const themePrefRef = useRef<ThemePreference>({ tone: 'solid', mode: 'system' })
 
   // 启动载入已持久化设置；跟随系统时监听系统深浅色切换
   useEffect(() => {
     void container.store.getSetting<{ theme?: unknown; readerFullscreen?: boolean }>('appearance', {}).then((cfg) => {
       // 载入时只应用、不写盘 —— 否则每次启动都产生一次无意义的 JSON 全量重写
-      applyThemePref(normalizeThemeSetting(cfg.theme), false)
       setReaderFullscreen(cfg.readerFullscreen === true)
     })
     void container.store
       .getSetting<LibrarySettings>('librarySettings', DEFAULT_LIBRARY)
       .then((cfg) => setImportRecursive(cfg.importRecursive === true))
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = (): void => {
-      // 仅当模式为"跟随系统"时才需随系统深浅重算 resolved 值
-      if (themePrefRef.current.mode === 'system') applyDataTheme(themePrefRef.current)
-    }
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [container])
 
-  const applyThemePref = useCallback(
-    (pref: ThemePreference, persist = true) => {
-      themePrefRef.current = pref
-      setThemePref(pref)
-      applyDataTheme(pref)
-      // patchSetting（原子合并）：appearance 键下还有 readerFullscreen 等字段，不能整键覆盖
-      if (persist) void container.store.patchSetting('appearance', { theme: pref })
-    },
-    [container]
-  )
-
   const changeTone = useCallback(
-    (tone: ThemeTone) => applyThemePref({ ...themePrefRef.current, tone }),
-    [applyThemePref]
+    (tone: ThemeTone) => void setPreference({ ...themePref, tone }),
+    [setPreference, themePref]
   )
 
   const changeMode = useCallback(
-    (mode: ThemeModeSetting) => applyThemePref({ ...themePrefRef.current, mode }),
-    [applyThemePref]
+    (mode: ThemeModeSetting) => void setPreference({ ...themePref, mode }),
+    [setPreference, themePref]
   )
 
   const toggleImportRecursive = useCallback(
@@ -193,6 +165,7 @@ export function SettingsFeature({ container }: FeatureProps): React.JSX.Element 
 
       <Group title="閱讀器">
         <OptionRow label="進入時全屏" options={ONOFF} value={readerFullscreen} onPick={toggleReaderFullscreen} />
+        <PaperWidthSettings container={container} />
       </Group>
 
       <Group title="導入">

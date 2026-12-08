@@ -1,7 +1,7 @@
 {
   "id": "style-gallery",
-  "sha256": "33f44b8f749859f68e597733f2b2b989ad9d5724eab55c2e1431d3bd08390f68",
-  "files": 103,
+  "sha256": "b1584c7676f851c18248b8c0200a83bd4017314bc9e13421dfab20f6e3e38e35",
+  "files": 110,
   "format": "normalized-text+binary-v1",
-  "note": "已完成样张默认屏外出帧复核：正常组件与千条笔记检查见 logs/testing/1796086684942-2316712c/result.json，细节见 logs/testing/gallery-quiet-final.json；窗口与两块显示器均不相交、不接受焦点，平均rAF为17ms；纸宽随动故障在屏外被拦截，见 logs/testing/gallery-quiet-width-fault.json。真实应用双卡和转场仍由独立shell-regression覆盖，未改变其产品判据。"
+  "note": "组件样张通过 logs/testing/1796720455589-68319b65/result.json；真实 AppShell 纸宽、窗口适配、设置保存与热更新、系统明暗及侧栏同步、正文中间色、PDF 一秒淡出与用户取消通过 logs/testing/1796720858419-6d7226ab/result.json，已人工查看阅读画面。瞬切故障注入被中间色断言拦截，见 logs/testing/1796720778408-409bc248/result.json。补齐新增设置和外观状态依赖；样张几何判据不变，未以展示页冒充真实引擎验收。"
 }
