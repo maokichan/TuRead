@@ -19,7 +19,7 @@ export function ReaderStatusBanner(): React.JSX.Element | null {
     const text = item.current
     const measure = (): void => {
       root.style.setProperty('--reader-status-min', `${root.clientWidth}px`)
-      root.style.setProperty('--dur-reading-banner', `${Math.max(root.clientWidth, text.scrollWidth) / 22}s`)
+      root.style.setProperty('--dur-reading-banner', `${Math.max(root.clientWidth, text.scrollWidth) / 14}s`)
     }
     const observer = new ResizeObserver(measure)
     observer.observe(root)

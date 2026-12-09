@@ -720,20 +720,25 @@ textarea {
 }
 
 .reader-status-banner {
-  position: relative;
-  flex: 0 1 300px;
-  max-width: 300px;
+  position: absolute;
+  top: calc((var(--inset-top) - 28px) / 2);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-chrome);
+  width: min(300px, max(0px, calc(100vw - 2 * (var(--sidebar-w) + 232px))));
   --reader-status-edge: min(60px, 24%);
   min-width: 0;
   height: 28px;
-  margin-inline: 12px;
-  align-self: center;
   overflow: hidden;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 62%, transparent);
   font-size: 12.5px;
   line-height: 28px;
   -webkit-app-region: no-drag;
   mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.2) 8%, black var(--reader-status-edge), black calc(100% - var(--reader-status-edge)), rgb(0 0 0 / 0.2) 92%, transparent);
+}
+
+.reader-status-search {
+  width: clamp(120px, calc(50vw - var(--sidebar-w) - 262px), 240px);
 }
 
 .reader-status-banner__track {

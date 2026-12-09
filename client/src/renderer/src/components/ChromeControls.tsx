@@ -161,11 +161,11 @@ export function ChromeControls({
             placeholder={searchBinding?.placeholder ?? SCOPE_PLACEHOLDER[activeFeature] ?? '搜索…'}
             aria-label="全局搜索"
             disabled={!searchBinding}
-            className="h-7 w-[240px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-center text-[13px] text-[var(--text)] outline-none transition-colors duration-[var(--dur-hover)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:text-left disabled:opacity-[var(--disabled-opacity)]"
+            className={`h-7 w-[240px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-center text-[13px] text-[var(--text)] outline-none transition-colors duration-[var(--dur-hover)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:text-left disabled:opacity-[var(--disabled-opacity)] ${activeFeature === 'reader' ? 'reader-status-search' : ''}`}
           />
         </div>
-        {activeFeature === 'reader' && <ReaderStatusBanner />}
       </div>
+      {activeFeature === 'reader' && <ReaderStatusBanner />}
 
       {/* 右上：窗口控制键（同属逻辑顶条带，挂拖拽身份；按钮本身 no-drag）。
           全屏键在最小化左侧（用户定）：切换 = winSetFullScreen(!当前)，与 F11 意图同一 IPC 面；
