@@ -16,7 +16,7 @@
   "exit": "被保留同等故障检测能力的检查替代时"
 }
 */
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
@@ -28,7 +28,7 @@ import { runRequested } from '../scripts/testRun.mjs'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const declaration = (patch = {}) => ({ id: 'test.one', kind: 'regression', target: ['src/item.mjs'], proves: '验证输入输出规则', excludes: '不验证真实绘制', lifecycle: 'permanent', trigger: 'related', runner: 'unit', review: '规则变化时', exit: '对象退役时', ...patch })
 const header = (data) => ['/* ', '@test-asset\n', JSON.stringify(data), '\n*/\n'].join('')
-const configuration = () => ({ version: 1, discovery: { programRoots: ['tests'], exclude: [] }, runners: { unit: { command: ['node', '--test', 'tests/check.test.mjs'], cwd: '.', timeoutMs: 1000, protocol: 'node', outcome: 'assertion' } }, quick: ['unit'], support: [], nonTests: [], tasks: {} })
+const configuration = () => ({ version: 1, discovery: { programRoots: ['tests'], exclude: [] }, runners: { unit: { command: ['node', 'node_modules/vitest/vitest.mjs', 'run'], cwd: '.', timeoutMs: 1000, protocol: 'vitest', outcome: 'assertion' } }, quick: ['unit'], support: [], nonTests: [], tasks: {} })
 function fixture(config = configuration(), additions = {}) {
   const values = new Map(Object.entries({ 'ops/testing.json': JSON.stringify(config), 'tests/check.test.mjs': header(declaration()), 'src/item.mjs': 'export const value = 1\n', ...additions }))
   return { files: new Set(values.keys()), read: (path) => { if (!values.has(path)) throw new Error('missing'); return Buffer.isBuffer(values.get(path)) ? values.get(path).toString('utf8') : values.get(path) }, readBytes: (path) => Buffer.from(values.get(path)), has: (path) => values.has(path) || [...values.keys()].some((file) => file.startsWith(`${path}/`)) }
@@ -42,6 +42,12 @@ test('受限运行器只能按需诊断，固定命令不得预填人工许可',
   delete config.runners.unit.access
   config.runners.unit.command.push('--visual-approval', 'pre-authorized')
   assert(check(config).errors.some((error) => error.includes('预填')))
+})
+
+test('已退役的 Node TAP 协议不能继续进入调度', () => {
+  const config = configuration()
+  config.runners.unit.protocol = 'node'
+  assert(check(config).errors.some((error) => error.includes('protocol 无效')))
 })
 
 test('有效声明可被列出，缺声明与无资产扫描被拒绝', () => {

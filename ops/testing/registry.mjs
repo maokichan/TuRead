@@ -104,8 +104,8 @@ export function inspect(view, { reviews = true } = {}) {
     if (runner.access !== undefined && !['human-visual', 'blocked'].includes(runner.access)) errors.push(`${id}: access 无效`)
     if (runner.access && (runner.outcome !== 'diagnostic' || [...(config.quick ?? []), ...(config.hookRunners ?? [])].includes(id))) errors.push(`${id}: 受限入口只能是按需诊断，不能进入快速集合或提交调度`)
     if (runner.command.includes('--visual-approval')) errors.push(`${id}: 禁止在固定命令中预填人工视觉许可`)
-    if (!['exit', 'vitest', 'go', 'probe', 'probe-json', 'node'].includes(runner.protocol)) errors.push(`${id}: protocol 无效`)
-    if (['vitest', 'go', 'node'].includes(runner.protocol) && runner.outcome !== 'assertion') errors.push(`${id}: 用例协议只能声明 assertion，诊断完成另用 exit/probe`)
+    if (!['exit', 'vitest', 'go', 'probe', 'probe-json'].includes(runner.protocol)) errors.push(`${id}: protocol 无效`)
+    if (['vitest', 'go'].includes(runner.protocol) && runner.outcome !== 'assertion') errors.push(`${id}: 用例协议只能声明 assertion，诊断完成另用 exit/probe`)
     if (!Number.isInteger(runner.timeoutMs) || runner.timeoutMs < 100 || runner.timeoutMs > 900000) errors.push(`${id}: timeoutMs 不在有效范围`)
     for (const arg of runner.command) {
       if (arg.startsWith('-') || !/[/\\]|\.(?:mjs|cjs|js|ts|json|html)$/.test(arg) || arg === './...') continue

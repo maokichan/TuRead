@@ -42,7 +42,7 @@ node ops/scripts/testRun.mjs <runner-id> [参数…]
 ### 环境事实
 
 探针和夹具使用独立、可写且可清理的用户数据目录，不复用真实书库或入库服务器数据库。夹具只清理自身创建的文件；驻留型同样必须给出停留预算并清理进程。
-Electron 子进程或命名管道在受限环境可能被拒绝，按环境错误记录，不扩大解释为业务失败。原生数据库模块按 Electron ABI 构建时，相应夹具须在 Electron 中运行；纯规则仍由 Node 单元检查负责。客户端单元测试的 [配置](../client/vitest.config.ts) 只发现源码旁的 TypeScript 用例；脚本侧 Node 检查独立调度。测试与运行时别名须解析到同一实现，不能靠放宽生产类型配置取得测试通过。
+Electron 子进程或命名管道在受限环境可能被拒绝，按环境错误记录，不扩大解释为业务失败。原生数据库模块按 Electron ABI 构建时，相应夹具须在 Electron 中运行；纯规则在 Node 环境下由 Vitest 执行。[测试配置](../client/vitest.config.ts) 的 `client` 项目发现源码旁 TypeScript 用例，`governance` 项目发现运维及日志会话的 JavaScript 用例；二者共用现有 Vitest、别名和 JSON 报告，不再使用 Node 原生测试运行器。测试与运行时别名须解析到同一实现，不能靠放宽生产类型配置取得测试通过。
 房间探针使用隔离服务器数据及独立成员身份，协议归服务器文档；不在源码注释内维护另一套启动配方或协议正文。
 
 ## 声明与归属
@@ -50,6 +50,8 @@ Electron 子进程或命名管道在受限环境可能被拒绝，按环境错�
 测试就近维护，按行为或契约划分文件；共享启动器、夹具和日志辅助不承载各域断言。一个集成场景保护一个明确的组合不变量，不因运行环境相同就不断追加无关用例。管理配置可调度多个独立文件，不能用统一入口掩盖实际范围。
 
 独立程序或边界一致的用例组，在开头块注释内放置 `@test-asset` 后跟 JSON 对象；PowerShell 使用其块注释语法。每条断言无需重复声明。
+
+声明块属于机器协议，豁免普通注释长度和占比门禁，仍接受本页的结构与归属检查；测试中的普通说明注释遵循文档维护规则。
 
 | 字段 | 内容 |
 |---|---|
@@ -78,7 +80,9 @@ Electron 子进程或命名管道在受限环境可能被拒绝，按环境错�
 配置的 `runners` 以 ID 为键，每项必有非空参数数组 `command`、相对目录 `cwd`（可为 `.`）、整数 `timeoutMs`（100~900000）、`outcome` 和 `protocol`。
 `access: human-visual` 只允许人工许可的诊断，`access: blocked` 禁止执行等待迁移的旧入口；两者均不得进入快速集合或提交调度。
 
-`outcome` 为 `assertion` 或 `diagnostic`。`protocol` 可为 `vitest`、`go`、`node`（三者限断言）、`probe-json`、`probe` 或 `exit`；分别使用框架结果、探针结果或明确的退出码协议。
+`outcome` 为 `assertion` 或 `diagnostic`。`protocol` 可为 `vitest`、`go`（两者限断言）、`probe-json`、`probe` 或 `exit`；分别使用框架结果、探针结果或明确的退出码协议。Node TAP 协议已退出，未知协议不得回落为退出码通过。
+
+仓库根通过 [执行器](../ops/scripts/testRun.mjs) 的 `client-unit` 或 `governance-unit` 分别运行两个 Vitest 项目；运行器后可附文件过滤及 `-t <名称>`。`quick` 仍执行两组与类型检查，客户端目录内 `npm test` 运行全部 Vitest 项目。JavaScript 保留有效的 Node 断言库；真实 Electron 探针和 Go 程序继续在各自运行环境执行，不因统一用例框架而改成普通 Node 测试。
 
 `quick` 指定稳定快速运行器，`hookRunners` 对应实际提交门控。声明 `trigger: commit` 的运行器必须属于其中之一；声明本身不会自动建立调度。
 

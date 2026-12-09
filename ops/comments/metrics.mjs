@@ -103,7 +103,10 @@ function htmlRanges(text) {
 }
 
 function category(body) {
-  if (body.includes('@test-asset')) return 'declaration'
+  const declaration = /^\s*@test-asset\s+(\{[\s\S]*\})\s*$/.exec(body)
+  if (declaration) {
+    try { JSON.parse(declaration[1]); return 'declaration' } catch {}
+  }
   if (/@license|@preserve|SPDX-License-Identifier|copyright/i.test(body)) return 'license'
   if (/^\s*(?:@ts-|eslint|istanbul|c8\s+ignore|go:|#(?:region|endregion)|[#@]\s*sourceMappingURL)/.test(body)) return 'directive'
   return 'explanation'
@@ -121,6 +124,7 @@ export function measureComments(path, text) {
     return low + 1
   }
   const allLines = new Set()
+  const enforcedLines = new Set()
   const perLine = new Map()
   const groups = Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: new Set(), characters: 0 }]))
   const blocks = ranges.map(({ start, end }) => {
@@ -136,7 +140,10 @@ export function measureComments(path, text) {
     const from = lineAt(start), to = lineAt(Math.max(start, end - 1))
     const group = groups[kind]
     group.blocks++; group.characters += characters
-    for (let line = from; line <= to; line++) { allLines.add(line); group.lines.add(line) }
+    for (let line = from; line <= to; line++) {
+      allLines.add(line); group.lines.add(line)
+      if (kind !== 'declaration') enforcedLines.add(line)
+    }
     parts.forEach((part, index) => {
       const line = from + index
       const characters = [...part.replace(/\s/gu, '')].length
@@ -152,15 +159,29 @@ export function measureComments(path, text) {
   const characters = blocks.reduce((sum, block) => sum + block.characters, 0)
   const lineCharacters = [...perLine.values()].sort((a, b) => a.line - b.line)
   const maxLineCharacters = lineCharacters.reduce((max, row) => Math.max(max, row.characters), 0)
-  return { path, sourceLines, commentLines: allLines.size, characters, maxLineCharacters, lineCharacters, ratio: sourceLines ? allLines.size / sourceLines : 0, categories, blocks }
+  let withoutDeclarations = text
+  for (const [index, range] of ranges.entries()) {
+    if (blocks[index].category !== 'declaration') continue
+    withoutDeclarations = withoutDeclarations.slice(0, range.start) + text.slice(range.start, range.end).replace(/[^\r\n]/g, ' ') + withoutDeclarations.slice(range.end)
+  }
+  const declarationOnlyLines = [...groups.declaration.lines].filter((line) => !enforcedLines.has(line) && !withoutDeclarations.slice(lineStarts[line - 1], lineStarts[line]).trim()).length
+  const enforced = {
+    sourceLines: sourceLines - declarationOnlyLines,
+    commentLines: enforcedLines.size,
+    characters: characters - categories.declaration.characters,
+    maxLineCharacters: lineCharacters.reduce((max, row) => Math.max(max, row.characters - (row.categories.declaration ?? 0)), 0)
+  }
+  enforced.ratio = enforced.sourceLines ? enforced.commentLines / enforced.sourceLines : 0
+  return { path, sourceLines, commentLines: allLines.size, characters, maxLineCharacters, lineCharacters, ratio: sourceLines ? allLines.size / sourceLines : 0, categories, blocks, enforced }
 }
 
 export function commentLineViolations(row) {
-  return row.lineCharacters.filter((line) => line.characters > COMMENT_LINE_CHARACTER_LIMIT)
+  return row.lineCharacters.map((line) => ({ ...line, characters: line.characters - (line.categories.declaration ?? 0) })).filter((line) => line.characters > COMMENT_LINE_CHARACTER_LIMIT)
 }
 
 export function commentRatioExceeded(totals) {
-  return totals.commentLines > totals.sourceLines * COMMENT_RATIO_LIMIT
+  const enforced = totals.enforced ?? totals
+  return enforced.commentLines > enforced.sourceLines * COMMENT_RATIO_LIMIT
 }
 
 export function collectCommentReport(root) {
@@ -175,9 +196,12 @@ export function collectCommentReport(root) {
   const totals = rows.reduce((total, row) => {
     for (const key of ['sourceLines', 'commentLines', 'characters']) total[key] += row[key]
     total.maxLineCharacters = Math.max(total.maxLineCharacters, row.maxLineCharacters)
+    for (const key of ['sourceLines', 'commentLines', 'characters']) total.enforced[key] += row.enforced[key]
+    total.enforced.maxLineCharacters = Math.max(total.enforced.maxLineCharacters, row.enforced.maxLineCharacters)
     for (const [key, value] of Object.entries(row.categories)) for (const metric of ['blocks', 'lines', 'characters']) total.categories[key][metric] += value[metric]
     return total
-  }, { sourceLines: 0, commentLines: 0, characters: 0, maxLineCharacters: 0, categories: Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: 0, characters: 0 }])) })
+  }, { sourceLines: 0, commentLines: 0, characters: 0, maxLineCharacters: 0, enforced: { sourceLines: 0, commentLines: 0, characters: 0, maxLineCharacters: 0 }, categories: Object.fromEntries(['explanation', 'declaration', 'directive', 'license'].map((name) => [name, { blocks: 0, lines: 0, characters: 0 }])) })
   totals.ratio = totals.sourceLines ? totals.commentLines / totals.sourceLines : 0
-  return { scope: { extensions: SOURCE_EXTENSIONS.source, excludedPrefixes: EXCLUDED_PREFIXES, trackedFilesOnly: true, counts: { measured: rows.length, excluded: excluded.length } }, limits: { maxLineCharacters: COMMENT_LINE_CHARACTER_LIMIT, maxRatio: COMMENT_RATIO_LIMIT }, totals, errors, rows }
+  totals.enforced.ratio = totals.enforced.sourceLines ? totals.enforced.commentLines / totals.enforced.sourceLines : 0
+  return { scope: { extensions: SOURCE_EXTENSIONS.source, excludedPrefixes: EXCLUDED_PREFIXES, trackedFilesOnly: true, counts: { measured: rows.length, excluded: excluded.length } }, limits: { maxLineCharacters: COMMENT_LINE_CHARACTER_LIMIT, maxRatio: COMMENT_RATIO_LIMIT, exemptCategories: ['declaration'] }, totals, errors, rows }
 }

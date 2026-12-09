@@ -30,9 +30,10 @@ else {
   console.log(`  最长单行注释：${totals.maxLineCharacters} 字符（观测值，不是限额）`)
   console.log(`  单行上限：${report.limits.maxLineCharacters} 字符；累计字数不设上限。`)
   console.log(`  全仓注释行占比上限：${report.limits.maxRatio * 100}%。`)
+  console.log(`  门控口径（豁免测试声明）：${totals.enforced.commentLines} / ${totals.enforced.sourceLines} 行，占比 ${(totals.enforced.ratio * 100).toFixed(2)}%；最长单行 ${totals.enforced.maxLineCharacters} 字符。`)
   console.log('说明性注释字符数前十（只是审查线索）：')
   for (const row of rows.sort((a, b) => b.categories.explanation.characters - a.categories.explanation.characters).slice(0, 10)) console.log(`  ${row.path}: ${row.categories.explanation.lines} 行 / ${row.categories.explanation.characters} 字符`)
   for (const error of errors) console.error(`未统计 ${error.path}: ${error.message}`)
-  console.log('口径：仅 Git 跟踪源码；排除范围及完整明细用 --json 查看。字符数去定界符、行首装饰及空白；不作注释质量裁决。')
+  console.log('口径：仅 Git 跟踪源码；测试声明独立保留统计、豁免长度及占比，声明独占行从门控分母排除。完整明细用 --json 查看；不作注释质量裁决。')
 }
 if (errors.length) process.exitCode = 2

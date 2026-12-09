@@ -12,15 +12,6 @@ export function assess(runner, execution, report) {
     if (counts.skipped >= counts.tests) return { ...counts, status: 'skipped', detail: '全部用例未执行' }
     return { ...counts, status: 'passed' }
   }
-  if (runner.protocol === 'node') {
-    const tests = Number(text.match(/^# tests (\d+)$/m)?.[1] ?? 0)
-    const skipped = Number(text.match(/^# skipped (\d+)$/m)?.[1] ?? 0) + Number(text.match(/^# todo (\d+)$/m)?.[1] ?? 0)
-    const passed = Number(text.match(/^# pass (\d+)$/m)?.[1] ?? 0), failed = Number(text.match(/^# fail (\d+)$/m)?.[1] ?? 0), cancelled = Number(text.match(/^# cancelled (\d+)$/m)?.[1] ?? 0)
-    if (execution.code !== 0 || failed) return { ...base, tests, skipped, status: 'failed' }
-    if (!tests) return { ...base, tests, status: 'environment-error', detail: '缺少 Node TAP 用例计数' }
-    if (!/^# duration_ms [\d.]+$/m.test(text) || cancelled || passed + failed + cancelled + skipped !== tests) return { ...base, tests, skipped, status: 'environment-error', detail: 'Node TAP 缺少完整终止结果' }
-    return { ...base, tests, skipped, status: skipped >= tests ? 'skipped' : 'passed' }
-  }
   if (runner.protocol === 'go') {
     const events = text.split('\n').flatMap((line) => { try { return [JSON.parse(line)] } catch { return [] } })
     const tests = events.filter((event) => event.Test && event.Action === 'run').length
@@ -53,6 +44,7 @@ export function assess(runner, execution, report) {
     if (!markers.includes('OK')) return { ...base, status: 'environment-error', detail: '没有终止标记，拒绝仅按退出 0 通过' }
     return { ...base, status: runner.outcome === 'diagnostic' ? 'diagnostic-complete' : 'passed' }
   }
+  if (runner.protocol !== 'exit') return { ...base, status: 'environment-error', detail: `不支持的结果协议 ${runner.protocol}` }
   if (execution.code !== 0) return { ...base, status: execution.code === 2 ? 'environment-error' : 'failed', detail: `退出码 ${execution.code}` }
   return { ...base, status: runner.outcome === 'diagnostic' ? 'diagnostic-complete' : 'passed', detail: runner.outcome === 'assertion' ? '此入口按退出码判定（如静态编译）；不代表发现或执行了业务用例' : '诊断进程完成，不作业务通过声明' }
 }

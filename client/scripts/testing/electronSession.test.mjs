@@ -14,7 +14,7 @@
   "exit": "被保留同等故障检测能力的检查替代时"
 }
 */
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'

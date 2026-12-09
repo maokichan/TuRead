@@ -3,6 +3,7 @@
 Status: implemented
 
 DOM／截图驱动的验收职责已被 [探针日志验收决定](2026-12-08-probe-log-acceptance.md) 取代；资产登记与治理决定保留。
+JS／TS 多运行器与 Node TAP 结果协议由 [Vitest 收敛决定](2026-12-08-testing-scenarios-and-framework-reuse.md) 取代；真实 Electron 和 Go 的运行边界保留。
 
 ## Problem
 

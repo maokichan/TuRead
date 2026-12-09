@@ -14,7 +14,7 @@
   "exit": "被保留同等故障检测能力的检查替代时"
 }
 */
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { assess } from './outcomes.mjs'
 
@@ -26,17 +26,17 @@ test('结果协议拒绝零用例、全跳过、丢失报告和诊断冒充通�
   assert.equal(assess(runner, execution, report({ numPassedTests: 0, numPendingTests: 2 })).status, 'skipped')
   assert.equal(assess(runner, execution, report({})).status, 'passed')
   assert.equal(assess(runner, execution, report({ numPassedTests: 1 })).status, 'environment-error')
+  assert.equal(assess(runner, { ...execution, code: 1 }, report({})).status, 'failed')
+  assert.equal(assess(runner, execution, report({ numPassedTests: 1, numFailedTests: 1, success: false })).status, 'failed')
+  assert.equal(assess(runner, { ...execution, timedOut: true }, report({})).status, 'environment-error')
   assert.equal(assess({ protocol: 'go' }, execution).status, 'environment-error')
   assert.equal(assess({ protocol: 'node' }, execution).status, 'environment-error')
   assert.equal(assess({ protocol: 'exit', outcome: 'diagnostic' }, execution).status, 'diagnostic-complete')
 })
 
-test('Node 与 Go 计数不能代替完整终止事件', () => {
-  const tap = '# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1.2\n'
-  assert.equal(assess({ protocol: 'node' }, { code: 0, stdout: tap }).status, 'passed')
-  assert.equal(assess({ protocol: 'node' }, { code: 0, stdout: '# tests 1\n' }).status, 'environment-error')
-  assert.equal(assess({ protocol: 'node' }, { code: 0, stdout: tap.replace('# pass 1', '# pass 0').replace('# skipped 0', '# skipped 1') }).status, 'skipped')
-  assert.equal(assess({ protocol: 'node' }, { code: 0, stdout: tap.replace('# pass 1', '# pass 0').replace('# fail 0', '# fail 1') }).status, 'failed')
+test('未知协议不能回落为退出码通过，Go 计数不能代替完整终止事件', () => {
+  assert.equal(assess({ protocol: 'node' }, { code: 0, stdout: '# tests 1\n# pass 1\n' }).status, 'environment-error')
+  assert.equal(assess({ protocol: 'unknown' }, { code: 0 }).status, 'environment-error')
   const events = [{ Package: 'p', Test: 'TestOne', Action: 'run' }, { Package: 'p', Test: 'TestOne', Action: 'pass' }, { Package: 'p', Action: 'pass' }]
   const go = (values) => assess({ protocol: 'go' }, { code: 0, stdout: values.map((item) => JSON.stringify(item)).join('\n') }).status
   assert.equal(go(events), 'passed')

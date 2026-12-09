@@ -26,7 +26,9 @@
       "command": [
         "node",
         "node_modules/vitest/vitest.mjs",
-        "run"
+        "run",
+        "--project",
+        "client"
       ],
       "cwd": "client",
       "timeoutMs": 120000,
@@ -46,18 +48,15 @@
     "governance-unit": {
       "command": [
         "node",
-        "--test",
-        "--test-reporter=tap",
-        "ops/testing/registry.test.mjs",
-        "ops/testing/outcomes.test.mjs",
-        "ops/testing/access.test.mjs",
-        "ops/comments/metrics.test.mjs",
-        "client/scripts/testing/electronSession.test.mjs"
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--project",
+        "governance"
       ],
-      "cwd": ".",
+      "cwd": "client",
       "timeoutMs": 120000,
       "outcome": "assertion",
-      "protocol": "node"
+      "protocol": "vitest"
     },
     "server-unit": {
       "command": [

@@ -14,7 +14,7 @@
   "exit": "被保留同等故障检测能力的检查替代时"
 }
 */
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { measureComments, commentLineViolations, commentRatioExceeded } from './metrics.mjs'
 
@@ -80,4 +80,38 @@ test('全仓注释行占比 10% 允许，超过 10% 拒绝', () => {
   assert.equal(commentRatioExceeded({ sourceLines: 100, commentLines: 10 }), false)
   assert.equal(commentRatioExceeded({ sourceLines: 100, commentLines: 11 }), true)
   assert.equal(commentRatioExceeded({ sourceLines: 1000, commentLines: 100, characters: 30000 }), false)
+})
+
+test('测试资产声明豁免长度和占比，不能用声明行稀释普通注释', () => {
+  const declaration = '/* @test-asset\n' + JSON.stringify({ proves: '字'.repeat(400) }) + '\n*/\n'
+  const result = measureComments('fixture.ts', declaration + 'const n = 1\n')
+  assert.equal(result.categories.declaration.lines, 3)
+  assert.equal(result.maxLineCharacters > 300, true)
+  assert.equal(commentLineViolations(result).length, 0)
+  assert.equal(result.enforced.sourceLines, 1)
+  assert.equal(result.enforced.commentLines, 0)
+  assert.equal(commentRatioExceeded(result), false)
+  const ordinary = measureComments('fixture.ts', declaration + '// 原因\nconst n = 1\n')
+  assert.equal(ordinary.enforced.sourceLines, 2)
+  assert.equal(ordinary.enforced.commentLines, 1)
+  assert.equal(commentRatioExceeded(ordinary), true)
+})
+
+test('同行声明与普通注释分别计量，同行代码仍计入分母', () => {
+  const text = '/* @test-asset ' + JSON.stringify({ proves: '字'.repeat(400) }) + ' */'
+  const result = measureComments('fixture.ts', text + ' const n = 1; // 原因\n')
+  assert.equal(result.enforced.sourceLines, 1)
+  assert.equal(result.enforced.commentLines, 1)
+  assert.equal(result.enforced.characters, 2)
+  assert.equal(commentLineViolations(result).length, 0)
+  const long = measureComments('fixture.ts', text + ' // ' + '字'.repeat(301))
+  assert.equal(commentLineViolations(long)[0].characters, 301)
+})
+
+test('提及声明标记或无效 JSON 不会获得声明豁免', () => {
+  for (const body of ['说明 @test-asset {}', '@test-asset invalid']) {
+    const result = measureComments('fixture.ts', '/* ' + body + ' */')
+    assert.equal(result.categories.declaration.blocks, 0)
+    assert.equal(result.enforced.commentLines, 1)
+  }
 })
