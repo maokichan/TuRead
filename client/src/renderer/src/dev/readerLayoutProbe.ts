@@ -25,6 +25,9 @@ export function runReaderLayoutProbe(container: ServiceContainer, host: FeatureH
       console.log(`[reader-layout] key=${value} focus=${document.activeElement?.tagName}`)
       ;(document.activeElement ?? window).dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }))
     }
+    const release = (value: string): void => {
+      ;(document.activeElement ?? window).dispatchEvent(new KeyboardEvent('keyup', { key: value, bubbles: true }))
+    }
     const click = (label: string, field?: string): void => {
       const button = Array.from(document.querySelectorAll<HTMLButtonElement>('.reader-controls button')).find((item) => item.textContent?.trim() === label && (!field || item.closest('section')?.textContent?.trim().startsWith(field)))
       if (!button) throw new Error(`找不到参数按钮：${label}`)
@@ -53,7 +56,7 @@ export function runReaderLayoutProbe(container: ServiceContainer, host: FeatureH
       frame = requestAnimationFrame(sample)
     }
     try {
-      console.log('[reader-layout] 预算：最多 20 次按钮／键盘动作；单步 12s，总计 90s；终态退出，不截图')
+      console.log('[reader-layout] 预算：最多 24 次按钮／键盘动作；单步 12s，总计 90s；终态退出，不截图')
       const path = window.turead.devBook
       if (!path) throw new Error('需要隔离样书')
       const format = extToFormat(path)
@@ -82,9 +85,13 @@ export function runReaderLayoutProbe(container: ServiceContainer, host: FeatureH
       const first = document.activeElement
       key('ArrowDown')
       require(document.activeElement !== first, '方向键应移动目录焦点')
-      key('Escape')
+      release('F6')
       await until(() => document.activeElement === stage && !section.dataset.tocForced, '返回正文焦点与宽度')
       require(Math.abs(stage.getBoundingClientRect().width - originalWidth) <= 2, '退出目录应恢复原宽度')
+      key('t')
+      await until(() => Boolean(section.dataset.tocForced), '按住 t 临时呼出')
+      window.dispatchEvent(new Event('blur'))
+      await until(() => !section.dataset.tocForced && !document.querySelector('.toc-row'), '失焦立即结束目录暂态')
       key('p')
       await until(() => Boolean(document.querySelector('.reader-controls button')), '再次呼出参数')
       click(format === 'PDF' ? '整頁' : '標準', '紙寬')
@@ -101,6 +108,16 @@ export function runReaderLayoutProbe(container: ServiceContainer, host: FeatureH
         const settle = async (): Promise<void> => {
           await new Promise((resolve) => setTimeout(resolve, 800))
           await until(() => !section.dataset.readerOpening && canvasWidth() > 0, 'PDF 实际画布落定')
+        }
+        const slider = document.querySelector<HTMLElement>('[role="slider"][aria-label="紙寬"]')
+        require(slider, '纸宽档位应提供键盘滑动条语义')
+        const pageBeforeKeys = container.render.getPosition().chapterDocIndex
+        slider!.focus()
+        for (const [action, expected] of [['Home', '0'], ['ArrowRight', '1'], ['ArrowLeft', '0'], ['End', '2']]) {
+          key(action)
+          await settle()
+          require(slider!.getAttribute('aria-valuenow') === expected, `纸宽按键 ${action} 应选择档位 ${expected}`)
+          require(container.render.getPosition().chapterDocIndex === pageBeforeKeys, '档位方向键不能泄漏成正文翻页')
         }
         for (const mode of ['單頁', '雙頁']) {
           click(mode)

@@ -964,7 +964,6 @@ function RailDemo({
           </div>
           <ReaderRail
             tocOpen={tocOpen}
-            onTocToggle={() => setTocOpen((v) => !v)}
             tocRows={TOC}
             onTocJump={noop}
             controlsOpen={ctlOpen}

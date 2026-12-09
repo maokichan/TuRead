@@ -26,19 +26,28 @@ import {
   type IntentId
 } from '@core/domain/input'
 import { bridgeIframeDocuments } from './iframeBridge'
+import { createHeldKeys } from './heldKeys'
 
 export type IntentHandlers = Partial<Record<IntentId, () => void>>
 
 export function useKeyIntents(
   scope: FeatureScope,
   handlers: IntentHandlers,
-  enabled = true
+  enabled = true,
+  releases: IntentHandlers = {}
 ): void {
   const ref = useRef(handlers)
   ref.current = handlers
+  const releasesRef = useRef(releases)
+  releasesRef.current = releases
 
   useEffect(() => {
     if (!enabled) return
+    const held = createHeldKeys((intent) => releasesRef.current[intent]?.())
+    const physicalKey = (event: KeyboardEvent): string => event.code || event.key.toLowerCase()
+    const onUp = (event: KeyboardEvent): void => held.lift(physicalKey(event))
+    const clearHeld = (): void => held.clear()
+    const onVisibility = (): void => { if (document.hidden) clearHeld() }
     const onKey = (e: KeyboardEvent): void => {
       // 输入类目标让位：表单/搜索框里**无修饰键**的按键与 Esc 不触发意图
       // （Esc 清空等元素级语义自管）。⚠ 组合键（ctrl/alt/shift）放行 —— 组合键不产出文本，
@@ -54,17 +63,26 @@ export function useKeyIntents(
       const handler = ref.current[intent]
       if (handler) {
         e.preventDefault()
+        if (releasesRef.current[intent] && (e.repeat || !held.press(physicalKey(e), intent))) return
         handler()
       }
     }
     window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onUp, true)
+    window.addEventListener('blur', clearHeld)
+    document.addEventListener('visibilitychange', onVisibility)
     const offBridge = bridgeIframeDocuments((doc) => {
       doc.addEventListener('keydown', onKey)
-      return () => doc.removeEventListener('keydown', onKey)
+      doc.addEventListener('keyup', onUp, true)
+      return () => { doc.removeEventListener('keydown', onKey); doc.removeEventListener('keyup', onUp, true) }
     })
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onUp, true)
+      window.removeEventListener('blur', clearHeld)
+      document.removeEventListener('visibilitychange', onVisibility)
       offBridge()
+      clearHeld()
     }
   }, [scope, enabled])
 }

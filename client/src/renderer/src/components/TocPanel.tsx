@@ -13,6 +13,7 @@ interface TocPanelProps {
   activeChapter?: number
   focusRequest?: number
   onExit?: () => void
+  onFocusHandled?: () => void
 }
 
 /**
@@ -35,7 +36,8 @@ export function TocPanel({
   onJump,
   activeChapter = 0,
   focusRequest = 0,
-  onExit
+  onExit,
+  onFocusHandled
 }: TocPanelProps): React.JSX.Element {
   const rowsRef = useRef<HTMLDivElement | null>(null)
   /** 根层引用：显影因子的绘制范围（mousemove 也挂在根层） */
@@ -48,6 +50,7 @@ export function TocPanel({
     const active = activeTocIndex(rows, activeChapter)
     const row = rootRef.current?.querySelectorAll<HTMLButtonElement>('button')[Math.max(0, active)]
     ;(row && !row.disabled ? row : buttons?.[0] ?? rootRef.current)?.focus({ preventScroll: true })
+    onFocusHandled?.()
   }, [focusRequest])
 
   /**
@@ -84,7 +87,7 @@ export function TocPanel({
       aria-label="目錄"
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' || event.key === 'F6') {
+        if (event.key === 'Escape') {
           event.preventDefault(); event.stopPropagation(); onExit?.(); return
         }
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

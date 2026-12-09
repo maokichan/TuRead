@@ -2,7 +2,8 @@ import { useRef } from 'react'
 import type { PdfBakeMode } from '@core/domain/types'
 import type { ReaderCapabilities } from '@core/domain/readerCapability'
 import type { PaperWidthMode } from '@core/domain/readerWidth'
-import { pdfWidthPosition } from '@core/domain/pdfWidth'
+import { pdfWidthPosition, snapPdfWidth } from '@core/domain/pdfWidth'
+import { WidthStops } from './WidthStops'
 import { paintVeil as paintVeilImpl } from './veil'
 
 /**
@@ -137,13 +138,6 @@ function Row<T>({ label, options, value, onPick }: {
   )
 }
 
-/**
- * 连续数值行（委托 R1）：步进按钮 + **精确输入**（数字框）+ 单位。
- * 输入越界即钳到范围（blur/Enter 提交时）；空/乱输入 = 还原当前值。
- * ⚠ 输入框是**非受控**（defaultValue + key=value）：受控模型会在任何无关重渲染时
- * 把进行中的键入打回 prop 值；key 让外部改值（适宽/适页快捷）可靠同步进输入框。
- * 视觉同 Row 语汇（无边框文字按钮；输入框透明底、accent 光标）。
- */
 interface ReaderControlsProps {
   params: ReaderParams
   onChange: (patch: Partial<ReaderParams>) => void
@@ -189,34 +183,14 @@ export function ReaderControls({
     >
       <div className="reader-controls__body">
         {capabilities.pdfZoom && (
-          <>
-            <Row
-              label="紙寬"
-              options={[
-                { value: 0, label: '整頁' },
-                { value: 0.5, label: '適中' },
-                { value: 1, label: '適寬' }
-              ]}
-              value={pdfWidthPosition(params.pdfWidth, params.pdfZoom, fitPageZoom ?? 100)}
-              onPick={(v) => {
-                if (v === 0) onFitPage()
-                else onChange({ pdfWidth: v })
-              }}
+          <section className="reader-controls__field reader-controls__field--width-stops">
+            <span className="reader-controls__label">紙寬</span>
+            <WidthStops
+              index={snapPdfWidth(pdfWidthPosition(params.pdfWidth, params.pdfZoom, fitPageZoom ?? 100)) * 2}
+              onPick={(index) => index === 0 ? onFitPage() : onChange({ pdfWidth: index / 2 })}
             />
-            <section className="reader-controls__field">
-              <input
-                className="reader-controls__width-range"
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                aria-label="紙寬：整頁至適寬"
-                aria-valuetext={params.pdfWidth === 0 ? '整頁' : params.pdfWidth === 1 ? '適寬' : '整頁與適寬之間'}
-                value={pdfWidthPosition(params.pdfWidth, params.pdfZoom, fitPageZoom ?? 100)}
-                onChange={(event) => onChange({ pdfWidth: Number(event.target.value) })}
-              />
-            </section>
-          </>
+            <span className="reader-controls__veil" aria-hidden="true" />
+          </section>
         )}
         {capabilities.paperWidth && (
           <Row

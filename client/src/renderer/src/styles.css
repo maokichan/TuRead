@@ -690,6 +690,9 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .reader-width-stops__thumb {
+    transition: none;
+  }
   .tag-cell__flyout {
     transform: none;
     transition: opacity var(--dur-hover) ease;
@@ -1336,34 +1339,18 @@ textarea {
    ⚠ 勿以任何形式复辟"线"语法——"挂载线家族/挂载线语汇"作为**直角族的名字**仍然有效
    （右键菜单/批注输入栏），但线本体不再存在。 */
 
-/* ── 内嵌目录的显影淡入 ─────────────────────────────────────────────────
-   包装层 .rail-hang 铺满阅读舞台（inset:0、自身不拾取事件），内部 .toc-list 保持
-   绝对定位坐标不变；开合 = **透明度显影**（低注意力件不做大动作）。
-   进 = --dur-panel 强 ease-out；收回更快 = data-closing --dur-hover，期间不拾取事件，
-   收完由 ReaderRail 卸载（closing 状态机在那边）。`@starting-style` = 首帧从"藏"开始
-   过渡（Chromium 123+ ✓）；不支持时无动画直接出现，优雅降级。 */
+  /* 目录包装层不拾取事件；按压期间挂载，松键立即恢复，不延迟卸载。 */
 .rail-hang {
   position: absolute;
   inset: 0;
   z-index: 15;
   pointer-events: none;
   opacity: 1;
-  transition: opacity var(--dur-panel) var(--ease-out);
+  transition: none;
 }
 
 .rail-hang > * {
   pointer-events: auto;
-}
-
-.rail-hang[data-closing] {
-  opacity: 0;
-  transition-duration: var(--dur-hover);
-}
-
-@starting-style {
-  .rail-hang:not([data-closing]) {
-    opacity: 0;
-  }
 }
 
 /* ── 右欄卡片页（批1.13 立；批1.18 定稿 = 两条准绳同时成立）────────────────────
@@ -1501,7 +1488,7 @@ textarea {
   /* **先收缩、再退让**（委托 R1，components-reader.md §空间优先级）：宽度 = 档位 ∩ 左侧留白
      （rail-hang 铺满阅读卡，纸列居中 → 左留白 = (卡宽 − 纸宽)/2）。纸加宽挤到留白时目录
      先连续收缩；留白小于收缩下限（160px，ReaderFeature 同值判退让）→ 整体收起
-     （Feature 经 tocOpen 卸载，等价 `t` 强隐藏、空间恢复自动展开）。
+       （Feature 根据实际留白卸载，空间恢复自动展开）。
      正文不再为目录永久预留宽度。⚠ max(0px,…) 防负宽（负值会让整条 width 声明失效回 auto，
      目录反而撑满——比退化到 0 更糟）。 */
   width: min(
@@ -1524,9 +1511,93 @@ textarea {
   left: calc(var(--toc-forced-w) + var(--rail-gap, 16px));
 }
 
-.reader-controls__width-range {
+.reader-width-stops {
+  position: relative;
   width: 100%;
-  accent-color: var(--accent);
+  height: 44px;
+  isolation: isolate;
+  touch-action: none;
+  outline: none;
+}
+
+.reader-width-stops__labels {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.reader-width-stops__label {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--text) 48%, transparent);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color var(--dur-hover) ease-out;
+}
+
+.reader-width-stops__label[data-highlighted] {
+  color: color-mix(in srgb, var(--text) 90%, transparent);
+}
+
+.reader-width-stops__rail {
+  position: absolute;
+  inset: 0 calc(100% / 6 - 12px);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.reader-width-stops__line {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.reader-width-stops__thumb {
+  position: absolute;
+  left: calc(12px + (100% - 24px) * var(--reader-stop-progress));
+  top: 50%;
+  width: 20px;
+  height: 38px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: ew-resize;
+  transition: left var(--dur-hover) var(--ease-out);
+}
+
+.reader-width-stops__thumb::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--text) 82%, transparent);
+}
+
+.reader-width-stops[data-dragging] .reader-width-stops__thumb,
+.reader-width-stops:focus-visible .reader-width-stops__thumb {
+  transition: none;
+}
+
+.reader-width-stops:not([data-pointer]):focus-visible .reader-width-stops__thumb::after {
+  outline: 1px solid var(--text);
+  outline-offset: 2px;
+}
+
+.reader-controls__field--width-stops:focus-within > .reader-controls__veil {
+  opacity: 0;
 }
 
 .reader-section[data-toc-forced] .rail-hang .toc-list {

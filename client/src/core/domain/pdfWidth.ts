@@ -13,6 +13,10 @@ export function pdfZoomAtPosition(position: number, pageZoom: number): number {
   return Math.round((pageZoom + (100 - pageZoom) * pdfWidthPosition(position)) * 1000) / 1000
 }
 
+export function snapPdfWidth(position: number): number {
+  return Math.round(pdfWidthPosition(position) * 2) / 2
+}
+
 export function pdfPagedRenderZoom(widthZoom: number, pageZoom: number | undefined): number {
   return pageZoom && pageZoom > 0 ? Math.max(100, widthZoom / pageZoom * 100) : 100
 }

@@ -17,6 +17,7 @@ import type { MutableRefObject } from 'react'
 import type { BookFormat, ReaderSettings } from '@core/domain/types'
 import { readerCapabilities } from '@core/domain/readerCapability'
 import { normalizePaperWidthMode, normalizePaperWidthPresets, paperWidthExpression, type PaperWidthPresets } from '@core/domain/readerWidth'
+import { snapPdfWidth } from '@core/domain/pdfWidth'
 import { subscribeReaderLayout } from '../readerLayout'
 import type { ServiceContainer } from '@core/container'
 import { DEFAULT_READER_PARAMS, type ReaderParams } from '../../components/ReaderControls'
@@ -109,7 +110,7 @@ export function useReaderParams(container: ServiceContainer): {
         pagePadX: cfg.pagePadX ?? DEFAULT_READER_PARAMS.pagePadX,
         paperWidth: normalizePaperWidthMode(cfg.paperWidth, cfg.readerWidth, cfg.fontSize ?? 17, cfg.pagePadX ?? 44),
         pdfZoom: cfg.pdfZoom ?? DEFAULT_READER_PARAMS.pdfZoom,
-        pdfWidth: cfg.pdfWidth,
+        pdfWidth: cfg.pdfWidth === undefined ? undefined : snapPdfWidth(cfg.pdfWidth),
         readerMode: cfg.readerMode ?? DEFAULT_READER_PARAMS.readerMode,
         pdfBakeMode: cfg.pdfBakeMode ?? DEFAULT_READER_PARAMS.pdfBakeMode
       }

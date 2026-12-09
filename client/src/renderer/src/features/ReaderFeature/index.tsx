@@ -23,7 +23,7 @@ import { useReadSessionRecorder } from './readSessionRecorder'
 import type { TocRow } from '../../components/TocPanel'
 import { ReaderRail, type CardPageKind } from '../../components/ReaderRail'
 import type { ReaderParams } from '../../components/ReaderControls'
-import { pdfPageFitZoom, pdfWidthPosition, pdfZoomAtPosition } from '@core/domain/pdfWidth'
+import { pdfPageFitZoom, pdfWidthPosition, pdfZoomAtPosition, snapPdfWidth } from '@core/domain/pdfWidth'
 import { readerNavBus } from '../readerNavBus'
 import { readerParamsBus } from '../readerParamsBus'
 import {
@@ -204,36 +204,32 @@ export function ReaderFeature({
   // Directory geometry follows the visible page edge, including the card-slot compensation.
   const sectionRef = useRef<HTMLElement | null>(null)
   const [tocYielded, setTocYielded] = useState(false)
-  /** 用户在退让态主动呼出目录（t）：退让只管自动收起，不没收用户的显式意图
-   *  （验收问题8：PDF 全宽时目录被彻底隐藏且 t 无法呼出 = 放大精读与目录导航不可兼得）。
-   *  空间恢复后强制态自动解除，回到常规开合语义。 */
+  // 按住 t / F6 临时呼出目录；松开恢复按压前的宽度、显示状态和焦点。
   const [tocForced, setTocForced] = useState(false)
-  const tocBeforeFocus = useRef(true)
+  const tocHold = useRef<{ open: boolean; forced: boolean; focus: HTMLElement | null } | null>(null)
   const [tocFocusRequest, setTocFocusRequest] = useState(0)
   const tocVisible = tocOpen && (!tocYielded || tocForced)
   const tocForcedVisible = tocVisible && tocForced
-  const toggleToc = useCallback((): void => {
-    if (tocVisible) {
-      setTocOpen(false)
-      setTocForced(false)
-    } else {
-      tocBeforeFocus.current = tocOpen
-      setTocOpen(true)
-      if (tocYielded) setTocForced(true)
-      setTocFocusRequest((value) => value + 1)
-    }
-  }, [tocVisible, tocYielded, tocOpen])
   const focusToc = (): void => {
-    if (!tocForced) tocBeforeFocus.current = tocOpen
+    if (tocHold.current) return
+    tocHold.current = { open: tocOpen, forced: tocForced, focus: document.activeElement instanceof HTMLElement ? document.activeElement : null }
     setTocOpen(true)
     if (tocYielded) setTocForced(true)
     setTocFocusRequest((value) => value + 1)
   }
   const leaveToc = (): void => {
-    if (tocForced) { setTocOpen(tocBeforeFocus.current); setTocForced(false) }
-    stageRef.current?.focus({ preventScroll: true })
+    const previous = tocHold.current
+    if (!previous) return
+    tocHold.current = null
+    setTocFocusRequest(0)
+    setTocOpen(previous.open)
+    setTocForced(previous.forced)
+    const target = previous.focus?.isConnected && previous.focus.offsetParent ? previous.focus : stageRef.current
+    target?.focus({ preventScroll: true })
   }
   useEffect(() => {
+    tocHold.current = null
+    setTocFocusRequest(0)
     setTocForced(false)
   }, [readerBookId])
   useEffect(() => {
@@ -271,7 +267,7 @@ export function ReaderFeature({
       const pageZoom = pdfPageFitZoom(viewportWidth, paper.clientHeight, aspect, readerMode === 'double')
       setFitPageZoom(pageZoom)
       const previous = paramsRef.current
-      const position = pdfWidthPosition(previous.pdfWidth, previous.pdfZoom, pageZoom)
+      const position = snapPdfWidth(pdfWidthPosition(previous.pdfWidth, previous.pdfZoom, pageZoom))
       const zoom = pdfZoomAtPosition(position, pageZoom)
       if (Math.abs(previous.pdfZoom - zoom) < 0.02 && previous.pdfWidth === position && Math.abs((previous.pdfPageZoom ?? 0) - pageZoom) < 0.02) return
       const next = { ...previous, pdfWidth: position, pdfZoom: zoom, pdfPageZoom: pageZoom }
@@ -653,7 +649,6 @@ export function ReaderFeature({
       'reader.spacePage': () => {
         if (readerMode !== 'scroll') void pageTurn('next')
       },
-      'reader.toggleToc': () => toggleToc(),
       'reader.focusToc': () => focusToc(),
       // `` ` `` = 右欄卡片页**总开关**：开 → 显示上次的页
       // （首次 = 參數面），关 → 收起；`p`/`c` 语义 = "呼出并切到该面"。
@@ -699,7 +694,8 @@ export function ReaderFeature({
       },
       'reader.composerCancel': () => setComposer(null)
     },
-    activeFeature === 'reader' && !!book
+    activeFeature === 'reader' && !!book,
+    { 'reader.focusToc': leaveToc }
   )
 
   // 鼠标侧键在阅读器内翻页。
@@ -834,9 +830,9 @@ export function ReaderFeature({
         <ReaderRail
           tocOpen={tocVisible}
           tocYielded={tocYielded}
-          onTocToggle={toggleToc}
           tocFocusRequest={tocFocusRequest}
           onTocExit={leaveToc}
+          onTocFocusHandled={() => setTocFocusRequest(0)}
           tocRows={toc}
           onTocJump={(r) => void jumpChapter(r)}
           notes={notes}

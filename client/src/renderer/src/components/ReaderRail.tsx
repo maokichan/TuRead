@@ -50,9 +50,9 @@ interface ReaderRailProps {
   tocOpen: boolean
   /** 目录已"退让"（正文占满、留白容不下收缩后的目录）：收起目录（空间恢复自动展开） */
   tocYielded?: boolean
-  onTocToggle: () => void
   tocFocusRequest?: number
   onTocExit?: () => void
+  onTocFocusHandled?: () => void
   tocRows: TocRow[]
   onTocJump: (row: TocRow) => void
   /** 右欄卡片页开合（单槽位；「卡」按钮 / `p` / `c` / 命令面板都能拨它） */
@@ -158,9 +158,9 @@ function RailPluginMount({ panel }: { panel: RailPluginPanel }): React.JSX.Eleme
 export function ReaderRail({
   tocOpen,
   tocYielded = false,
-  onTocToggle,
   tocFocusRequest,
   onTocExit,
+  onTocFocusHandled,
   tocRows,
   onTocJump,
   controlsOpen,
@@ -201,8 +201,7 @@ export function ReaderRail({
   const showChat = Boolean(chat) && rightPanel === 'chat'
   const activePlugin = visiblePluginPanels.find((p) => p.key === rightPanel)
 
-  // 开合状态机：左内嵌目录与右卡片页各自持"收回中"状态，收回播完才卸载
-  const leftHang = useHangingPanel(tocOpen)
+  // 右卡片页播完退场再卸载；目录随按压状态立即挂载或恢复。
   const rightCard = useHangingPanel(controlsOpen)
 
   return (
@@ -222,10 +221,10 @@ export function ReaderRail({
       {/* 左内嵌目录：目录**内嵌**在阅读卡内部左缘
           （压印字 + 字色按距离显影，几何归 styles.css .toc-list）。无目录索引的书也占位说明
           （"本书没有目录索引"要可见，不静默消失）。
-          .rail-hang = 收合包装层（显影淡入，收回播完才卸载） */}
-      {leftHang.mounted && (
-        <div className="rail-hang" data-closing={leftHang.closing || undefined} aria-hidden={leftHang.closing || undefined}>
-          <TocPanel rows={tocRows} onJump={onTocJump} activeChapter={activeChapter} focusRequest={tocFocusRequest} onExit={onTocExit} />
+          .rail-hang = 目录包装层，不延迟卸载 */}
+      {tocOpen && (
+        <div className="rail-hang">
+          <TocPanel rows={tocRows} onJump={onTocJump} activeChapter={activeChapter} focusRequest={tocFocusRequest} onExit={onTocExit} onFocusHandled={onTocFocusHandled} />
         </div>
       )}
 
