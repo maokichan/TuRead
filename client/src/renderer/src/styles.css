@@ -719,10 +719,69 @@ textarea {
   animation-play-state: paused;
 }
 
+.reader-status-banner {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-inline: 12px;
+  align-self: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 28px;
+  -webkit-app-region: no-drag;
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+}
+
+.reader-status-banner__track {
+  display: flex;
+  width: max-content;
+  animation: marquee-x var(--dur-reading-banner, 24s) linear infinite;
+}
+
+.reader-status-banner__item {
+  flex: none;
+  min-width: var(--reader-status-min, 0px);
+  padding-inline: 28px 52px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.reader-status-banner::before,
+.reader-status-banner::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 32px;
+  z-index: 1;
+  pointer-events: none;
+  backdrop-filter: blur(1.5px);
+}
+
+.reader-status-banner::before {
+  left: 0;
+  mask-image: linear-gradient(to right, black, transparent);
+}
+
+.reader-status-banner::after {
+  right: 0;
+  mask-image: linear-gradient(to left, black, transparent);
+}
+
+.reader-status-banner:hover .reader-status-banner__track,
+.reader-status-banner:focus .reader-status-banner__track {
+  animation-play-state: paused;
+}
+
+.reader-status-banner:focus-visible { outline: 1px solid var(--muted); }
+
 @media (prefers-reduced-motion: reduce) {
   .marquee-track {
     animation: none;
   }
+  .reader-status-banner__track { animation: none; }
+  .reader-status-banner__item + .reader-status-banner__item { display: none; }
 }
 
 /* ⚠ 批1.19：动效豁免的 RM 块**整体挪到文件末尾**（原位置在各基础规则之前 ——

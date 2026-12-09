@@ -6,7 +6,7 @@
  * **口径**：
  * - 累计范围 = 阅读态（阅读器激活且开着书）；
  * - **失焦暂停**：窗口 blur → 结段落笔，focus → 开新段；
- * - **边界落笔**（无心跳）：失焦 / 换书 / 关标签退阅读器 / 退 app（pagehide + beforeunload +
+ * - **边界落笔**（展示每秒刷新，不额外心跳写库）：失焦 / 换书 / 关标签退阅读器 / 退 app（pagehide + beforeunload +
  *   visibilitychange hidden 三重兜底）四处各记一笔；单段超 1h 强制结段（防悬挂）；
  * - **<10s 丢弃**：误开不算；
  * - 落笔 = append-only，幂等安全（StrictMode 双挂载多 flush 一次只是把同一段拆两行，总和不变）。
@@ -21,95 +21,63 @@
  */
 import { useEffect, useRef } from 'react'
 import type { ServiceContainer } from '@core/container'
+import { createReadingClock } from './readingClock'
 
-/** 最小计入时长（ms）：低于此的段不落库（误开书不算） */
-const MIN_SESSION_MS = 10_000
-/** 单段强制结段上限（ms）：边界事件长时间不来时，时长仍按小时级落库 */
 const MAX_SEGMENT_MS = 3_600_000
-
-/** 一段计费中的会话：edition 在开段时刻定格（flush 记开段时刻的账） */
-interface Segment {
-  editionId: string
-  start: number
-}
 
 export function useReadSessionRecorder(
   container: ServiceContainer,
   enabled: boolean,
-  editionId: string | null
+  editionId: string | null,
+  onTime?: (editionId: string, totalReadMs: number | null) => void
 ): void {
-  const segRef = useRef<Segment | null>(null)
-  const editionRef = useRef(editionId)
-  editionRef.current = editionId
-  const containerRef = useRef(container)
-  containerRef.current = container
-
-  /** 结段落笔：<10s 丢弃 */
-  const flush = (): void => {
-    const seg = segRef.current
-    segRef.current = null
-    if (!seg) return
-    const endedAt = Date.now()
-    const durationMs = endedAt - seg.start
-    if (durationMs < MIN_SESSION_MS) return
-    void containerRef.current.store.appendReadingSession({
-      editionId: seg.editionId,
-      startedAt: seg.start,
-      endedAt,
-      durationMs
-    })
-  }
-
-  /** 开新段（已在计则不动；单段超上限先结再开） */
-  const startSegment = (): void => {
-    if (!editionRef.current) return
-    const seg = segRef.current
-    if (seg && Date.now() - seg.start >= MAX_SEGMENT_MS) flush()
-    if (segRef.current === null) segRef.current = { editionId: editionRef.current, start: Date.now() }
-  }
+  const clock = useRef(createReadingClock()).current
+  const callback = useRef(onTime)
+  callback.current = onTime
 
   useEffect(() => {
-    if (enabled && editionId) {
-      // 换书边界：旧段结掉（记旧书的账），新书开新段
-      if (segRef.current && segRef.current.editionId !== editionId) flush()
-      startSegment()
-    } else {
-      flush()
+    if (!editionId || !enabled) return
+    let disposed = false
+    const publish = (): void => { if (!disposed) callback.current?.(editionId, clock.total(editionId, Date.now())) }
+    // 首次读累计投影在任何本地段写入前发出；返回旧书时复用本地累计，避免重复加账。
+    if (clock.track(editionId)) {
+      void container.store.getReadingState(editionId).then((state) => {
+        clock.setBaseline(editionId, state?.totalReadMs ?? 0)
+        publish()
+      }).catch((error) => console.error('[reading-clock] 读取累计时长失败', error))
     }
-
-    const onBlur = (): void => flush()
-    const onFocus = (): void => startSegment()
-    const onHidden = (): void => {
-      if (document.visibilityState === 'hidden') flush()
-      else startSegment()
+    const flush = (): void => {
+      const segment = clock.finish(Date.now())
+      if (segment) void container.store.appendReadingSession(segment).catch((error) => console.error('[reading-clock] 保存阅读时长失败', error))
+      publish()
     }
-    // 退 app 的边界（渲染层能收到的最后事件）；invoke 请求即发即达主进程
-    const onPageHide = (): void => flush()
-    const onBeforeUnload = (): void => flush()
-    // 单段超上限的看门狗：边界事件长时间不来也按小时级结段
-    const watchdog = window.setInterval(() => {
-      const seg = segRef.current
-      if (seg && Date.now() - seg.start >= MAX_SEGMENT_MS) {
-        flush()
-        startSegment()
-      }
-    }, 60_000)
-
+    const start = (): void => {
+      if (document.visibilityState === 'hidden' || !document.hasFocus()) return
+      clock.start(editionId, Date.now())
+      publish()
+    }
+    const onBlur = (): void => { if (!document.hasFocus()) flush() }
+    const onVisibility = (): void => { if (document.hidden) flush(); else start() }
+    start()
+    const timer = window.setInterval(() => {
+      const segment = clock.current()
+      if (segment && Date.now() - segment.start >= MAX_SEGMENT_MS) { flush(); start() }
+      publish()
+    }, 1000)
     window.addEventListener('blur', onBlur)
-    window.addEventListener('focus', onFocus)
-    window.addEventListener('pagehide', onPageHide)
-    window.addEventListener('beforeunload', onBeforeUnload)
-    document.addEventListener('visibilitychange', onHidden)
+    window.addEventListener('focus', start)
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('beforeunload', flush)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
+      disposed = true
+      window.clearInterval(timer)
       window.removeEventListener('blur', onBlur)
-      window.removeEventListener('focus', onFocus)
-      window.removeEventListener('pagehide', onPageHide)
-      window.removeEventListener('beforeunload', onBeforeUnload)
-      document.removeEventListener('visibilitychange', onHidden)
-      window.clearInterval(watchdog)
-      // 卸载路径 = 边界之一（关标签退阅读器；换书由上面的 editionId 分支先结）
+      window.removeEventListener('focus', start)
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('beforeunload', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
       flush()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, editionId])
+  }, [container, enabled, editionId, clock])
 }

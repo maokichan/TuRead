@@ -85,6 +85,10 @@ chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交*
 
 ## 3. 验证路径
 
+阅读状态由阅读域发布到顶栏总线；当前位置跟随渲染事件，累计时长来自既有会话投影与实时段。失焦、隐藏和离开阅读域暂停，小于十秒的段仍不落库，展示刷新不增加心跳写库。状态文案与边缘滚动样式归交互及外壳规范。
+
+[状态探针](../../src/renderer/src/dev/readerStatusProbe.ts) 检查真实开书、位置更新、累计时长接线、关闭重开以及滚动／渐隐／模糊的计算样式；不代表视觉或长时计时验收。位置、计时与跨书状态分别有单测。
+
 `dev/selfCheck.ts`（TUREAD_DEV_BOOK 无头渲染自检：导入→打开→渲染→位置，退出码经 main）·
 壳层转场、双卡、全屏与主题等原 DOM 回归入口已退役，相关场景待按行为迁移为探针日志验收 · `dev/pdfWidthProbe.ts`（PDF 纸宽事实探针）·
 `dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（跳转事件与像素采样，不保证所有转场帧；流程见

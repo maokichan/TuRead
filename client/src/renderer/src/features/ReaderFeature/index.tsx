@@ -20,6 +20,8 @@ import type { RenderContextMenuRequest } from '@core/ports/render'
 import type { PluginReaderContext } from '@shared/plugin'
 import type { FeatureProps } from '../types'
 import { useReadSessionRecorder } from './readSessionRecorder'
+import { useReaderStatus } from './useReaderStatus'
+import { readerStatusBus } from '../readerStatusBus'
 import type { TocRow } from '../../components/TocPanel'
 import { ReaderRail, type CardPageKind } from '../../components/ReaderRail'
 import type { ReaderParams } from '../../components/ReaderControls'
@@ -61,7 +63,7 @@ export function ReaderFeature({
   const [book, setBook] = useState<BookRecord | null>(null)
   const [fitPageZoom, setFitPageZoom] = useState<number | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
-  /** 目录内嵌件开关（TocPanel）。**默认展示**：只有当用户 `t` 强隐藏时才临时收起；
+  /** 目录内嵌件开关（TocPanel）。留白足够时默认展示；按住 t / F6 临时呼出，松开恢复；
    *  点条目跳转**不**改变它，且不持久化（重开书回到展示态）。 */
   const [tocOpen, setTocOpen] = useState(true)
   /** 右欄卡片页开合。**默认收起**（卡片页是呼出工具：默认视野 = 纯正文 + 目录，
@@ -524,7 +526,8 @@ export function ReaderFeature({
 
   // 阅读会话记录器（口径 = 失焦暂停/边界落笔/<10s 丢弃，见 readSessionRecorder.ts）：
   // enabled = 阅读态（阅读器激活且开着书）；换书/关标签由 editionId/enabled 变化经卸载路径 flush。
-  useReadSessionRecorder(container, activeFeature === 'reader' && readerBookId !== null, readerBookId)
+  useReaderStatus(container, book, activeFeature === 'reader' && book?.id === readerBookId, readerMode, toc)
+  useReadSessionRecorder(container, activeFeature === 'reader' && readerBookId !== null, readerBookId, readerStatusBus.setTime)
 
   // 激活到阅读器时热更新主题（设置里改主题后返回阅读器不重开书也生效）。
   // PDF 同样由 applyTheme 原位重算，不因激活或主题改变重开书。

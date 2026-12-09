@@ -132,6 +132,25 @@ export function describeLocation(loc: BookLocation, format: BookFormat): string 
   return `${where} ${(n.percentage * 100).toFixed(1)}%${hint}`
 }
 
+export function readingPositionText(
+  loc: BookLocation, format: BookFormat,
+  progress: { currentPage: number; totalPage: number }, mode: string,
+  sections: ReadonlyArray<{ chapterDocIndex?: number; label: string }> = []
+): string {
+  if (isZeroLocation(loc)) return '正在定位…'
+  const n = normalizeLocation(loc)
+  let section = n.chapterTitle?.trim() || ''
+  for (const item of sections) {
+    if (item.chapterDocIndex !== undefined && item.chapterDocIndex <= n.chapterDocIndex) section = item.label
+  }
+  const current = toNonNegativeInt(progress.currentPage)
+  const total = toNonNegativeInt(progress.totalPage)
+  const valid = current > 0 && total >= current
+  if (format === 'PDF') return [section, valid ? `第 ${current} / ${total} 頁` : '頁碼暫不可用'].filter(Boolean).join(' · ')
+  const local = valid ? `章內${mode === 'scroll' ? '約' : '排版'} ${current} / ${total} ${mode === 'scroll' ? '屏' : '頁'}` : ''
+  return [section || '正文', local, `全書約 ${Math.round(n.percentage * 100)}%`].filter(Boolean).join(' · ')
+}
+
 function toNonNegativeInt(v: unknown): number {
   const n = Math.floor(Number(v))
   return Number.isFinite(n) && n > 0 ? n : 0

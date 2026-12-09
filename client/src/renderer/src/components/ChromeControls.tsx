@@ -24,6 +24,7 @@ import { libraryNavBus } from '../features/libraryNavBus'
 import { notesNavBus } from '../features/notesNavBus'
 import { readerNavBus } from '../features/readerNavBus'
 import { chromeSearchBus } from '../features/chromeSearchBus'
+import { ReaderStatusBanner } from './ReaderStatusBanner'
 
 /** 无绑定域的占位文案（承自退役 TitleBar 的作用域表；阅读器/房间接线见 TODO「全局搜索接线」。
     不写"未接线"之类的工程腔——禁用态本身已经说明不可用，占位只说这个域搜什么） */
@@ -163,6 +164,7 @@ export function ChromeControls({
             className="h-7 w-[240px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-center text-[13px] text-[var(--text)] outline-none transition-colors duration-[var(--dur-hover)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:text-left disabled:opacity-[var(--disabled-opacity)]"
           />
         </div>
+        {activeFeature === 'reader' && <ReaderStatusBanner />}
       </div>
 
       {/* 右上：窗口控制键（同属逻辑顶条带，挂拖拽身份；按钮本身 no-drag）。
