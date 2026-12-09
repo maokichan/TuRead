@@ -7,6 +7,7 @@
  * 代次守卫（作废的流程不得再 renderTo）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { pdfPagedRenderZoom } from '@core/domain/pdfWidth'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { isZeroLocation } from '@core/domain/location'
 import type { ResolvedTheme } from '@core/domain/theme'
@@ -194,7 +195,7 @@ export function useReaderOpening(params: {
           animation: 'none',
           theme: openedTheme,
           bakeMode,
-          pdfZoom: paramsRef.current.pdfZoom,
+          pdfZoom: mode === 'scroll' ? 100 : pdfPagedRenderZoom(paramsRef.current.pdfZoom, paramsRef.current.pdfPageZoom),
           ...(state?.lastLocation ? { lastLocation: state.lastLocation } : {})
         })
         // open 期间用户可能已换书/关书（代次守卫）：作废的流程不得再对 stage 执行

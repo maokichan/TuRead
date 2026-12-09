@@ -11,6 +11,8 @@ interface TocPanelProps {
   onJump: (row: TocRow) => void
   /** 当前阅读位置（章号 = `BookLocation.chapterDocIndex`）：**当前条目自动滚到容器正中** */
   activeChapter?: number
+  focusRequest?: number
+  onExit?: () => void
 }
 
 /**
@@ -31,13 +33,22 @@ interface TocPanelProps {
 export function TocPanel({
   rows,
   onJump,
-  activeChapter = 0
+  activeChapter = 0,
+  focusRequest = 0,
+  onExit
 }: TocPanelProps): React.JSX.Element {
   const rowsRef = useRef<HTMLDivElement | null>(null)
   /** 根层引用：显影因子的绘制范围（mousemove 也挂在根层） */
   const rootRef = useRef<HTMLDivElement | null>(null)
   /** 上一次的 `rows` 引用：换了书就是"首次落位"（不做平滑动画，直接就在那儿） */
   const lastRowsRef = useRef<TocRow[] | null>(null)
+  useEffect(() => {
+    if (!focusRequest) return
+    const buttons = rootRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    const active = activeTocIndex(rows, activeChapter)
+    const row = rootRef.current?.querySelectorAll<HTMLButtonElement>('button')[Math.max(0, active)]
+    ;(row && !row.disabled ? row : buttons?.[0] ?? rootRef.current)?.focus({ preventScroll: true })
+  }, [focusRequest])
 
   /**
    * **跟随当前位置**：当前条目滚到滚动容器**正中**。
@@ -69,6 +80,24 @@ export function TocPanel({
     <div
       className="toc-list"
       ref={rootRef}
+      role="navigation"
+      aria-label="目錄"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' || event.key === 'F6') {
+          event.preventDefault(); event.stopPropagation(); onExit?.(); return
+        }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault(); event.stopPropagation(); return
+        }
+        const buttons = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+        const index = buttons.indexOf(event.target as HTMLButtonElement)
+        const next = event.key === 'ArrowDown' ? Math.min(buttons.length - 1, index + 1)
+          : event.key === 'ArrowUp' ? Math.max(0, index - 1)
+            : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1
+        if (next < 0) return
+        event.preventDefault(); event.stopPropagation(); buttons[next]?.focus()
+      }}
       onMouseMove={(e) => paint(e.clientX, e.clientY)}
       onMouseLeave={() => paint(null, null)}
     >
@@ -80,6 +109,7 @@ export function TocPanel({
             className="toc-row"
             style={{ '--toc-depth': row.depth } as React.CSSProperties}
             disabled={row.chapterDocIndex === undefined}
+            aria-current={i === activeTocIndex(rows, activeChapter) ? 'location' : undefined}
             title={row.chapterDocIndex === undefined ? '（無可直達章節）' : '跳轉'}
             onClick={() => onJump(row)}
           >

@@ -268,11 +268,10 @@ export interface ReaderSettings {
   readerMode?: RenderOptions['readerMode']
   /** Legacy pixel width, used only to choose the nearest semantic width when upgrading. */
   readerWidth?: number
-  /**
-   * **PDF 固定页缩放**（百分比，100 = 适合宽度；渲染宽 = 视口可用宽 × zoom）。
-   * 旧键 `readerWidthPdf`（绝对 px 档位）随 R1 缩放模型退役：读取侧不再消费，存量值留在库里无害。
-   */
+  /** Legacy percentage retained only to migrate to semantic PDF width. */
   pdfZoom?: number
+  /** Position between whole-page fit (0) and width fit (1); old pdfZoom is a migration input. */
+  pdfWidth?: number
   /** 纸内边距 px（宿主 token `--page-pad-x`） */
   pagePadX?: number
   /** 正文排版三件套（语义同 `ReaderTypography`，拍平存储） */
@@ -309,8 +308,8 @@ export interface RenderOptions {
    */
   bakeMode?: PdfBakeMode
   /**
-   * PDF 固定页缩放百分比（R1，缺省 100 = 适合宽度）。适配器折算为 kookit
-   * config 的 pdfZoomFactor（单/双页非滚动分支乘因子；scroll 由宿主 stage 宽承载）。
+   * PDF 分页渲染的内部 fit 因子百分数，100 为不额外放大；不是用户纸宽值。
+   * 适配器折算为 pdfZoomFactor，scroll 宽度由宿主 stage 承载。
    */
   pdfZoom?: number
   convertChinese?: boolean

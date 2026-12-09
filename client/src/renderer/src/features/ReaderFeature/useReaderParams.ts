@@ -63,7 +63,7 @@ export function useReaderParams(container: ServiceContainer): {
       const caps = readerCapabilities(format)
       if (caps.pdfZoom) {
         // PDF：渲染宽 = 视口算式 × 缩放；让位钳制解除（横向查看）
-        root.style.setProperty('--pdf-zoom', String(p.pdfZoom / 100))
+        root.style.setProperty('--pdf-zoom', String((p.pdfWidth === undefined ? Math.min(100, p.pdfZoom) : p.pdfZoom) / 100))
         root.style.setProperty('--read-width', PDF_RENDER_WIDTH_EXPR)
         root.style.setProperty('--page-w-cap', PAGE_W_CAP_UNLIMITED)
       } else {
@@ -109,6 +109,7 @@ export function useReaderParams(container: ServiceContainer): {
         pagePadX: cfg.pagePadX ?? DEFAULT_READER_PARAMS.pagePadX,
         paperWidth: normalizePaperWidthMode(cfg.paperWidth, cfg.readerWidth, cfg.fontSize ?? 17, cfg.pagePadX ?? 44),
         pdfZoom: cfg.pdfZoom ?? DEFAULT_READER_PARAMS.pdfZoom,
+        pdfWidth: cfg.pdfWidth,
         readerMode: cfg.readerMode ?? DEFAULT_READER_PARAMS.readerMode,
         pdfBakeMode: cfg.pdfBakeMode ?? DEFAULT_READER_PARAMS.pdfBakeMode
       }

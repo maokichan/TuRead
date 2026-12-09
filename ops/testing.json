@@ -11,6 +11,13 @@
     "exclude": []
   },
   "runners": {
+    "probe-reader-layout": {
+      "command": ["node", "client/scripts/testing/probe.mjs", "reader-layout"],
+      "cwd": ".",
+      "timeoutMs": 150000,
+      "outcome": "assertion",
+      "protocol": "probe-json"
+    },
     "asset-check": {
       "command": [
         "node",

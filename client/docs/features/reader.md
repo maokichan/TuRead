@@ -33,18 +33,16 @@
 目录/参数面板内部让位）；平滑滚轮短窗累积 + 过阈值翻页 + 冷却窗防连翻；scroll 模式不拦
 （iframe 内原生滚动自管）。
 
-**PDF 缩放**：固定页用连续缩放 `readerSettings.pdfZoom`（%）。
-**scroll 模式**：渲染宽 = 视口可用宽算式 × `--pdf-zoom`（CSS calc），stage 宽随缩放/窗口连续变化，
-由 `usePdfLayoutSync` 的宽度观察器统一接住（合并重开、续帧遮挡）。**single/double 模式**：引擎
-`getPdfScale` 受 min(宽/页宽, 高/页高) 高度约束、宽度档对页面无效——由 kookit 本地补丁
-`config.pdfZoomFactor` 乘进非滚动分支（fit 比例 × 因子，vendor 随补丁重打）。缩放可超视口 →
-`.reader-paper--scrollx` 横向查看；「適合寬度」= 100%、「適合整頁」= 视口可用高 ÷
-`getFixedPageAspect()` 折算。**位置恢复链路**：`changeParams`／尺寸观察点调用 `captureScrollAnchor`，close 保留
+**PDF 纸宽**：保存整页至适宽之间的位置 `readerSettings.pdfWidth`，参数页提供整页／适中／适宽及连续调节。
+整页端点按已渲染页面的高宽比、窗口高度及单双页布局重算；旧百分比仅用于迁移。
+内部 `pdfZoom` 换算宿主宽度；分页引擎的 `pdfZoomFactor` 从目标宽与整页端点派生，避免重复缩放或被高度限制钳住。
+续帧覆盖层与正文共用实时 CSS 水平几何，卡片动画中也不退回纸容器左缘。
+**位置恢复链路**：`changeParams`／尺寸观察点调用 `captureScrollAnchor`，close 保留
 页内位移；`renderTo` 按 lastLocation 定位，页级不符时按章号兜底，再由 `restoreInPageOffset` 回放位移。
 PDF 页级校正使用实际页容器；真实目录可能只列部分页面，目录项数量不得充当总页数或截断跳转目标。
 该链路的存在不保证恢复正确；页内恢复的暂缓边界与排查入口见 [问题文档](../../../docs/pdf-position-recovery.md)，
 其他待修缺陷归待办，页级与页内分别按测试口径验证。参数分组 =
-`core/domain/readerCapability.ts`（PDF：縮放/適應/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
+`core/domain/readerCapability.ts`（PDF：紙寬/佈局/烘焙；重排文字类：紙寬/字號/行距/段距/
 內邊距/佈局；漫画（CB*）：紙寬/內邊距/佈局——依据 kookit 渲染实现，不凭扩展名编造）。
 
 **PDF 环境同步**：窗口或缩放引起的宽度变化仍经防抖与续帧重开；切主题不重开书。
@@ -77,8 +75,9 @@ ReaderFeature。召唤登记：`features/readerCardBus.ts` 登记页族清单，
 chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交**不截断**前进分支；回放失败
 `cancelReplay` 拨回指针）。普通滚动/翻页、自动恢复、参数重开、房间跟随不经过 navigateTo；重放持旗标
 不再入栈。底面后退/前进按激活域分流：阅读域 = `readerNavBus`（`featureNavBus` 工厂实例，与书库/
-笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让后 `t` 可切到强制挂载态（`.reader-section[data-toc-forced]`），
-同时将阅读视口 `.reader-paper` 左缘让出目录通道并启用横向滚动，保持纸宽与缩放不变，空间恢复后解除强制态。
+笔记域总线互不覆盖）；阅读域鼠标侧键仍是翻页。目录退让只按正文实际左边界判定，不以卡片收窄后的容器宽推算。`F6` 呼出并聚焦目录，`t` 保留显示／隐藏；
+满宽呼出临时收窄正文，为目录建立可读空间。目录内 ↑/↓、Home/End 只移焦点，Enter 跳转；
+Esc 或 F6 返回正文，恢复临时宽度与原显示偏好。正文优先、目录次之；普通开卡不影响仍有实际留白的目录。
 
 **退出阅读器时序**：`Esc` 分流先退全屏再关当前标签（邻位激活/最后回书库）；功能域切换保留窗口全屏。
 进入时自动全屏仅在进入阅读器时读取当前设置并请求开启；真实全屏状态由 main 在 `enter/leave-full-screen` 广播，
@@ -90,4 +89,4 @@ chapterDocIndex**——kookit scroll 模式 page 恒 0；失败/无位移提交*
 壳层转场、双卡、全屏与主题等原 DOM 回归入口已退役，相关场景待按行为迁移为探针日志验收 · `dev/pdfWidthProbe.ts`（PDF 纸宽事实探针）·
 `dev/pdfBakeProbe.ts`（烘焙）/ `dev/pdfFlashProbe.ts`（跳转事件与像素采样，不保证所有转场帧；流程见
 [测试规范](../../../docs/testing.md)）· `dev/noteProbe.ts` 渲染半链 ·
-单测 `readerFollow.test.ts` / `readerJumpHistory.test.ts` · 样张：ReaderRail/批注输入栏段落。
+单测 `readerFollow.test.ts` / `readerJumpHistory.test.ts` · [阅读布局探针](../../src/renderer/src/dev/readerLayoutProbe.ts) 检查目录焦点、宽度恢复与 PDF 续帧；合成输入与有限帧采样不代表全部原生交互或视觉验收。样张：ReaderRail/批注输入栏段落。

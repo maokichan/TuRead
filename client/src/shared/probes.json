@@ -1,5 +1,6 @@
 {
   "self-check": { "outcome": "assertion", "requiresBook": true },
+  "reader-layout": { "outcome": "assertion", "requiresBook": true },
   "library": { "outcome": "assertion", "requiresBook": true },
   "note": { "outcome": "assertion", "requiresBook": true },
   "link": { "outcome": "assertion", "requiresBook": true },

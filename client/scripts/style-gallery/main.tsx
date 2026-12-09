@@ -709,7 +709,7 @@ export function Gallery(): React.JSX.Element {
             rightPanel="chat"
           />
           <RailDemo
-            label="固定頁（PDF）參數卡片（縮放/適應/佈局/烘焙——排版項按能力隱藏）"
+            label="固定頁（PDF）參數卡片（整頁至適寬/佈局/烘焙）"
             controlsOpen
             caps={readerCapabilities('PDF')}
           />
@@ -972,8 +972,8 @@ function RailDemo({
             params={params}
             onParamsChange={(patch) => setParams((p) => ({ ...p, ...patch }))}
             capabilities={caps}
-            onFitPage={noop}
-            fitPageZoom={null}
+            onFitPage={() => setParams((p) => ({ ...p, pdfWidth: 0, pdfZoom: 50 }))}
+            fitPageZoom={50}
             notes={NOTES}
             onNoteJump={noop}
             onNoteRemove={noop}

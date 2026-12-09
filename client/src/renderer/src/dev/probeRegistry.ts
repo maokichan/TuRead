@@ -3,6 +3,7 @@ import type { FeatureHost } from '../features/types'
 import { PROBE_DEFINITIONS, PROBE_START_CHANNEL, type ProbeName, type ProbeResult } from '@shared/probeContract'
 import { activeProbeSession as session } from './probeSession'
 import { runDevSelfCheck } from './selfCheck'
+import { runReaderLayoutProbe } from './readerLayoutProbe'
 import { runPdfWidthProbe } from './pdfWidthProbe'
 import { runLibraryProbe } from './libraryProbe'
 import { runNoteProbe } from './noteProbe'
@@ -15,6 +16,7 @@ import { runRoomPeer } from './roomPeer'
 
 const starters: Record<ProbeName, (container: ServiceContainer, host: FeatureHost) => void> = {
   'self-check': runDevSelfCheck,
+  'reader-layout': runReaderLayoutProbe,
   'pdf-width': runPdfWidthProbe,
   library: runLibraryProbe,
   note: runNoteProbe,

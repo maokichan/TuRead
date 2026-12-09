@@ -51,6 +51,8 @@ interface ReaderRailProps {
   /** 目录已"退让"（正文占满、留白容不下收缩后的目录）：收起目录（空间恢复自动展开） */
   tocYielded?: boolean
   onTocToggle: () => void
+  tocFocusRequest?: number
+  onTocExit?: () => void
   tocRows: TocRow[]
   onTocJump: (row: TocRow) => void
   /** 右欄卡片页开合（单槽位；「卡」按钮 / `p` / `c` / 命令面板都能拨它） */
@@ -157,6 +159,8 @@ export function ReaderRail({
   tocOpen,
   tocYielded = false,
   onTocToggle,
+  tocFocusRequest,
+  onTocExit,
   tocRows,
   onTocJump,
   controlsOpen,
@@ -221,7 +225,7 @@ export function ReaderRail({
           .rail-hang = 收合包装层（显影淡入，收回播完才卸载） */}
       {leftHang.mounted && (
         <div className="rail-hang" data-closing={leftHang.closing || undefined} aria-hidden={leftHang.closing || undefined}>
-          <TocPanel rows={tocRows} onJump={onTocJump} activeChapter={activeChapter} />
+          <TocPanel rows={tocRows} onJump={onTocJump} activeChapter={activeChapter} focusRequest={tocFocusRequest} onExit={onTocExit} />
         </div>
       )}
 

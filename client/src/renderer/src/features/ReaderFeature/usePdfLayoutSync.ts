@@ -9,7 +9,6 @@ import { bridgeIframeDocuments } from '../../components/iframeBridge'
 import {
   armOverlayFailsafe,
   dismissContinuityOverlay,
-  hasContinuityOverlay,
   mountContinuityOverlay
 } from './pdfContinuityOverlay'
 
@@ -65,12 +64,13 @@ export function usePdfLayoutSync(params: {
     const requestIfWidthDrifted = (): void => {
       const w = stage.clientWidth
       if (lastWidthRef.current != null && Math.abs(w - lastWidthRef.current) <= WIDTH_THRESHOLD_PX) return
+      const renderedWidth = lastWidthRef.current
       lastWidthRef.current = w
       // 页内落点捕获在几何变化后、重开前——按宽度比恢复（锚点记录了旧 stage 宽）
       container.render.captureScrollAnchor()
-      if (!hasContinuityOverlay(paper)) {
+      {
         // 先定格（快照失败会静默不挂层——退化为无续帧的裸重开）
-        if (mountContinuityOverlay(stage, paper)) armOverlayFailsafe(paper)
+        if (mountContinuityOverlay(stage, paper, false, renderedWidth ?? undefined)) armOverlayFailsafe(paper)
       }
       schedule()
     }

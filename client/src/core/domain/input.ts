@@ -91,6 +91,7 @@ export const DEFAULT_BINDINGS: KeyBindingTable = {
   'reader.prevPage': ['arrowleft', 'pageup'],
   'reader.spacePage': [' '], // 仅分页模式翻页（scroll 模式 Space 归滚动，处理函数内分流）
   'reader.toggleToc': ['t'],
+  'reader.focusToc': ['f6'],
   'reader.toggleControls': ['p'],
   // v0.4.3（2026-09-17）：右抽屉第二面 —— 聊天室（只在"经房间进入的这本书"上有；见 ReaderRail）。
   // `c` 与 `p` 是同一对语义（各自的"面"），故与 `t`/`p` 并列登记，不走预留区。

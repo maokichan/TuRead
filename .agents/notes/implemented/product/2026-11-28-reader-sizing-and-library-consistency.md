@@ -2,6 +2,8 @@
 
 Status: implemented
 
+PDF 数值入口与显式目录保持原纸宽的规则由 [目录焦点与 PDF 纸宽](2026-12-09-reader-navigation-and-pdf-width.md) 取代。
+
 重排纸宽的连续数值入口由 [语义纸宽与明暗决定](2026-12-08-semantic-paper-width-and-theme-mode.md) 部分取代；PDF 缩放、导航历史与映射来源决定保留。
 
 ## Problem

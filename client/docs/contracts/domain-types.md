@@ -32,6 +32,7 @@
 - **BookContainer** —— 書箱（树在库内，带 `libraryId`；映射库的「文件夹」是按 rootPath 派生的，不落行）。
 - **LibrarySettings / NoteSettings / ReaderSettings** —— **设置一律全局**（D9：没有库级设置），分别落全局 `settings` 表的 `librarySettings` / `noteSettings` / `readerSettings` 键。
 - **ReaderSettings / ReaderTypography 分工**（风格基线 §5.9）—— 宿主几何（纸宽/纸内边距）走 CSS 变量；正文排版（字号/行距/段距）走 `applyTypography` 注入正文 iframe。字段**缺省 = 不改**（「默認」档运行时存 null，读取侧 `?? 默认值` 兜底）；字号等排版项存数值，纸宽存语义选择以适应字号与窗口；低频目标行长另存 readerLayout，由设置页维护并即时通知阅读器。阅读参数面板写 readerSettings，不与设置页配置互相覆盖。
+- PDF 的 `pdfWidth` 保存整页（0）至适宽（1）之间的位置，0.5 为适中；旧 `pdfZoom` 只提供升级映射，窗口变化重算实际几何，不把派生比例作为新的用户参数。
 
 ## 主题
 

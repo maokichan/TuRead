@@ -464,7 +464,7 @@ textarea {
      进度错开 → 纸瞬态漂移）：--slot-w 注册为可插值属性、只在 .reader-scrim 上过渡
      **这一个值**（见 @property 块），槽位宽度与本位移每帧读同一个数 → 纸静止由构造保证，
      也不再需要 transform 自己的 transition。reduced-motion 下 --slot-w 不过渡（瞬时到位）。 */
-  transform: translateX(calc(var(--slot-w, 0px) / 2));
+  transform: translateX(var(--reader-stage-shift, calc(var(--slot-w, 0px) / 2)));
   /* 纸列建一层（z2）：目录显影层（.rail-hang z15）与参数卡片页（z16）浮于纸上方 */
   position: relative;
   z-index: 2;
@@ -1506,7 +1506,7 @@ textarea {
      目录反而撑满——比退化到 0 更糟）。 */
   width: min(
     var(--rail-panel-w, 280px),
-    max(0px, calc((100% - var(--page-w, 760px)) / 2 - 8px))
+    var(--toc-available-w, max(0px, calc((100% - var(--page-w, 760px)) / 2 - 8px)))
   );
   z-index: 15;
   display: flex;
@@ -1514,15 +1514,19 @@ textarea {
   background: none;
 }
 
-/* 强制呼出目录（全宽 / 超宽退让态下按 t）：
-   把阅读视口 .reader-paper 左缘让出目录通道，同时保持 .reader-stage 纸宽与缩放不变；
-   纸宽大于剩余视口时启用横向滚动，确保不遮盖可见正文、不暗改缩放且正文两侧均可达。 */
+/* 显式目录访问暂时限制正文宽度；偏好不变，退出后解除局部上限。 */
 .reader-section[data-toc-forced] {
-  --toc-forced-w: min(var(--rail-panel-w, 280px), max(160px, calc(100% - 200px)));
+  --page-w: min(var(--read-width, 760px), var(--toc-content-w, 400px));
+  --reader-stage-shift: 0px;
 }
 
 .reader-section[data-toc-forced] .reader-paper {
   left: calc(var(--toc-forced-w) + var(--rail-gap, 16px));
+}
+
+.reader-controls__width-range {
+  width: 100%;
+  accent-color: var(--accent);
 }
 
 .reader-section[data-toc-forced] .rail-hang .toc-list {

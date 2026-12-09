@@ -2,6 +2,8 @@
 
 Status: implemented
 
+PDF 数值入口的保留范围由 [目录焦点与 PDF 纸宽](2026-12-09-reader-navigation-and-pdf-width.md) 取代；文字纸宽与低频配置不变。
+
 主题过渡由 [窗口全屏与共同颜色进度](2026-12-08-fullscreen-and-theme-clock.md) 部分取代；纸宽与低频配置决定保留。
 
 ## Problem

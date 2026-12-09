@@ -22,7 +22,8 @@ import type { FeatureProps } from '../types'
 import { useReadSessionRecorder } from './readSessionRecorder'
 import type { TocRow } from '../../components/TocPanel'
 import { ReaderRail, type CardPageKind } from '../../components/ReaderRail'
-import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, type ReaderParams } from '../../components/ReaderControls'
+import type { ReaderParams } from '../../components/ReaderControls'
+import { pdfPageFitZoom, pdfWidthPosition, pdfZoomAtPosition } from '@core/domain/pdfWidth'
 import { readerNavBus } from '../readerNavBus'
 import { readerParamsBus } from '../readerParamsBus'
 import {
@@ -47,6 +48,7 @@ import { useReaderNotes } from './useReaderNotes'
 import { useRoomFollow } from './useRoomFollow'
 import { useReaderFullscreen } from './useReaderFullscreen'
 import { usePdfLayoutSync } from './usePdfLayoutSync'
+import { tocGutter } from './readerGeometry'
 
 export function ReaderFeature({
   container,
@@ -57,6 +59,7 @@ export function ReaderFeature({
 }: FeatureProps): React.JSX.Element {
   // —— 共享态（多个钩子要读写，所有权在本组件）——
   const [book, setBook] = useState<BookRecord | null>(null)
+  const [fitPageZoom, setFitPageZoom] = useState<number | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   /** 目录内嵌件开关（TocPanel）。**默认展示**：只有当用户 `t` 强隐藏时才临时收起；
    *  点条目跳转**不**改变它，且不持久化（重开书回到展示态）。 */
@@ -155,14 +158,14 @@ export function ReaderFeature({
     (patch: Partial<ReaderParams>) => {
       const prev = paramsRef.current
       const next = { ...prev, ...patch }
+      if (patch.pdfWidth !== undefined && fitPageZoom !== null) next.pdfZoom = pdfZoomAtPosition(patch.pdfWidth, fitPageZoom)
       paramsRef.current = next
       setParams(next) // 界面态同步（验收问题1：只改 ref = 步进永远拿旧 prop、显示与事实脱节）
       // 页内落点捕获必须在几何变化**前**（stage 宽一变坐标基准就没了）：
       // PDF 且宽度相关参数（缩放）变化 → 先捕锚，再应用
       if (
         book?.format === 'PDF' &&
-        patch.pdfZoom !== undefined &&
-        patch.pdfZoom !== prev.pdfZoom
+        next.pdfZoom !== prev.pdfZoom
       ) {
         container.render.captureScrollAnchor()
       }
@@ -170,6 +173,7 @@ export function ReaderFeature({
       const saved = container.store.patchSetting('readerSettings', {
         paperWidth: next.paperWidth,
         pdfZoom: next.pdfZoom,
+        pdfWidth: next.pdfWidth,
         pagePadX: next.pagePadX,
         fontSize: next.fontSize,
         lineHeight: next.lineHeight,
@@ -192,51 +196,20 @@ export function ReaderFeature({
         void saved.then(() => setReopenTick((t) => t + 1))
       }
     },
-    [container, applyParams, book, paramsRef, setParams, setReaderMode]
+    [container, applyParams, book, paramsRef, setParams, setReaderMode, fitPageZoom]
   )
 
-  /** 当前已知的"适页缩放"快照（適應行的选中态判据；由 fitPage 现算后写入） */
-  const [fitPageZoom, setFitPageZoom] = useState<number | null>(null)
+  const fitPage = useCallback((): void => changeParams({ pdfWidth: 0 }), [changeParams])
 
-  /**
-   * 「適合整頁」快捷（委托 R1）：渲染宽 = 视口可用高 ÷ 首页纵横比 → 折算成缩放百分比。
-   * 依据 = 适配器 `getFixedPageAspect()`（第一张已渲染页画布的像素比；懒渲染下首页未必在）。
-   * 拿不到纵横比（尚无已渲染页）→ 给人话日志，不编造值。
-   */
-  const fitPage = useCallback(async (): Promise<void> => {
-    const stage = stageRef.current
-    const paper = stage?.parentElement
-    if (!stage || !paper) return
-    try {
-      const aspect = await container.render.getFixedPageAspect()
-      if (!aspect || !Number.isFinite(aspect) || aspect <= 0) {
-        host.pushLog('適合整頁：暫無已渲染頁面可量（翻到有頁面後再試）')
-        return
-      }
-      // base = 当前缩放下的渲染宽 → 视口可用宽；fitW = 可用高 / 纵横比（整页高恰好装满）
-      const baseW = stage.clientWidth / (paramsRef.current.pdfZoom / 100)
-      const availH = paper.clientHeight
-      const fitZoom = Math.round((availH / aspect / baseW) * 100)
-      const clamped = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, fitZoom))
-      setFitPageZoom(clamped)
-      changeParams({ pdfZoom: clamped })
-    } catch (err) {
-      host.pushLog(`適合整頁失敗：${(err as Error).message}`)
-    }
-  }, [container, host, changeParams, paramsRef])
-
-  /**
-   * 目录退让观察（委托 R1：目录先收缩、再退让，正文不再为未呼出工具预留宽度）。
-   * 收缩是纯 CSS（.toc-list 宽 = min(档位, 左侧留白)）；**退让**（留白不足以放下收缩后的
-   * 目录）需要判定值 → 观察舞台与纸列宽度，留白 < 目录收缩下限 → 收起目录（等价 `t` 强隐藏，
-   * 空间恢复自动展开）。旧几何断言（固定让位算式）随本观察一并退役。
-   */
+  // Directory geometry follows the visible page edge, including the card-slot compensation.
   const sectionRef = useRef<HTMLElement | null>(null)
   const [tocYielded, setTocYielded] = useState(false)
   /** 用户在退让态主动呼出目录（t）：退让只管自动收起，不没收用户的显式意图
    *  （验收问题8：PDF 全宽时目录被彻底隐藏且 t 无法呼出 = 放大精读与目录导航不可兼得）。
    *  空间恢复后强制态自动解除，回到常规开合语义。 */
   const [tocForced, setTocForced] = useState(false)
+  const tocBeforeFocus = useRef(true)
+  const [tocFocusRequest, setTocFocusRequest] = useState(0)
   const tocVisible = tocOpen && (!tocYielded || tocForced)
   const tocForcedVisible = tocVisible && tocForced
   const toggleToc = useCallback((): void => {
@@ -244,13 +217,22 @@ export function ReaderFeature({
       setTocOpen(false)
       setTocForced(false)
     } else {
+      tocBeforeFocus.current = tocOpen
       setTocOpen(true)
       if (tocYielded) setTocForced(true)
+      setTocFocusRequest((value) => value + 1)
     }
-  }, [tocVisible, tocYielded])
-  useEffect(() => {
-    if (!tocYielded) setTocForced(false)
-  }, [tocYielded])
+  }, [tocVisible, tocYielded, tocOpen])
+  const focusToc = (): void => {
+    if (!tocForced) tocBeforeFocus.current = tocOpen
+    setTocOpen(true)
+    if (tocYielded) setTocForced(true)
+    setTocFocusRequest((value) => value + 1)
+  }
+  const leaveToc = (): void => {
+    if (tocForced) { setTocOpen(tocBeforeFocus.current); setTocForced(false) }
+    stageRef.current?.focus({ preventScroll: true })
+  }
   useEffect(() => {
     setTocForced(false)
   }, [readerBookId])
@@ -260,15 +242,53 @@ export function ReaderFeature({
     if (!section || !stage) return
     const TOC_MIN_WIDTH = 160 // 目录收缩下限（px）：再小就不成其为目录，转退让
     const judge = (): void => {
-      const gutter = (section.clientWidth - stage.clientWidth) / 2
-      setTocYielded(gutter < TOC_MIN_WIDTH)
+      const gutter = tocGutter(section.getBoundingClientRect(), stage.getBoundingClientRect())
+      const reserve = Math.min(280, Math.max(120, section.clientWidth - 216))
+      section.style.setProperty('--toc-available-w', `${gutter}px`)
+      section.style.setProperty('--toc-forced-w', `${reserve}px`)
+      section.style.setProperty('--toc-content-w', `${Math.max(80, section.clientWidth - reserve - 16)}px`)
+      if (!tocForced) setTocYielded(gutter < TOC_MIN_WIDTH)
     }
     judge()
     const ro = new ResizeObserver(judge)
     ro.observe(section)
     ro.observe(stage)
     return () => ro.disconnect()
-  }, [book, opening])
+  }, [book, opening, tocForced])
+
+  useEffect(() => {
+    if (book?.format !== 'PDF' || opening || activeFeature !== 'reader') return
+    const section = sectionRef.current
+    const paper = stageRef.current?.parentElement
+    if (!section || !paper) return
+    let cancelled = false, generation = 0
+    const measure = async (): Promise<void> => {
+      const current = ++generation
+      const aspect = await container.render.getFixedPageAspect()
+      if (cancelled || current !== generation || !aspect) return
+      const slot = Number.parseFloat(getComputedStyle(section).getPropertyValue('--slot-w')) || 0
+      const viewportWidth = section.closest<HTMLElement>('.reader-scrim')?.clientWidth ?? Math.round(section.clientWidth + slot)
+      const pageZoom = pdfPageFitZoom(viewportWidth, paper.clientHeight, aspect, readerMode === 'double')
+      setFitPageZoom(pageZoom)
+      const previous = paramsRef.current
+      const position = pdfWidthPosition(previous.pdfWidth, previous.pdfZoom, pageZoom)
+      const zoom = pdfZoomAtPosition(position, pageZoom)
+      if (Math.abs(previous.pdfZoom - zoom) < 0.02 && previous.pdfWidth === position && Math.abs((previous.pdfPageZoom ?? 0) - pageZoom) < 0.02) return
+      const next = { ...previous, pdfWidth: position, pdfZoom: zoom, pdfPageZoom: pageZoom }
+      container.render.captureScrollAnchor()
+      paramsRef.current = next
+      setParams(next)
+      applyParams(next, 'PDF')
+      if (readerMode !== 'scroll' && Math.abs((previous.pdfPageZoom ?? 0) - pageZoom) >= 0.02) requestReopen()
+    }
+    const update = (): void => { void measure().catch((error) => host.pushLog(`紙寬適應失敗：${String(error)}`)) }
+    const observer = new ResizeObserver(update)
+    observer.observe(section)
+    observer.observe(paper)
+    const off = container.render.on('rendered', update)
+    update()
+    return () => { cancelled = true; observer.disconnect(); off() }
+  }, [book, opening, activeFeature, readerMode, container, paramsRef, setParams, applyParams, host, requestReopen])
 
   /**
    * 插件面板格（契约 = client/plugins/plugins.md）：插件运行时注册的右段格，
@@ -634,6 +654,7 @@ export function ReaderFeature({
         if (readerMode !== 'scroll') void pageTurn('next')
       },
       'reader.toggleToc': () => toggleToc(),
+      'reader.focusToc': () => focusToc(),
       // `` ` `` = 右欄卡片页**总开关**：开 → 显示上次的页
       // （首次 = 參數面），关 → 收起；`p`/`c` 语义 = "呼出并切到该面"。
       'reader.toggleCard': () => setControlsOpen((v) => !v),
@@ -766,6 +787,8 @@ export function ReaderFeature({
       ref={sectionRef}
       className="reader-section relative h-full select-none"
       data-toc-forced={tocForcedVisible ? 'true' : undefined}
+      data-reader-opening={opening ? 'true' : undefined}
+      data-reader-mode={readerMode}
       onWheel={onReaderWheel}
       // 宿主区（页边留白、点击带）的右键：正文内的右键走适配器的 context-menu 事件
       // （iframe 事件到不了宿主，故两路都要挂，最终汇到同一个菜单 state）
@@ -786,7 +809,7 @@ export function ReaderFeature({
         className={`reader-paper absolute inset-0${isFixedPage || tocForcedVisible ? ' reader-paper--scrollx' : ''}`}
       >
         {/* 正文列：id 是 kookit 硬编码契约；列宽 = --read-width（设置写入）→ 决定一行多长 */}
-        <div className="reader-stage" id="page-area" ref={stageRef} />
+        <div className="reader-stage" id="page-area" ref={stageRef} tabIndex={-1} />
       </div>
 
       {/* 右键菜单：新建标记/批注、编辑/移除既有笔记。
@@ -812,6 +835,8 @@ export function ReaderFeature({
           tocOpen={tocVisible}
           tocYielded={tocYielded}
           onTocToggle={toggleToc}
+          tocFocusRequest={tocFocusRequest}
+          onTocExit={leaveToc}
           tocRows={toc}
           onTocJump={(r) => void jumpChapter(r)}
           notes={notes}

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { PdfBakeMode } from '@core/domain/types'
 import type { ReaderCapabilities } from '@core/domain/readerCapability'
 import type { PaperWidthMode } from '@core/domain/readerWidth'
+import { pdfWidthPosition } from '@core/domain/pdfWidth'
 import { paintVeil as paintVeilImpl } from './veil'
 
 /**
@@ -18,7 +19,7 @@ import { paintVeil as paintVeilImpl } from './veil'
  * - **按能力分组**（委托 R2）：面板行按 `ReaderCapabilities` 呈现——只显示该格式真正
  *   支持的控制（PDF 固定页位图没有字号/行距/段距；漫画图页没有排版三件；依据 =
  *   core/domain/readerCapability.ts 的渲染实现分组，不凭扩展名编造）。
- * - 纸宽用窄／标准／宽／填满；低频目标行长归设置页。PDF 独立保留缩放数值与适应方式。
+ * - 文字纸宽用语义档位；PDF 在整页与适宽之间选择，比例只留在渲染实现内。
  * - 组件是**纯 props**（值 + 回调），状态与持久化归 ReaderFeature —— 也方便样式样张直接复用。
  */
 export interface ReaderParams {
@@ -32,8 +33,10 @@ export interface ReaderParams {
   pagePadX: number
   /** 重排纸宽的语义选择 */
   paperWidth: PaperWidthMode
-  /** **PDF 固定页缩放**百分比（100 = 适合宽度；渲染宽 = 视口可用宽 × zoom/100） */
+  /** Internal width factor; the UI edits pdfWidth instead. */
   pdfZoom: number
+  pdfWidth?: number
+  pdfPageZoom?: number
   /** 布局模式（kookit 渲染配置，**改 = 重开书生效**）。2026-09-13 用户定：从设置页移入参数栏（单一写者） */
   readerMode: ReaderModeValue
   /** **PDF 专属**烘焙模式（pdfBake.ts：保留色彩 = 各主题既定 profile；僅亮度 = 亮度映射到纸↔墨轴。改 = 重开书生效） */
@@ -49,6 +52,7 @@ export const DEFAULT_READER_PARAMS: ReaderParams = {
   pagePadX: 44,
   paperWidth: 'standard',
   pdfZoom: 100,
+  pdfWidth: 1,
   readerMode: 'scroll',
   pdfBakeMode: 'color'
 }
@@ -60,12 +64,6 @@ const PAPER_WIDTHS: Option<PaperWidthMode>[] = [
   { value: 'wide', label: '寬' },
   { value: 'fill', label: '填滿' }
 ]
-
-/** PDF 缩放范围（%）：50% 缩小看整页梗概，400% 覆盖"现有最大档之后仍要继续放大"的验收
- * （《斯图尔特微积分》小字样书：视口 1/4 宽的页面文字要能看清）；步长 5%。 */
-export const PDF_ZOOM_MIN = 50
-export const PDF_ZOOM_MAX = 400
-export const PDF_ZOOM_STEP = 5
 
 interface Option<T> {
   value: T
@@ -146,68 +144,6 @@ function Row<T>({ label, options, value, onPick }: {
  * 把进行中的键入打回 prop 值；key 让外部改值（适宽/适页快捷）可靠同步进输入框。
  * 视觉同 Row 语汇（无边框文字按钮；输入框透明底、accent 光标）。
  */
-function StepRow({ label, value, min, max, step, unit, onCommit }: {
-  label: string
-  value: number
-  min: number
-  max: number
-  step: number
-  unit: string
-  onCommit: (v: number) => void
-}): React.JSX.Element {
-  const inputRef = useRef<HTMLInputElement | null>(null)
-  const clamp = (v: number): number => Math.min(max, Math.max(min, v))
-  const commitInput = (): void => {
-    const el = inputRef.current
-    if (!el) return
-    const parsed = Number.parseInt(el.value, 10)
-    if (Number.isFinite(parsed)) onCommit(clamp(parsed))
-    else el.value = String(value) // 乱输入 = 还原当前值
-  }
-  return (
-    <section className="reader-controls__field">
-      <span className="reader-controls__label">{label}</span>
-      <div className="reader-controls__options reader-controls__stepper">
-        <button
-          className="text-action"
-          aria-label={`減少${label}`}
-          onClick={() => onCommit(clamp(value - step))}
-        >
-          −
-        </button>
-        <input
-          key={value}
-          ref={inputRef}
-          className="reader-controls__num"
-          inputMode="numeric"
-          defaultValue={String(value)}
-          aria-label={`${label}精確輸入`}
-          onChange={(e) => {
-            // 只挡非数字字符（直改 DOM，不触发重渲染——提交见 blur/Enter）
-            e.target.value = e.target.value.replace(/[^0-9]/g, '')
-          }}
-          onBlur={commitInput}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              commitInput()
-              inputRef.current?.blur()
-            }
-          }}
-        />
-        <span className="reader-controls__unit">{unit}</span>
-        <button
-          className="text-action"
-          aria-label={`增加${label}`}
-          onClick={() => onCommit(clamp(value + step))}
-        >
-          +
-        </button>
-      </div>
-      <span className="reader-controls__veil" aria-hidden="true" />
-    </section>
-  )
-}
-
 interface ReaderControlsProps {
   params: ReaderParams
   onChange: (patch: Partial<ReaderParams>) => void
@@ -254,34 +190,32 @@ export function ReaderControls({
       <div className="reader-controls__body">
         {capabilities.pdfZoom && (
           <>
-            <StepRow
-              label="縮放"
-              value={params.pdfZoom}
-              min={PDF_ZOOM_MIN}
-              max={PDF_ZOOM_MAX}
-              step={PDF_ZOOM_STEP}
-              unit="%"
-              onCommit={(v) => onChange({ pdfZoom: v })}
-            />
             <Row
-              label="適應"
+              label="紙寬"
               options={[
-                { value: 'width' as const, label: '適合寬度' },
-                { value: 'page' as const, label: '適合整頁' }
+                { value: 0, label: '整頁' },
+                { value: 0.5, label: '適中' },
+                { value: 1, label: '適寬' }
               ]}
-              value={
-                params.pdfZoom === 100
-                  ? 'width'
-                  : fitPageZoom != null && Math.abs(params.pdfZoom - fitPageZoom) < 0.5
-                    ? 'page'
-                    : 'custom'
-              }
+              value={pdfWidthPosition(params.pdfWidth, params.pdfZoom, fitPageZoom ?? 100)}
               onPick={(v) => {
-                if (v === 'width') onChange({ pdfZoom: 100 })
-                else if (v === 'page') onFitPage()
-                // custom 无独立语义：用户用步进/输入改出非快捷值即自动呈现
+                if (v === 0) onFitPage()
+                else onChange({ pdfWidth: v })
               }}
             />
+            <section className="reader-controls__field">
+              <input
+                className="reader-controls__width-range"
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                aria-label="紙寬：整頁至適寬"
+                aria-valuetext={params.pdfWidth === 0 ? '整頁' : params.pdfWidth === 1 ? '適寬' : '整頁與適寬之間'}
+                value={pdfWidthPosition(params.pdfWidth, params.pdfZoom, fitPageZoom ?? 100)}
+                onChange={(event) => onChange({ pdfWidth: Number(event.target.value) })}
+              />
+            </section>
           </>
         )}
         {capabilities.paperWidth && (

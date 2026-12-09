@@ -14,6 +14,22 @@ const OVERLAY_CLASS = 'pdf-continuity-overlay'
 /** 定格画面的最长寿命（ms）：防「重开书偶发空白」旧账把定格变成永久假状态 */
 const FAILSAFE_MS = 8000
 import { themeTransitionDuration } from '../../components/themeTransition'
+import { continuityFrame } from './readerGeometry'
+
+function alignOverlay(stage: HTMLElement, paper: HTMLElement, overlay: HTMLElement): void {
+  const rect = stage.getBoundingClientRect()
+  const frame = continuityFrame(rect, paper.getBoundingClientRect(), paper.scrollLeft, paper.scrollTop)
+  overlay.style.inset = 'auto'
+  // Share the stage's live CSS geometry, including card-slot animation; pixel snapshots lag moving ancestors.
+  overlay.style.left = 'calc(max(0px, (100% - var(--page-w, 760px)) / 2) + var(--reader-stage-shift, calc(var(--slot-w, 0px) / 2)))'
+  overlay.style.top = `${frame.top}px`
+  overlay.style.width = overlay.dataset.exact === '1' ? `${frame.width}px` : 'var(--page-w, 760px)'
+  overlay.style.height = `${frame.height}px`
+  const plane = overlay.firstElementChild as HTMLElement | null
+  if (!plane) return
+  plane.style.transform = 'none'
+  plane.style.top = overlay.dataset.exact === '1' ? '0px' : `calc(var(--page-w, 760px) * ${-Number(overlay.dataset.scrollTop) / Number(overlay.dataset.contentWidth)})`
+}
 
 /** 置顶层是否还挂着 */
 export function hasContinuityOverlay(paper: HTMLElement): boolean {
@@ -42,9 +58,9 @@ export function dismissContinuityOverlay(paper: HTMLElement, themeFade = false):
  * @param paper stage 的父面（桌；置顶层的定位宿主）
  * @returns 是否成功挂上（false = 快照失败已静默放弃，调用方无需重试）
  */
-export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement, exact = false): boolean {
+export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement, exact = false, renderedStageWidth?: number): boolean {
   const previous = paper.querySelector<HTMLElement>(`:scope > .${OVERLAY_CLASS}`)
-  if (previous && previous.dataset.dismissing !== '1') return true
+  if (previous && previous.dataset.dismissing !== '1') { alignOverlay(stage, paper, previous); return true }
   previous?.remove()
   try {
     const stageRect = stage.getBoundingClientRect()
@@ -59,7 +75,8 @@ export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement, e
     const outerIframe = stage.querySelector('iframe')
     const outerDoc = outerIframe?.contentDocument
     if (!outerDoc) return false
-    const snapshots: { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] = []
+    const snapshots: { canvas: HTMLCanvasElement; x: number; center: number; y: number; w: number; h: number }[] = []
+    const doublePage = stage.closest<HTMLElement>('.reader-section')?.dataset.readerMode === 'double'
     let oldContentWidth = 0 // 页面的旧渲染宽度（kookit 无 resize 监听 → canvas 内联宽仍是旧值）
     outerDoc.querySelectorAll('iframe[id^="pdf-iframe-"]').forEach((sub) => {
       const subDoc = (sub as HTMLIFrameElement).contentDocument
@@ -85,6 +102,9 @@ export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement, e
         snapshots.push({
           canvas: makeSnapshot(source, display, dpr),
           x: display.left - stageRect.left,
+          center: doublePage
+            ? (outerRect.left + outerIframe.clientLeft + subRect.left + subFrame.clientWidth / 2 - stageRect.left) / (renderedStageWidth || stageRect.width)
+            : 0.5,
           y: display.top - stageRect.top + (exact ? 0 : scrollTop),
           w: display.width,
           h: display.height
@@ -93,33 +113,30 @@ export function mountContinuityOverlay(stage: HTMLElement, paper: HTMLElement, e
     })
     if (snapshots.length === 0 || oldContentWidth < 8) return false
 
-    // 缩放贴合：内容平面 = 旧渲染尺寸、**左上对齐 stage 原点**（内容本就是左上锚定），
-    // 按「新 stage 宽 / 旧渲染宽」从左上原点缩放——页面铺满新宽度，旧视口构图 1:1 保真。
-    // ⚠ 原点不许取顶中：左上锚定的内容绕中心缩放会被推出去（放大 = 滑出左缘消失，
-    // 缩小 = 挤向左上角）。
-    const scale = exact ? 1 : stageRect.width / oldContentWidth
+    // Normalize against the previously rendered stage, not one page of a two-page spread.
+    const layoutWidth = !exact && renderedStageWidth && renderedStageWidth > 0 ? renderedStageWidth : oldContentWidth
 
     // 置顶层：盖住 stage 区域，桌色打底（遮住底下错位的真实内容），指针穿透
     const overlay = document.createElement('div')
     overlay.className = OVERLAY_CLASS
+    overlay.dataset.exact = exact ? '1' : '0'
+    overlay.dataset.contentWidth = String(layoutWidth)
+    overlay.dataset.scrollTop = String(scrollTop)
     overlay.style.cssText =
       'position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;background:var(--desk-bg)'
     if (exact) {
-      const paperRect = paper.getBoundingClientRect()
-      overlay.style.inset = 'auto'
-      overlay.style.left = `${stageRect.left - paperRect.left + paper.scrollLeft}px`
-      overlay.style.top = `${stageRect.top - paperRect.top + paper.scrollTop}px`
-      overlay.style.width = `${stageRect.width}px`
-      overlay.style.height = `${stageRect.height}px`
       overlay.style.background = getComputedStyle(document.documentElement).getPropertyValue('--desk-bg')
     }
     const plane = document.createElement('div')
-    plane.style.cssText = `position:absolute;left:0;top:${exact ? 0 : -scrollTop * scale}px;width:${oldContentWidth}px;height:${stageRect.height}px;transform:scale(${scale});transform-origin:0 0`
+    plane.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'
     for (const s of snapshots) {
-      s.canvas.style.cssText = `position:absolute;left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px`
+      s.canvas.style.cssText = exact
+        ? `position:absolute;left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px`
+        : `position:absolute;left:${s.center * 100}%;top:calc(var(--page-w, 760px) * ${s.y / layoutWidth});width:${s.w / layoutWidth * 100}%;height:auto;transform:translateX(-50%)`
       plane.appendChild(s.canvas)
     }
     overlay.appendChild(plane)
+    alignOverlay(stage, paper, overlay)
     paper.appendChild(overlay)
     return true
   } catch {
