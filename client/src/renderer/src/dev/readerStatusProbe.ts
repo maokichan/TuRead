@@ -28,7 +28,7 @@ export function runReaderStatusProbe(container: ServiceContainer, host: FeatureH
       const banner = (): HTMLElement | null => document.querySelector('.reader-status-banner')
       await until(() => Boolean(banner() && readerStatusBus.getState()?.totalReadMs !== null && !readerStatusBus.getState()?.position.includes('定位')), '真实位置与累计时长')
       require(banner()?.dataset.editionId === edition.id, '顶栏必须对应当前书')
-      require(banner()?.getAttribute('aria-label')?.includes('累計已讀'), '时长文案应接入')
+      require(banner()?.getAttribute('aria-label')?.includes('累計'), '时长文案应接入')
       const style = getComputedStyle(banner()!)
       const edge = getComputedStyle(banner()!, '::before')
       const track = getComputedStyle(banner()!.querySelector('.reader-status-banner__track')!)
@@ -39,7 +39,7 @@ export function runReaderStatusProbe(container: ServiceContainer, host: FeatureH
       await container.render.goToChapter(2)
       await until(() => Boolean(readerStatusBus.getState()?.position !== original && banner()?.getAttribute('aria-label')?.includes(readerStatusBus.getState()!.position)), '跳转后顶栏跟随')
       const changed = readerStatusBus.getState()!.position
-      console.log(`[reader-status] ${original} → ${changed}; animation=${track.animationName}; fade=${style.maskImage}; blur=${edge.backdropFilter}`)
+      console.log(`[reader-status] ${original} → ${changed}; width=${banner()!.clientWidth}; animation=${track.animationName}; fade=${style.maskImage}; blur=${edge.backdropFilter}`)
       host.closeReader()
       await until(() => !banner() && readerStatusBus.getState() === null, '关闭清理')
       host.openReader(edition.id)

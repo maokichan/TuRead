@@ -721,7 +721,9 @@ textarea {
 
 .reader-status-banner {
   position: relative;
-  flex: 1;
+  flex: 0 1 300px;
+  max-width: 300px;
+  --reader-status-edge: min(60px, 24%);
   min-width: 0;
   height: 28px;
   margin-inline: 12px;
@@ -731,7 +733,7 @@ textarea {
   font-size: 12.5px;
   line-height: 28px;
   -webkit-app-region: no-drag;
-  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.2) 8%, black var(--reader-status-edge), black calc(100% - var(--reader-status-edge)), rgb(0 0 0 / 0.2) 92%, transparent);
 }
 
 .reader-status-banner__track {
@@ -743,7 +745,7 @@ textarea {
 .reader-status-banner__item {
   flex: none;
   min-width: var(--reader-status-min, 0px);
-  padding-inline: 28px 52px;
+  padding-inline: 60px 64px;
   box-sizing: border-box;
   white-space: nowrap;
 }
@@ -753,20 +755,20 @@ textarea {
   content: '';
   position: absolute;
   inset-block: 0;
-  width: 32px;
+  width: min(72px, 28%);
   z-index: 1;
   pointer-events: none;
-  backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(4.5px);
 }
 
 .reader-status-banner::before {
   left: 0;
-  mask-image: linear-gradient(to right, black, transparent);
+  mask-image: linear-gradient(to right, black 20%, transparent);
 }
 
 .reader-status-banner::after {
   right: 0;
-  mask-image: linear-gradient(to left, black, transparent);
+  mask-image: linear-gradient(to left, black 20%, transparent);
 }
 
 .reader-status-banner:hover .reader-status-banner__track,

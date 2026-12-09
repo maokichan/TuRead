@@ -2,11 +2,11 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { readerStatusBus } from '../features/readerStatusBus'
 
 export function readingDurationText(ms: number | null): string {
-  if (ms === null) return '累計時長暫不可用'
+  if (ms === null) return '時長暫不可用'
   const minutes = Math.floor(Math.max(0, ms) / 60_000)
-  if (!minutes) return '累計已讀不足 1 分鐘'
+  if (!minutes) return '累計 <1 分'
   const hours = Math.floor(minutes / 60)
-  return `累計已讀 ${hours ? `${hours} 小時${minutes % 60 ? ` ${minutes % 60} 分鐘` : ''}` : `${minutes} 分鐘`}`
+  return `累計 ${hours ? `${hours} 時${minutes % 60 ? ` ${minutes % 60} 分` : ''}` : `${minutes} 分`}`
 }
 
 export function ReaderStatusBanner(): React.JSX.Element | null {

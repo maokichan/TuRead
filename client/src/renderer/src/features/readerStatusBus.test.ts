@@ -18,7 +18,7 @@ test('切书后忽略旧书时长与清理，同一分钟不重复通知', () =>
   expect(bus.getState()).toBeNull()
 })
 test('未读到的时长不冒充零，小时与分钟明确表达', () => {
-  expect(readingDurationText(null)).toBe('累計時長暫不可用')
-  expect(readingDurationText(45_000)).toBe('累計已讀不足 1 分鐘')
-  expect(readingDurationText(3_660_000)).toBe('累計已讀 1 小時 1 分鐘')
+  expect(readingDurationText(null)).toBe('時長暫不可用')
+  expect(readingDurationText(45_000)).toBe('累計 <1 分')
+  expect(readingDurationText(3_660_000)).toBe('累計 1 時 1 分')
 })
