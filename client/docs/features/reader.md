@@ -8,10 +8,10 @@
 
 | 层 | 归属 |
 |---|---|
-| Feature 组件 | [`src/renderer/src/features/ReaderFeature/`](../../src/renderer/src/features/ReaderFeature)：`index.tsx`（编排 + 键鼠意图 + JSX）+ 六钩子 `useReaderParams`（参数态与应用）、`useReaderOpening`（开书/关书与位置持久化）、`useReaderNotes`（笔记/划线全生命周期）、`useRoomFollow`（跟随三道闸门）、`useReaderFullscreen`（沉浸全屏）、`usePdfLayoutSync`（PDF 环境同步：resize → 续帧重开；主题 → 原位换色）+ `pdfContinuityOverlay.ts`（缩放续帧置顶层）+ `readSessionRecorder.ts`（阅读时间，数据面归 [notes](notes.md) 域 ReadingStats）；域内组件 `ReaderRail`/`ReaderControls`/`TocPanel`/`iframeBridge`/`readerFollow`(+test) |
+| Feature 组件 | [`src/renderer/src/features/ReaderFeature/`](../../src/renderer/src/features/ReaderFeature)：`index.tsx`（编排 + 键鼠意图 + JSX）+ 域钩子 `useReaderParams`（参数态与应用）、`useReaderOpening`（开书/关书与位置持久化）、`useReaderNotes`（笔记/划线全生命周期）、`useRoomFollow`（跟随三道闸门）、`useReaderFullscreen`（沉浸全屏）、`usePdfLayoutSync`（PDF 环境同步：resize → 续帧重开；主题 → 原位换色）+ `pdfContinuityOverlay.ts`（缩放续帧置顶层）+ `useReaderStatus`（顶栏位置发布）+ `readSessionRecorder.ts` / `readingClock.ts`（会话时长与实时累计，统计数据面归 [notes](notes.md) 域 ReadingStats）；域内组件 `ReaderRail`/`ReaderControls`/`TocPanel`/`iframeBridge`/`readerFollow`(+test) |
 | usecases | 无独立 usecase——`render` 端口即用例 |
 | [ports](../contracts/ports.md) | `render`（IRenderService：open/renderTo/翻页/goToChapter/goToPosition/applyTheme/applyTypography）；房间侧消费 render 的位置事件（解耦，互不 import） |
-| adapters | `render/kookitRenderAdapter`（699 行，有状态编排）+ 纯模块 `render/kookitAnchor.ts`（选区→锚点原语/按搜索重锚）、`render/kookitNote.ts`（Note→引擎载荷）、`render/readerCss.ts`（注入 CSS 拼装）；`render/kookitLoader`、`render/pdfjsSetup`、`render/charset`（TXT 编码） |
+| adapters | `render/kookitRenderAdapter`（有状态编排）+ 纯模块 `render/kookitAnchor.ts`（选区→锚点原语/按搜索重锚）、`render/kookitNote.ts`（Note→引擎载荷）、`render/readerCss.ts`（注入 CSS 拼装）；`render/kookitLoader`、`render/pdfjsSetup`、`render/charset`（TXT 编码） |
 | domain | `core/domain/location.ts`（三级角色 key/hint/display；与 room/library 共享）、`theme.ts`（与 [settings](settings.md) 共享）、`input.ts` 阅读段绑定 |
 | 缝合件 | 右欄卡片页槽位宿主 = `ReaderRail`（插件格也挂此处）；`roomSession.ts` 共享投影（聊天页）；`readerCardBus`/`chromeSearchBus` 登记面 |
 

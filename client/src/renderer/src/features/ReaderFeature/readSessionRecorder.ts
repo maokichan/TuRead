@@ -1,23 +1,8 @@
 /**
- * 阅读会话记录器：
- * 把"阅读态里实际盯着正文的时长"按**会话段**写进 `reading_sessions`（经 appendReadingSession，
- * 时长累加的唯一写入口）。本文件 = 那条写入路径。
- *
- * **口径**：
- * - 累计范围 = 阅读态（阅读器激活且开着书）；
- * - **失焦暂停**：窗口 blur → 结段落笔，focus → 开新段；
- * - **边界落笔**（展示每秒刷新，不额外心跳写库）：失焦 / 换书 / 关标签退阅读器 / 退 app（pagehide + beforeunload +
- *   visibilitychange hidden 三重兜底）四处各记一笔；单段超 1h 强制结段（防悬挂）；
- * - **<10s 丢弃**：误开不算；
- * - 落笔 = append-only，幂等安全（StrictMode 双挂载多 flush 一次只是把同一段拆两行，总和不变）。
- *
- * ⚠ **段携带自己的 edition 快照**（`Segment.editionId`）：flush 记**开段时刻**的账。
- * 不能读"当前 ref"——ref 在渲染期先更新、effect 清理后跑，换书/离开阅读器时 flush 会把
- * 旧段记到新书名下或因 enabled 已变被静默丢弃。
- * invoke 的请求在 send 时即入主进程管道，渲染层随后被拆不回滚主进程侧写入 —— 退 app 路径成立。
- *
- * 数据事实：贡献图（按日聚合）只有从这里开始才有形状；迁移旧账只存在于
- * `reading_state.total_read_ms` 投影（Top 榜的数据源），两者口径不同。
+ * 将聚焦阅读时长按段追加到 reading_sessions，并向顶栏发布累计时长。
+ * 段保留开始时的 editionId，换书仍记原书；唯一写入口为 appendReadingSession。
+ * 失焦、隐藏、离开阅读或退出时结段，不足十秒丢弃，每小时结段；每秒刷新只影响展示。
+ * total_read_ms 含迁移旧账，按日统计来自会话明细，两者不能互相替代。
  */
 import { useEffect, useRef } from 'react'
 import type { ServiceContainer } from '@core/container'

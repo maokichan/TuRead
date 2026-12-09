@@ -1,18 +1,8 @@
 /**
- * 功能组件：阅读器（ReaderFeature）—— 编排层。域逻辑住同目录钩子：
- *   useReaderParams（参数态与应用）· useReaderOpening（开书/关书与位置持久化）·
- *   useReaderNotes（笔记/划线全生命周期）· useReaderLinks（外链交系统浏览器）·
- *   useRoomFollow（跟随三道闸门）·
- *   useReaderFullscreen（沉浸全屏）· readSessionRecorder（阅读时长）。
- * 打开/关闭受 readerBookId 驱动（状态继承：Library「打开阅读」或 RoomFeature 加入后 host.openReader 触发）。
- *
- * 沉浸态（style/components-reader.md / interactions.md 阅读器节）：
- * - **全屏的是"桌"不是"正文"**：外层桌（--bg）+ 内层**居中正文纸**（--read-width，
- *   由阅读器按语义档与低频行长配置写入 documentElement）；列宽 = kookit 排版宽度依据（宿主 clientWidth）→ 决定"一行多长"。
- * - **阅读页上没有任何栏**：书名/页码/翻页/目录/关闭都不常驻、也不做"浮现栏"（浮动出来的栏同样是状态栏）。
- *   退出 = Esc（鼠标路径：底面图标栏「書」——卡片模型下图标栏恒可见、阅读态常亮）；翻页 = 键盘 + 分页模式点击区。
- * - 目录 = 阅读卡左缘的**内嵌件**（TocPanel；容器全透明）。
- * - 滚轮在两侧留白上也要能滚 → 纸容器把 wheel 转发给正文列。
+ * 阅读器编排层：钩子持有开书、参数、笔记、链接、房间跟随、全屏及阅读状态。
+ * readerBookId 驱动当前书，键鼠意图与卡片页在此接线。
+ * 阅读卡内保持零控件；书名、位置与时长归底板顶条带，目录内嵌于卡片左缘。
+ * 全屏作用于窗口；正文居中，两侧留白的滚轮转发给正文。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookRecord, NoteColor, NoteMarkStyle, TextAnchor } from '@core/domain/types'
@@ -147,14 +137,8 @@ export function ReaderFeature({
     : null
 
   /**
-   * 改参数：先应用（当场生效）再原子落库（readerSettings；设置页不再写此键，本面板是唯一写者）。
-   *
-   * R1 调度口径：**连续调节合并、最终值生效、保留落点**——
-   * - PDF 缩放 = `--pdf-zoom`/`--read-width` CSS 变量即时生效（stage 宽随之变化），
-   *   重开由 `usePdfLayoutSync` 的宽度观察器统一接住（350ms 防抖 + 续帧定格 +
-   *   flushLastLocation 保页内落点）——这里**不再直接触发重开**；
-   * - 文字纸宽 = `--read-width` 即时重排（kookit 文字类随容器宽重排），无重开；
-   * - 布局模式 / 烘焙模式是 kookit open 选项 → 落库后重开（唯一仍走重开的参数）。
+   * 参数即时应用并原子合并保存。文字纸宽原地重排，PDF 纸宽由环境同步钩子防抖重开。
+   * 布局与烘焙是引擎打开选项，保存后重开；PDF 页内落点恢复仍属暂缓项。
    */
   const changeParams = useCallback(
     (patch: Partial<ReaderParams>) => {
@@ -162,9 +146,8 @@ export function ReaderFeature({
       const next = { ...prev, ...patch }
       if (patch.pdfWidth !== undefined && fitPageZoom !== null) next.pdfZoom = pdfZoomAtPosition(patch.pdfWidth, fitPageZoom)
       paramsRef.current = next
-      setParams(next) // 界面态同步（验收问题1：只改 ref = 步进永远拿旧 prop、显示与事实脱节）
-      // 页内落点捕获必须在几何变化**前**（stage 宽一变坐标基准就没了）：
-      // PDF 且宽度相关参数（缩放）变化 → 先捕锚，再应用
+      setParams(next)
+      // PDF 宽度改变前捕获定位几何。
       if (
         book?.format === 'PDF' &&
         next.pdfZoom !== prev.pdfZoom
@@ -189,7 +172,7 @@ export function ReaderFeature({
       } else {
         void saved
       }
-      // 烘焙模式切换 = 重开（烘焙随 open 选项下发，与主题切换同一条重开闭环）
+      // 烘焙是打开选项，保存后重开；主题切换走原位换色。
       if (
         book?.format === 'PDF' &&
         patch.pdfBakeMode !== undefined &&
