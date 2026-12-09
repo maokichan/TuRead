@@ -6,7 +6,7 @@ const LABELS = ['整頁', '適中', '適寬'] as const
 export function WidthStops({ index, onPick }: { index: number; onPick: (index: number) => void }): React.JSX.Element {
   const railRef = useRef<HTMLDivElement | null>(null)
   const lineRef = useRef<HTMLSpanElement | null>(null)
-  const drag = useRef<{ id: number; current: number; target: number; latched: number | null; time: number; reduced: boolean } | null>(null)
+  const drag = useRef<{ id: number; current: number; target: number; latched: number; offset: number; time: number; reduced: boolean } | null>(null)
   const frame = useRef(0)
   const [preview, setPreview] = useState<number | null>(null)
   const [pointerInput, setPointerInput] = useState(false)
@@ -69,19 +69,21 @@ export function WidthStops({ index, onPick }: { index: number; onPick: (index: n
         event.preventDefault()
         setPointerInput(true)
         event.currentTarget.focus({ preventScroll: true })
-        const initial = magneticStop(atPointer(event.clientX), index / 2)
-        drag.current = { id: event.pointerId, current: index / 2, ...initial, time: 0, reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches }
+        const pointer = atPointer(event.clientX)
+        const offset = (event.target as HTMLElement).closest('.reader-width-stops__thumb') ? index / 2 - pointer : 0
+        const initial = magneticStop(pointer + offset, index / 2)
+        drag.current = { id: event.pointerId, current: index / 2, ...initial, offset, time: 0, reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches }
         event.currentTarget.setPointerCapture(event.pointerId)
         setPreview(index / 2)
         frame.current = requestAnimationFrame(animate)
       }}
       onPointerMove={(event) => {
         const active = drag.current
-        if (active?.id === event.pointerId) Object.assign(active, magneticStop(atPointer(event.clientX), active.latched))
+        if (active?.id === event.pointerId) Object.assign(active, magneticStop(atPointer(event.clientX) + active.offset, active.latched))
       }}
       onPointerUp={(event) => {
         const active = drag.current
-        if (active?.id === event.pointerId) pick(Math.round(magneticStop(atPointer(event.clientX), active.latched).target * 2))
+        if (active?.id === event.pointerId) pick(magneticStop(atPointer(event.clientX) + active.offset, active.latched).latched * 2)
       }}
       onPointerCancel={cancelDrag}
       onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) cancelDrag() }}
