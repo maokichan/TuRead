@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS book_files (
   PRIMARY KEY (edition_id, path_key)
 );
 CREATE INDEX IF NOT EXISTS idx_book_files_path ON book_files(path_key);
+CREATE INDEX IF NOT EXISTS idx_book_files_source ON book_files(source_id);
 CREATE TABLE IF NOT EXISTS book_memberships (
   container_id TEXT NOT NULL REFERENCES containers(id) ON DELETE CASCADE,
   library_id TEXT NOT NULL, edition_id TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0,

@@ -70,6 +70,20 @@ function seedLegacy(db: Database): void {
     INSERT INTO notes(id,edition_id,kind,chapter_index,anchor_key,created_at,updated_at) VALUES ('note','e','bookmark',0,'anchor',1,1);`)
 }
 
+function seedFiles(db: Database, count: number, sourceId: string | null = null): void {
+  const edition = db.prepare("INSERT INTO editions(id,fp_algo,fp_hash,fp_size,format,title,file_path,created_at) VALUES (?, 'md5-sample3-v1', ?, 1, 'EPUB', ?, ?, 1)")
+  const holding = db.prepare("INSERT INTO holdings(library_id,edition_id,origin,missing,added_at) VALUES ('default', ?, 'import', 0, 1)")
+  const file = db.prepare('INSERT INTO book_files(edition_id,path_key,path,source_id,missing) VALUES (?, ?, ?, ?, 0)')
+  db.transaction(() => {
+    for (let i = 0; i < count; i++) {
+      const id = `seed-${i}`, path = `C:/library/${id}.epub`
+      edition.run(id, id, id, path)
+      holding.run(id)
+      file.run(id, path.toLowerCase(), path, sourceId)
+    }
+  })()
+}
+
 describe('单书库组织迁移与持久化', () => {
   it('合并收录、保留两条文件位置及旧分类；阅读资产不重挂，重复迁移幂等', () => {
     const db = database(); seedLegacy(db); migrateSingleLibrary(db)
@@ -133,6 +147,43 @@ describe('单书库组织迁移与持久化', () => {
     writeFileSync(join(folder,'one.epub'),'one'); writeFileSync(join(folder,'child','two.epub'),'two')
     const source=await f.source(); await f.scan.scanSource(source.id)
     expect(await f.store.listItemsAtLevel({libraryId:'default',sourceId:source.id,folder})).toHaveLength(1)
+  })
+  it('单个文件失效的写入量不随无关书籍数量增长', async () => {
+    const f = fixture()
+    seedFiles(f.db, 300)
+    const changes = (): number => (f.db.prepare('SELECT total_changes() AS n').get() as { n: number }).n
+    const before = changes()
+    await f.store.setBookFileMissing('C:/library/seed-0.epub', true)
+    expect(changes() - before).toBeLessThanOrEqual(3)
+    expect(await f.store.listItemsAtLevel({libraryId:'default',scope:'missing'})).toHaveLength(1)
+  })
+  it('来源状态没有变化时不重复写入来源或书籍投影', async () => {
+    const f = fixture(), source = await f.source()
+    const { edition } = await f.add('book.epub')
+    await f.store.saveBookFile({editionId:edition.id,path:edition.filePath,sourceId:source.id,missing:false})
+    await f.store.setSourceUnavailable(source.id, true)
+    const before = (f.db.prepare('SELECT total_changes() AS n').get() as {n:number}).n
+    await f.store.setSourceUnavailable(source.id, true)
+    const after = (f.db.prepare('SELECT total_changes() AS n').get() as {n:number}).n
+    expect(after - before).toBe(0)
+    expect((await f.store.listBookFiles())[0].missing).toBe(false)
+  })
+  it('记录旧版本已缺失的位置不会使同路径的新版本失效', async () => {
+    const f = fixture(), original = await f.add('book.epub', 'old')
+    const replacement = await f.add('book.epub', 'new')
+    await f.store.saveBookFile({editionId:original.edition.id,path:original.edition.filePath,missing:true})
+    expect((await f.store.getHolding('default', replacement.edition.id))?.missing).toBe(false)
+    expect((await f.books.get(replacement.edition.id))?.fileUnavailable).toBe(false)
+    expect((await f.store.getHolding('default', original.edition.id))?.missing).toBe(true)
+  })
+  it('大来源的可用性分批更新完整，保留收录并可恢复', async () => {
+    const f = fixture(), source = await f.source()
+    seedFiles(f.db, 650, source.id)
+    await f.store.setSourceUnavailable(source.id, true)
+    expect(await f.store.listItemsAtLevel({libraryId:'default',scope:'missing'})).toHaveLength(650)
+    await f.store.setSourceUnavailable(source.id, false)
+    expect(await f.store.listItemsAtLevel({libraryId:'default',scope:'missing'})).toHaveLength(0)
+    expect(await f.store.listHoldings('default')).toHaveLength(650)
   })
 })
 

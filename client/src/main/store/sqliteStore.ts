@@ -610,19 +610,31 @@ export class SqliteStore {
     const name = input.name.trim(), rootPath = input.rootPath.trim()
     if (!name || !rootPath) throw new Error('來源名稱與文件夾不能為空')
     const id = input.id ?? randomUUID()
-    this.db.prepare("INSERT INTO book_sources (id,name,root_path,path_key) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, root_path=excluded.root_path, path_key=excluded.path_key, status='unknown'")
-      .run(id, name, rootPath, pathKey(rootPath))
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO book_sources (id,name,root_path,path_key) VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name, root_path=excluded.root_path,
+        status=CASE WHEN book_sources.path_key=excluded.path_key THEN book_sources.status ELSE 'unknown' END,
+        path_key=excluded.path_key`).run(id, name, rootPath, pathKey(rootPath))
+      this.refreshAvailability(this.fileEditionIds('source_id', id))
+    })()
     return { id, name, rootPath }
   }
 
   async removeSource(id: string): Promise<void> {
-    this.db.prepare('DELETE FROM book_sources WHERE id = ?').run(id)
-    this.refreshAvailability()
+    this.db.transaction(() => {
+      const editions = this.fileEditionIds('source_id', id)
+      this.db.prepare('DELETE FROM book_sources WHERE id = ?').run(id)
+      this.refreshAvailability(editions)
+    })()
   }
 
   async setSourceUnavailable(id: string, unavailable: boolean): Promise<void> {
-    this.db.prepare('UPDATE book_sources SET status = ? WHERE id = ?').run(unavailable ? 'unavailable' : 'available', id)
-    this.refreshAvailability()
+    const status = unavailable ? 'unavailable' : 'available'
+    this.db.transaction(() => {
+      const result = this.db.prepare('UPDATE book_sources SET status = ? WHERE id = ? AND status <> ?')
+        .run(status, id, status)
+      if (result.changes) this.refreshAvailability(this.fileEditionIds('source_id', id))
+    })()
   }
 
   async listBookFiles(editionId?: string): Promise<BookFile[]> {
@@ -653,27 +665,44 @@ export class SqliteStore {
   }
 
   async confirmFileMissing(path: string): Promise<void> {
-    const files = (await this.listBookFiles()).filter(f => pathKey(f.path) === pathKey(path))
-    for (const file of files) await this.listBookFiles(file.editionId)
+    for (const editionId of this.fileEditionIds('path_key', pathKey(path))) await this.listBookFiles(editionId)
   }
 
-  private refreshAvailability(): void {
-    this.db.prepare("UPDATE holdings SET missing = NOT EXISTS (SELECT 1 FROM book_files f LEFT JOIN book_sources s ON s.id = f.source_id WHERE f.edition_id = holdings.edition_id AND f.missing = 0 AND COALESCE(s.status, 'unknown') <> 'unavailable')").run()
+  private fileEditionIds(column: 'path_key' | 'source_id', value: string): string[] {
+    return this.db.prepare(`SELECT DISTINCT edition_id FROM book_files WHERE ${column} = ?`)
+      .all(value).map((row: { edition_id: string }) => row.edition_id)
+  }
+
+  private refreshAvailability(editionIds: string[]): void {
+    const ids = [...new Set(editionIds)]
+    const unavailable = `NOT EXISTS (SELECT 1 FROM book_files f LEFT JOIN book_sources s ON s.id = f.source_id
+      WHERE f.edition_id = holdings.edition_id AND f.missing = 0 AND COALESCE(s.status, 'unknown') <> 'unavailable')`
+    for (let offset = 0; offset < ids.length; offset += 500) {
+      const batch = ids.slice(offset, offset + 500)
+      const placeholders = batch.map(() => '?').join(',')
+      this.db.prepare(`UPDATE holdings SET missing = ${unavailable}
+        WHERE edition_id IN (${placeholders}) AND missing <> ${unavailable}`).run(...batch)
+    }
   }
 
   async saveBookFile(file: BookFile): Promise<void> {
     this.db.transaction(() => {
-      this.db.prepare('UPDATE book_files SET missing = 1 WHERE path_key = ? AND edition_id <> ?').run(pathKey(file.path), file.editionId)
+      const editions = this.fileEditionIds('path_key', pathKey(file.path))
+      if (!file.missing) {
+        this.db.prepare('UPDATE book_files SET missing = 1 WHERE path_key = ? AND edition_id <> ? AND missing <> 1')
+          .run(pathKey(file.path), file.editionId)
+      }
       this.db.prepare('INSERT INTO book_files VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(edition_id,path_key) DO UPDATE SET path=excluded.path, source_id=COALESCE(excluded.source_id,book_files.source_id), missing=excluded.missing, file_size=excluded.file_size, file_mtime=excluded.file_mtime')
         .run(file.editionId, pathKey(file.path), file.path, file.sourceId ?? null, file.missing ? 1 : 0, file.fileSize ?? null, file.fileMtime ?? null)
-      this.refreshAvailability()
+      this.refreshAvailability([...editions, file.editionId])
     })()
   }
 
   async setBookFileMissing(path: string, missing: boolean): Promise<void> {
     this.db.transaction(() => {
-      this.db.prepare('UPDATE book_files SET missing = ? WHERE path_key = ?').run(missing ? 1 : 0, pathKey(path))
-      this.refreshAvailability()
+      const result = this.db.prepare('UPDATE book_files SET missing = ? WHERE path_key = ? AND missing <> ?')
+        .run(missing ? 1 : 0, pathKey(path), missing ? 1 : 0)
+      if (result.changes) this.refreshAvailability(this.fileEditionIds('path_key', pathKey(path)))
     })()
   }
 

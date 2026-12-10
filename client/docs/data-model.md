@@ -60,6 +60,7 @@ config.json         // 极小（D1+D9 推论）：库注册表进库、当前库
 | `editions` | 全局唯一键 = 指纹（采样哈希 `md5-sample3-v1`，[`src/core/adapters/identity/fingerprint.ts`](../src/core/adapters/identity/fingerprint.ts)）；两类误差与"不做自动合并"的取舍见 §4.2 注 2 |
 | `book_sources` | 可选来源目录；unknown / available / unavailable 分别表示未检查、可读、暂不可读，离线不等于确认文件缺失 |
 | `book_files` | 每电子版的多个已知位置，各自记录缺失及 stat 快照。指纹认回原版本；同路径内容改变时原版本位置失效，其他副本仍可用 |
+| 可用性投影 | 单位置变化只重算受影响电子版，来源状态变化只重算其成员，重复状态不写入；大来源分批处理。记录旧版本的缺失位置不能使同路径上的新版本失效 |
 | `book_memberships` | 书箱与收录的多对多引用；取消一个分类或删除书箱不取消收录 |
 | `book_exclusions` | 主动取消收录后阻止来源自动扫描复活，显式导入后清除 |
 | `libraries` | 只保留固定个人书库；旧模式列不再决定用户可执行的操作 |
