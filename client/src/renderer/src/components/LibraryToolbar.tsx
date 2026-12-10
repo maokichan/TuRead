@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LibraryView } from '@core/domain/types'
+import type { LibraryView, BookSource } from '@core/domain/types'
 import { useViewSwitchFlash } from './viewSwitchFlash'
 
 interface LibraryToolbarProps {
+  scopeId?: string
+  sources?: BookSource[]
+  onScopeChange?: (id: string) => void
   view: LibraryView
   onViewChange: (v: LibraryView) => void
   onImportFiles: () => void
@@ -12,12 +15,9 @@ interface LibraryToolbarProps {
   onCancelImport: () => void
   /** 后台封面提取进度（null = 空闲） */
   coverProgress: { done: number; total: number } | null
-  /** 打开書庫管理弹窗（见 LibraryManagerDialog） */
+
   onOpenManager: () => void
-  /**
-   * 扫描真实文件夹（**仅映射库**提供；DATA_MODEL §6.1：映射库不能导入，
-   * 书只能在真实路径上加 —— 所以"让书架跟着文件夹走"的唯一入口就是这个）。
-   */
+
   onScan?: () => void
   /** 扫描进行中（按钮禁用 + 进度文案） */
   scanning?: boolean
@@ -44,6 +44,7 @@ const VIEW_LABEL: Record<LibraryView, string> = { list: '列表', grid: '網格'
  * 因此文字在动画约 42% 处才替换（260ms），让"新文字从深色块里浮出来"。
  */
 export function LibraryToolbar({
+  scopeId = 'all', sources = [], onScopeChange,
   view,
   onViewChange,
   onImportFiles,
@@ -69,7 +70,7 @@ export function LibraryToolbar({
   return (
     /* 状态栏：**所有元素统一左对齐**；分割线随内容区宽度铺开；`pt-4` 让线上移。 */
     <footer className="flex-none">
-      <div className="flex items-center gap-7 border-t border-[var(--border)] pt-4 pb-1 text-[12.5px]">
+      <div className="flex flex-wrap items-center gap-x-7 gap-y-3 border-t border-[var(--border)] pt-4 pb-1 text-[12.5px]">
         {/* 闪屏中再点 = 重开一轮（key 重挂重启关键帧）—— 状态切换永远不被动画挡住 */}
         <button
           key={flashSeq}
@@ -100,19 +101,22 @@ export function LibraryToolbar({
             className="text-action text-action--primary text-action--lg"
           />
         )}
-        <button onClick={onOpenManager} className="text-action text-action--lg" title="切换 / 新建 / 更名書庫">
-          書庫
+        <select aria-label="書庫視圖" value={scopeId} onChange={e => onScopeChange?.(e.target.value)} className="max-w-[160px] bg-transparent text-[13px]">
+          <option value="all">全部書</option><option value="unfiled">未分類</option><option value="missing">無可用文件</option>
+          {sources.map(s => <option key={s.id} value={s.id}>來源 · {s.name}</option>)}
+        </select>
+        <button onClick={onOpenManager} className="text-action text-action--lg" title="添加、重新指定或移除文件來源">
+          來源
         </button>
-        {/* 映射库专属：「掃描」= 与真实文件夹对账（缺文件标"來源缺失"、新文件补进来）。
-            自建库不显示 —— 它的书靠导入（DATA_MODEL §6.1）。 */}
+
         {onScan && (
           <button
             onClick={onScan}
             disabled={scanning}
             className="text-action text-action--lg"
-            title="重新掃描跟蹤的文件夾（與真實路徑對賬）"
+            title="在選定文件夾中找回已收錄的書，不加入其他新書"
           >
-            {scanning ? '掃描中…' : '掃描'}
+            {scanning ? '找回中…' : '掃描找回'}
           </button>
         )}
         {/* 当前层级（右下角）：根 = 库名；自建模式路径名 = 書箱名，虚拟映射 = 文件夹名。
@@ -120,7 +124,7 @@ export function LibraryToolbar({
             **根固定、子节点向右增生**：容器取固定宽度再 ml-auto 推到右侧，
             内容从左缘（固定）向右生长——路径变深时根的位置不动，不再整体左移。
             过长的截断/滚动策略暂不做。 */}
-        <div className="ml-auto flex w-[420px] flex-none items-center gap-1.5 overflow-hidden text-[12.5px] text-[var(--muted)]">
+        <div className="ml-auto flex w-[420px] max-w-full flex-none items-center gap-1.5 overflow-hidden text-[12.5px] text-[var(--muted)]">
           {crumbs.map((c, i) => (
             <Crumb key={`${c.label}-${i}`} crumb={c} index={i} last={i === crumbs.length - 1} />
           ))}
@@ -147,7 +151,7 @@ function Crumb({
       ? {
           onDragOver: (e: React.DragEvent): void => {
             e.preventDefault()
-            e.dataTransfer.dropEffect = 'move'
+            e.dataTransfer.dropEffect = e.dataTransfer.types.includes('text/turead-book-id') ? 'copy' : 'move'
             setDropHover(true)
           },
           onDragLeave: (): void => setDropHover(false),

@@ -16,7 +16,7 @@ interface BookRowProps {
   onDetail: () => void
   onOpen: () => void
   onDelete: () => void
-  /** 页面内拖拽（书 → 書箱 移动，2026-09-13 用户定：资源管理器语义） */
+
   draggable?: boolean
   onDragStartBook?: (e: React.DragEvent) => void
 }
@@ -68,6 +68,7 @@ export function BookRow({
     <span className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
       <b className="text-[11px] font-bold tracking-label text-[var(--muted)]">{book.format}</b>
       <span>{formatSize(book.fingerprint.size)}</span>
+      {book.fileUnavailable && <span>{book.sourceUnavailable ? '來源暫不可讀' : '無可用文件'}</span>}
       <span>{progressText(readingState)}</span>
     </span>
   )

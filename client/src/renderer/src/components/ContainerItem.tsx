@@ -71,7 +71,7 @@ export function ContainerItem({
       ? {
           onDragOver: (e: React.DragEvent): void => {
             e.preventDefault()
-            e.dataTransfer.dropEffect = 'move'
+            e.dataTransfer.dropEffect = e.dataTransfer.types.includes('text/turead-book-id') ? 'copy' : 'move'
             setDropHover(true)
           },
           onDragLeave: (): void => setDropHover(false),

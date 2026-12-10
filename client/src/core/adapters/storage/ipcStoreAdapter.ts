@@ -1,10 +1,4 @@
-/**
- * ILibraryStore 适配器（渲染进程侧）—— IPC 桥，转发到主进程的 `SqliteStore`。
- *
- * ⚠ v0.4.0（2026-09-15「书的身份」）：主进程只有**一个全局 .db**，所以本桥**不再有"当前库"概念**——
- * 库是库内实体，凡涉及收录/书箱的调用都**显式带 `libraryId`**。切库以 main 广播的
- * `store:library-changed` 为准（渲染层据此重载各自状态）。
- */
+
 import type {
   ILibraryStore,
   LibraryListResult,
@@ -31,7 +25,26 @@ import type {
 import { IPC, type TureadBridge } from '@shared/ipc'
 
 export class IpcStoreAdapter implements ILibraryStore {
+  async setSourceUnavailable(id: string, unavailable: boolean): Promise<void> {
+    await this.bridge.invoke(IPC.storeSetSourceUnavailable, { id, unavailable })
+  }
   constructor(private bridge: TureadBridge) {}
+
+  async listSources() { return (await this.bridge.invoke(IPC.storeListSources)) as import("@core/domain/types").BookSource[] }
+
+  async saveSource(input: { id?: string; name: string; rootPath: string }) { return (await this.bridge.invoke(IPC.storeSaveSource, input)) as import("@core/domain/types").BookSource }
+
+  async removeSource(id: string) { await this.bridge.invoke(IPC.storeRemoveSource, id) }
+
+  async listBookFiles(editionId?: string) { return (await this.bridge.invoke(IPC.storeListBookFiles, editionId)) as import("@core/domain/types").BookFile[] }
+
+  async saveBookFile(file: import("@core/domain/types").BookFile) { await this.bridge.invoke(IPC.storeSaveBookFile, file) }
+
+  async setBookFileMissing(path: string, missing: boolean) { await this.bridge.invoke(IPC.storeSetBookFileMissing, { path, missing }) }
+
+  async removeContainerBook(containerId: string, editionId: string) { await this.bridge.invoke(IPC.storeRemoveContainerBook, { containerId, editionId }) }
+
+  async isBookExcluded(editionId: string) { return (await this.bridge.invoke(IPC.storeIsBookExcluded, editionId)) as boolean }
 
   // ————— 内容身份（edition）—————
 
@@ -107,12 +120,12 @@ export class IpcStoreAdapter implements ILibraryStore {
     return (await this.bridge.invoke(IPC.storeListAllHeldEditions)) as EditionRecord[]
   }
 
-  async moveHolding(
+  async addContainerBook(
     editionId: string,
     libraryId: string,
     containerId: string | null
   ): Promise<void> {
-    await this.bridge.invoke(IPC.storeMoveHolding, { editionId, libraryId, containerId })
+    await this.bridge.invoke(IPC.storeAddContainerBook, { editionId, libraryId, containerId })
   }
 
   // ————— 设置（全局）—————
@@ -205,7 +218,7 @@ export class IpcStoreAdapter implements ILibraryStore {
 
   // ————— 书箱（树在库内）—————
 
-  async listContainers(libraryId: string, parentId: string | null): Promise<BookContainer[]> {
+  async listContainers(libraryId: string, parentId?: string | null): Promise<BookContainer[]> {
     return (await this.bridge.invoke(IPC.storeListContainers, {
       libraryId,
       parentId

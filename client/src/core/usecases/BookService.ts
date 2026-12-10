@@ -8,6 +8,8 @@
  * `importBook` 是导入**用例**：编排 `IBookIdentityService`（指纹+元数据）与 `ILibraryStore`（持久化）；
  * OCR 提 ISBN 是可插拔步骤（候选 `IOcrService`，v1 未定，见 todo.md）。
  */
+import { BizError } from '@core/domain/errors'
+import { PERSONAL_LIBRARY_ID } from '@core/domain/library'
 import type { IBookIdentityService } from '@core/ports/identity'
 import type { ILibraryStore } from '@core/ports/store'
 import type {
@@ -19,6 +21,7 @@ import type {
 } from '@core/domain/types'
 
 export interface ImportResult {
+  excluded?: boolean
   /** 内容身份（全局唯一；指纹命中时是既有那一行） */
   edition: EditionRecord
   /** 本次建立的收录关系 */
@@ -28,11 +31,8 @@ export interface ImportResult {
 }
 
 export interface IBookService {
-  /**
-   * 导入：文件 → 指纹 → 元数据 → **upsert edition** → **加收录**（进 `libraryId` 这个库）。
-   * ⚠ **映射库（`mode='mapped'`）不该调这个** —— 映射库的书只能靠扫描真实文件夹进来
-   * （DATA_MODEL D5/F4）。这一条由调用方（UI）按库模式把关，用例层不替它判断。
-   */
+  restoreFile(file: ArrayBuffer, filePath: string, expectedEditionId?: string, sourceId?: string): Promise<EditionRecord | null>
+
   importBook(
     file: ArrayBuffer,
     name: string,
@@ -44,10 +44,7 @@ export interface IBookService {
   /** 全部被收录的内容（"全部书"顶层视角） */
   listAll(): Promise<EditionRecord[]>
   get(id: string): Promise<EditionRecord | null>
-  /**
-   * 从书库移除（**只删收录**）：真实文件不动、**笔记与阅读状态也不动**
-   * （DATA_MODEL §6.1 / contracts/domain-types.md 不变量）。
-   */
+
   remove(editionId: string, libraryId: string): Promise<void>
   /** 记录阅读位置（同时刷新 `lastReadAt`）；`totalReadMs` 由会话接口累加，这里不动它 */
   updateLastLocation(editionId: string, location: BookLocation): Promise<void>
@@ -81,6 +78,10 @@ export class BookService implements IBookService {
 
     // ① 内容身份：**全局按指纹去重**（跨库唯一，同指纹复用既有行）
     const before = await this.store.findEditionByFingerprint(fingerprint)
+    if (before && origin === 'scan' && await this.store.isBookExcluded(before.id)) {
+      return { edition: before, holding: { libraryId, editionId: before.id, containerId: null, origin,
+        missing: false, sort: 0, addedAt: Date.now() }, reused: true, excluded: true }
+    }
     const edition = await this.store.upsertEdition({
       id: before?.id ?? crypto.randomUUID(),
       work: before?.work ?? null,
@@ -95,7 +96,7 @@ export class BookService implements IBookService {
     const holding: Holding = {
       libraryId,
       editionId: edition.id,
-      containerId: null, // 落在库根层；要入箱由 UI 后续 moveHolding
+      containerId: null, // 分类由独立成员关系维护
       origin,
       path: filePath,
       parentPath: parentDir(filePath),
@@ -104,6 +105,7 @@ export class BookService implements IBookService {
       addedAt: Date.now()
     }
     await this.store.addHolding(holding)
+    await this.store.saveBookFile({ editionId: edition.id, path: filePath, missing: false })
 
     return { edition, holding, reused: before != null }
   }
@@ -112,20 +114,27 @@ export class BookService implements IBookService {
     return this.store.listAllHeldEditions()
   }
 
-  /**
-   * 取内容身份；**打开路径回退**（验收 f264bd1b 问题7）：`edition.filePath` 是全局单值
-   * （最后一次导入/扫描的落点），任一库把文件移走它就悬空——此处按收录解析到**仍有效**
-   * 的非缺失路径（读模型，不改库）；全部缺失/无收录时维持原值（缺失语义归扫描对账）。
-   */
   async get(id: string): Promise<EditionRecord | null> {
     const edition = await this.store.getEdition(id)
     if (!edition) return null
-    const holdings = await this.store.listHoldingsOfEdition(id)
-    const valid = holdings.find((h) => !h.missing && h.path)
-    if (valid?.path && valid.path !== edition.filePath) {
-      return { ...edition, filePath: valid.path }
+    const files = await this.store.listBookFiles(id)
+    const valid = files.find(f => !f.missing && !f.unavailable)
+    return { ...edition, filePath: valid?.path ?? edition.filePath, fileUnavailable: !valid }
+  }
+
+  async restoreFile(buffer: ArrayBuffer, filePath: string, expectedEditionId?: string, sourceId?: string): Promise<EditionRecord | null> {
+    const fp = await this.identity.computeFingerprint(buffer)
+    const edition = await this.store.findEditionByFingerprint(fp)
+    if (expectedEditionId && edition?.id !== expectedEditionId) {
+      throw new BizError('所選文件與原書內容身份不同，沒有替換原書或更動筆記。請選擇原電子版本。')
     }
-    return edition
+    if (!edition || !await this.store.getHolding(PERSONAL_LIBRARY_ID, edition.id)) {
+      if (expectedEditionId) throw new BizError('這本書已不在書庫收錄中，沒有修改文件位置')
+      return null
+    }
+    await this.store.saveBookFile({ editionId: edition.id, path: filePath, sourceId, missing: false })
+    await this.store.updateEdition(edition.id, { filePath })
+    return { ...edition, filePath, fileUnavailable: false }
   }
 
   async remove(editionId: string, libraryId: string): Promise<void> {

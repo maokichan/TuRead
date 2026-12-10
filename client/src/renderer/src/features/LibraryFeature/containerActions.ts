@@ -1,10 +1,4 @@
-/**
- * 書箱操作与「移動到」子菜单（资源管理器语义）——自 LibraryFeature 拆出，行为契约不变：
- * 新建 = 立即建出「新建書箱」并进入行内更名；更名 = F2/右键 → Enter/失焦提交（**不用 Esc**）；
- * 移除 = Delete/右键（有子書箱时后端拒绝并日志）；拖书入箱 = 移动**收录关系**（单亲归属，
- * 必须带 libraryId）；移动書箱 = "剪切文件夹"语义（同层原地放 = 无操作；成环由后端拒绝）。
- * 「移動到」子菜单 = 上一層（父层，可出書箱）+ 根層（跳层）+ 当前层各兄弟書箱（仅自建模式）。
- */
+
 import { useCallback } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { BookContainer, EditionRecord, LibraryEntry } from '@core/domain/types'
@@ -24,6 +18,7 @@ export function useContainerActions(params: {
   libraryId: string
   libMode: LibraryEntry['mode']
   containers: BookContainer[]
+  allContainers: BookContainer[]
   books: EditionRecord[]
   trail: TrailEntry[]
   libName: string
@@ -50,6 +45,7 @@ export function useContainerActions(params: {
     libraryId,
     libMode,
     containers,
+    allContainers,
     books,
     trail,
     libName,
@@ -98,7 +94,7 @@ export function useContainerActions(params: {
         await container.store.removeContainer(id)
         if (activeContainerId === id) setActiveContainerId(null)
         commitNav(navRef.current)
-        host.pushLog('已移除書箱（其成员书回到上一层）')
+        host.pushLog('已移除書箱；書籍仍在書庫及其他書箱中')
       } catch (err) {
         host.pushLog(`移除書箱失败：${(err as Error).message}`)
       }
@@ -111,7 +107,7 @@ export function useContainerActions(params: {
       const book = books.find((b) => b.id === bookId)
       try {
         // 移动的是**收录关系**（书属于哪个书箱），所以必须带 libraryId
-        await container.store.moveHolding(bookId, libraryId, targetId)
+        await container.store.addContainerBook(bookId, libraryId, targetId)
         commitNav(navRef.current)
         const where =
           targetId === null
@@ -119,7 +115,7 @@ export function useContainerActions(params: {
             : (containers.find((c) => c.id === targetId)?.name ??
               trail.find((t) => t.containerId === targetId)?.label ??
               '書箱')
-        host.pushLog(`已移动《${book?.metadata.title ?? bookId}》到 ${where}`)
+        host.pushLog(`已將《${book?.metadata.title ?? bookId}》加入 ${where}（其他分類保留）`)
       } catch (err) {
         host.pushLog(`移动失败：${(err as Error).message}`)
       }
@@ -166,21 +162,8 @@ export function useContainerActions(params: {
   const parentLabel = trail.length >= 2 ? (trail[trail.length - 2]?.label ?? '上一層') : '根層'
 
   const bookMoveChildren = (b: EditionRecord): ContextMenuItem[] => {
-    if (libMode !== 'curated') return []
-    const children: ContextMenuItem[] = []
-    if (navRef.current.containerId) {
-      children.push({
-        label: parentOfCurrent === null ? '上一層（到根層）' : `上一層（${parentLabel}）`,
-        onClick: () => void moveBook(b.id, parentOfCurrent)
-      })
-      if (parentOfCurrent !== null) {
-        children.push({ label: '根層', onClick: () => void moveBook(b.id, null) })
-      }
-    }
-    for (const c of containers) {
-      children.push({ label: c.name, onClick: () => void moveBook(b.id, c.id) })
-    }
-    return children
+    return allContainers.filter(c => c.id !== navRef.current.containerId)
+      .map(c => ({ label: c.name, onClick: () => void moveBook(b.id, c.id) }))
   }
 
   const containerMoveChildren = (c: BookContainer): ContextMenuItem[] => {

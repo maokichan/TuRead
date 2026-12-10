@@ -37,8 +37,8 @@ function fakeStore(holdings: Holding[], filePath: string): ILibraryStore {
     async getEdition() {
       return edition
     },
-    async listHoldingsOfEdition() {
-      return holdings
+    async listBookFiles() {
+      return holdings.map(h => ({ editionId: h.editionId, path: h.path, missing: h.missing }))
     }
   } as unknown as ILibraryStore
 }

@@ -20,7 +20,7 @@ import type { BookFormat } from '@core/domain/types'
 import type { ReaderParams } from '../../components/ReaderControls'
 import type { CardPageKind } from '../../components/ReaderRail'
 import type { ReaderComposer } from './useReaderNotes'
-import { bizDialogBus } from '../bizDialogBus'
+import { libraryRecovery } from '../libraryCommands'
 
 export type ReaderMode = NonNullable<RenderOptions['readerMode']>
 
@@ -148,13 +148,17 @@ export function useReaderOpening(params: {
       return
     }
     let cancelled = false
-    let openedTitle = ''
     void (async () => {
       setOpening(true)
       try {
         const latest = await container.books.get(readerBookId)
         if (!latest || cancelled) return
-        openedTitle = latest.metadata.title || latest.filePath
+        if (latest.fileUnavailable) {
+          host.closeReaderTab(latest.id)
+          host.navigate('library')
+          libraryRecovery.request(latest.id)
+          return
+        }
         // 宿主容器从 display:none 切回后需等一帧再测量/渲染。
         // ⚠ rAF 在**被遮挡/后台窗口**里永不触发（合成器不出帧，ui-shot 已知坑同源）——
         // 不兜底 = 遮挡状态下开书永久挂起（重开卡死实锤：探针第 7 次重开停在无日志的
@@ -223,13 +227,9 @@ export function useReaderOpening(params: {
           // R5：点击旧书卡恰逢来源消失 → 可理解的提示（错误二分通道；不再是裸 ENOENT）。
           // 语义对齐 DATA_MODEL §6.1：缺失只影响可见性，笔记与进度保留，文件回来自动恢复。
           if (/ENOENT|no such file|找不到|無法找到/i.test(msg)) {
-            bizDialogBus.push({
-              title: '書的來源文件不在了',
-              lines: [
-                `《${openedTitle || '這本書'}》的源文件已被移動或刪除，現在打不開。`,
-                '收錄、筆記與閱讀進度都保留著；把文件放回原位後掃描會自動恢復。'
-              ]
-            })
+            host.closeReaderTab(readerBookId)
+            host.navigate('library')
+            libraryRecovery.request(readerBookId)
           }
         }
       } finally {

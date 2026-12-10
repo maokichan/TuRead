@@ -503,7 +503,14 @@ async function runVerify(userDataDir: string): Promise<number> {
   const raw = new Database(dbPath, { readonly: true, fileMustExist: true })
   let before: Record<string, unknown>
   try {
-    if (kind === 'v2') await checkV2(checks, userDataDir, store, raw)
+    if (kind === 'v2') {
+      const previous = new Database(dbPath + '.before-single-library', { readonly: true })
+      try { await checkV2(checks, userDataDir, store, previous) } finally { previous.close() }
+      checks.eq(num(raw, 'libraries'), 1, '单书库迁移后只有一个书库')
+      checks.eq(num(raw, 'holdings'), 3, '跨旧库的重复收录合并，三个电子版都保留')
+      checks.eq(num(raw, 'book_files'), 4, '所有旧收录的文件位置保留')
+      checks.eq(num(raw, 'book_sources'), 1, '旧映射根成为来源')
+    }
     else if (kind === 'json') await checkJson(checks, userDataDir, store, raw)
     else checks.fail('无法判定夹具类型（meta.migrated_v3 不是 from-*）')
     before = snapshot(raw)
@@ -531,68 +538,28 @@ async function runVerify(userDataDir: string): Promise<number> {
   return checks.finish()
 }
 
-/**
- * 附加段（2026-09-15 加，非迁移断言）：把 store 的两条不变量钉住 ——
- * ① `addHolding(containerId: null)`（重扫/重复导入常这么调）**不许**把书从書箱里挪出去；
- * ② 同指纹重复 `upsertEdition` 复用既有 edition（v3 指纹唯一，不许新增行）。
- */
 async function checkStoreInvariants(checks: Checks, store: SqliteStore): Promise<void> {
-  const lib = await store.createLibrary({ name: '探针書庫', mode: 'curated' })
-  const container = await store.createContainer({
-    libraryId: lib.id,
-    parentId: null,
-    name: '探针書箱'
-  })
-  const base: EditionRecord = {
-    id: 'probe-edition-1',
-    fingerprint: { algorithm: FP_ALGO, hash: 'fixture-probe-hash', size: 9001 },
-    metadata: { title: '探针书' },
-    format: 'EPUB',
-    filePath: 'C:/probe/probe.epub',
-    createdAt: T_CREATED
-  }
-  const edition = await store.upsertEdition(base)
-  const holding: Holding = {
-    libraryId: lib.id,
-    editionId: edition.id,
-    containerId: container.id,
-    origin: 'import',
-    path: 'C:/probe/probe.epub',
-    parentPath: 'C:\\probe',
-    missing: false,
-    sort: 0,
-    addedAt: T_CREATED
-  }
+  const lib = (await store.listLibraries()).libraries[0]
+  const box = await store.createContainer({libraryId:lib.id,parentId:null,name:'探針書箱'})
+  const record: EditionRecord = {id:'probe-edition-1',fingerprint:{algorithm:FP_ALGO,hash:'fixture-probe-hash',size:9001},metadata:{title:'探針書'},format:'EPUB',filePath:'C:/probe/book.epub',createdAt:T_CREATED}
+  const edition = await store.upsertEdition(record)
+  const holding: Holding = {libraryId:lib.id,editionId:edition.id,containerId:null,origin:'import',path:record.filePath,missing:false,sort:0,addedAt:T_CREATED}
   await store.addHolding(holding)
-  checks.eq(
-    (await store.getHolding(lib.id, edition.id))?.containerId,
-    container.id,
-    '收录时给了 containerId → 书落在書箱里'
-  )
-  await store.addHolding({ ...holding, containerId: null, path: 'C:/probe/probe-moved.epub' })
-  const after = await store.getHolding(lib.id, edition.id)
-  checks.eq(after?.containerId, container.id, '重扫 addHolding(containerId=null) 不清掉已有書箱归属')
-  checks.eq(after?.path, 'C:/probe/probe-moved.epub', '重扫仍更新路径（只有 container 不被空值覆盖）')
-
-  // 收录可见性口径（2026-09-15）：缺省**不显示** missing 收录 —— 收录行与笔记/阅读状态都还在，
-  // 只是这个视角看不到（映射库语义）；includeMissing: true 是将来"可见/标记/清理"界面的开关。
-  const levelQuery = { libraryId: lib.id, containerId: container.id }
-  await store.setHoldingMissing(lib.id, edition.id, true)
-  checks.eq(
-    (await store.listItemsAtLevel(levelQuery)).length,
-    0,
-    'listItemsAtLevel 缺省不显示 missing 收录'
-  )
-  checks.eq(
-    (await store.listItemsAtLevel({ ...levelQuery, includeMissing: true })).length,
-    1,
-    'includeMissing: true 才显示 missing 收录'
-  )
-  await store.setHoldingMissing(lib.id, edition.id, false)
-
-  const dup = await store.upsertEdition({ ...base, id: 'probe-edition-2' })
-  checks.eq(dup.id, 'probe-edition-1', '同指纹重复 upsertEdition 复用既有 edition（不新增行）')
+  await store.addContainerBook(edition.id,lib.id,box.id)
+  await store.saveBookFile({editionId:edition.id,path:record.filePath,missing:true})
+  const items = await store.listItemsAtLevel({libraryId:lib.id,containerId:box.id})
+  checks.eq(items.length,1,'無可用文件仍在書箱中')
+  checks.eq(items[0]?.edition.fileUnavailable,true,'缺失位置使書卡標記不可用')
+  await store.addHolding({...holding,path:'C:/probe/new.epub'})
+  checks.eq((await store.listItemsAtLevel({libraryId:lib.id,containerId:box.id})).length,1,'重複導入不破壞書箱引用')
+  const duplicate = await store.upsertEdition({...record,id:'other-probe-id'})
+  checks.eq(duplicate.id,edition.id,'同指紋不產生第二個電子版')
+  await store.removeContainerBook(box.id,edition.id)
+  checks.eq((await store.listItemsAtLevel({libraryId:lib.id,containerId:box.id})).length,0,'移除分類只刪當前引用')
+  checks.ok((await store.getHolding(lib.id,edition.id))!==null,'取消分類不取消收錄')
+  await store.removeContainer(box.id)
 }
+
 
 /** T2 断言：多 `.db` → 全局单库 */
 async function checkV2(checks: Checks, userDataDir: string, store: SqliteStore, db: Db): Promise<void> {
@@ -663,7 +630,7 @@ async function checkV2(checks: Checks, userDataDir: string, store: SqliteStore, 
     'D:\\mapped\\sub',
     '子目录书的 parent_path = 上一层目录'
   )
-  checks.eq((await store.listHoldings('default')).length, 2, 'SqliteStore.listHoldings(default) = 2')
+  checks.eq((await store.listHoldings('default')).length, 3, '单书库保留三个电子版收录')
 
   // —— containers：带上 library_id（v3 新增列）
   checks.eq(num(db, 'containers'), 2, 'containers 行数 = 2')
@@ -729,8 +696,8 @@ async function checkV2(checks: Checks, userDataDir: string, store: SqliteStore, 
     '非当前库独有的设置键不存在（libOnlyKey）'
   )
   checks.eq(
-    one(db, "SELECT value FROM settings WHERE key = 'currentLibraryId'"),
-    '"default"',
+    await store.getSetting<string | null>('currentLibraryId', null),
+    'default',
     "当前库落到全局 settings（currentLibraryId='default'）"
   )
   checks.eq(await store.getSetting<string | null>('theme', null), 'dark', 'SqliteStore.getSetting 读回全局设置')

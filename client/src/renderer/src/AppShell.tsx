@@ -18,6 +18,7 @@ import type { FeatureHost, FeatureId, ReaderTarget } from './features/types'
 import { pushLog } from './features/logStore'
 import { bindRoomSession } from './features/roomSession'
 import { readerCardBus } from './features/readerCardBus'
+import { libraryCommands } from './features/libraryCommands'
 import { bizDialogBus } from './features/bizDialogBus'
 import { mountDebugBridge } from './dev/debugBridge'
 import { loadPlugins } from './plugins/runtime'
@@ -330,6 +331,7 @@ export default function AppShell(): React.JSX.Element {
   // 卡片页开合视图（批1.18）：槽位收放 + 纸位移补偿都吃这一个状态
   const readerCardView = useSyncExternalStore(readerCardBus.subscribe, readerCardBus.getView)
 
+  const libraryActions = useSyncExternalStore(libraryCommands.subscribe, libraryCommands.get)
   const paletteCommands = useMemo<PaletteCommand[]>(() => {
     /** 主题命令：写偏好（patchSetting 原子合并）→ 应用 data-theme → 阅读中同步注入书 iframe */
     const setTheme = (label: string, tone: ThemeTone, mode: 'dark' | 'light'): void => {
@@ -339,6 +341,7 @@ export default function AppShell(): React.JSX.Element {
       })()
     }
     return [
+      ...libraryActions,
       ...FEATURES.map((f) => ({
         id: `nav.${f.id}`,
         label: `前往${f.label}`,
@@ -368,7 +371,7 @@ export default function AppShell(): React.JSX.Element {
       { id: 'theme.sepia-light', label: '主題：羊皮紙·淺', run: () => setTheme('羊皮紙·淺', 'parchment', 'light') },
       { id: 'theme.sepia-dark', label: '主題：羊皮紙·深', run: () => setTheme('羊皮紙·深', 'parchment', 'dark') }
     ]
-  }, [setThemePreference, host, activeFeature, readerTabs.length, readerCardPages])
+  }, [setThemePreference, host, activeFeature, readerTabs.length, readerCardPages, libraryActions])
 
   // 大状态切换的"落定"瞬间（v1.14 §3.3）：内容轻微模糊 → 清晰，把整页跳变糊成一次变换
   const mainRef = useRef<HTMLElement | null>(null)

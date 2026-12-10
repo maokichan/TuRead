@@ -1,23 +1,4 @@
-/**
- * ILibraryStore 适配器（主进程侧，真实实现）—— better-sqlite3 **全局单库** + 封面目录。
- *
- * 数据建模依据：`client/docs/data-model.md` §1/§2（v3，「书的身份」）。
- *
- * ⚠ **相对 v2 的根本变化**：v2 是"一个 .db = 一份书库"；v3 是
- * **全应用一个 .db = 一份用户数据**（书库降为**组织模式**，成员关系 = **收录 holdings**）。
- * 身份三层：`works`（作品，只留接口）→ `editions`（内容，全局唯一键 = 指纹）→ `holdings`（收录）。
- * 笔记与阅读状态**挂 edition**（跨库共享、不随"移除收录"消失）。
- *
- * 文件布局（userData/）：
- *   store.db            一切数据（schema 见 DATA_MODEL §2 v3；WAL 模式）
- *   store.db-wal/-shm   WAL 副产物（正常存在）
- *   covers/<editionId>.<ext>  封面缩略图（字节不进库；封面是 **edition 级**）
- *   config.json          引导文件（**极小**）：{ version, dbPath, 窗口状态 }
- *   *.migrated           旧版留档（原文件改名，不删除 —— 用户可回退旧版客户端）
- *
- * better-sqlite3 是原生模块：**动态 import**，ABI 不匹配时在 init 处给出可行动的错误。
- * 换 Electron 版本后须重跑 `npm run rebuild:sqlite`（DATA_MODEL §5 开放问题 1）。
- */
+
 import { promises as fs } from 'node:fs'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -47,6 +28,9 @@ import type {
 import { normalizeLocation } from '@core/domain/location'
 import { anchorToColumns, columnsToAnchor, compareNoteOrder } from '@core/domain/anchor'
 import { runMigrations } from './migrate'
+import { migrateSingleLibrary, needsSingleLibraryMigration } from './singleLibraryMigration'
+import { pathKey, pathWithin, PERSONAL_LIBRARY_ID } from '@core/domain/library'
+import type { BookFile, BookSource } from '@core/domain/types'
 
 export interface SqliteStoreOptions {
   /** **全局**库文件绝对路径（`<userData>/store.db`） */
@@ -65,7 +49,7 @@ export interface SqliteStoreOptions {
 const SETTING_CURRENT_LIBRARY = 'currentLibraryId'
 
 /** DATA_MODEL §2 v3 建表语句（IF NOT EXISTS：老库升级安全） */
-const SCHEMA_SQL = `
+export const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 
@@ -238,6 +222,12 @@ export class SqliteStore {
       legacyLibraryPath: this.opts.legacyLibraryPath,
       legacyConfigPath: this.opts.legacyConfigPath
     })
+    if (this.migrationState() === 'failed') throw new Error('舊資料遷移未完成，已保留原始資料；請先完成舊版遷移後重試')
+    if (needsSingleLibraryMigration(db) && db.prepare('SELECT 1 FROM holdings LIMIT 1').get()) {
+      const base = this.opts.dbPath + '.before-single-library'
+      await db.backup(existsSync(base) ? `${base}.${Date.now()}` : base)
+    }
+    migrateSingleLibrary(db)
     await this.ensureDefaultLibrary()
   }
 
@@ -314,8 +304,10 @@ export class SqliteStore {
   }
 
   async getEdition(id: string): Promise<EditionRecord | null> {
-    const row = this.db.prepare('SELECT * FROM editions WHERE id = ?').get(id)
-    return row ? this.fromEditionRow(row) : null
+    const row = this.db.prepare(
+      'SELECT e.*, NOT EXISTS (SELECT 1 FROM book_files f WHERE f.edition_id = e.id AND f.missing = 0) AS file_unavailable FROM editions e WHERE id = ?'
+    ).get(id)
+    return row ? { ...this.fromEditionRow(row), fileUnavailable: !!row.file_unavailable } : null
   }
 
   async findEditionByFingerprint(fp: BookFingerprint): Promise<EditionRecord | null> {
@@ -365,16 +357,11 @@ export class SqliteStore {
 
   // ————— 收录（holding）—————
 
-  /**
-   * 新增/更新一条收录。
-   *
-   * ⚠ **`container_id` 用 `COALESCE` 而不是直接覆盖**：
-   * 扫描（`ScanService`）与导入都会用 `containerId = null` 调本方法（"落在库根层"），
-   * 而 null 的真实语义是"**未指定归属**"，不是"移到根层"。若直接 `= excluded.container_id`，
-   * 用户把书拖进書箱之后**再扫一次就会被悄悄搬回根层** —— 用户的组织成了扫描的牺牲品。
-   * 要真的把书移回根层，走**显式**的 `moveHolding(..., null)`（唯一的"移动"入口）。
-   */
+
   async addHolding(holding: Holding): Promise<void> {
+    if (holding.libraryId !== PERSONAL_LIBRARY_ID) throw new Error('只有一個個人書庫')
+    if (holding.origin === 'scan' && await this.isBookExcluded(holding.editionId)) return
+    if (holding.origin !== 'scan') this.db.prepare('DELETE FROM book_exclusions WHERE edition_id = ?').run(holding.editionId)
     this.db
       .prepare(
         `INSERT INTO holdings
@@ -403,14 +390,11 @@ export class SqliteStore {
       )
   }
 
-  /**
-   * 取消收录。**只删 holdings 行** —— edition / notes / reading_state **一律不动**
-   * （contracts/domain-types.md 不变量：笔记与阅读时长是用户资产，"移除"只是让它在这个书库不可见）。
-   */
   async removeHolding(libraryId: string, editionId: string): Promise<void> {
-    this.db
-      .prepare('DELETE FROM holdings WHERE library_id = ? AND edition_id = ?')
-      .run(libraryId, editionId)
+    this.db.transaction(() => {
+      this.db.prepare('INSERT OR IGNORE INTO book_exclusions VALUES (?)').run(editionId)
+      this.db.prepare('DELETE FROM holdings WHERE library_id = ? AND edition_id = ?').run(libraryId, editionId)
+    })()
   }
 
   async getHolding(libraryId: string, editionId: string): Promise<Holding | null> {
@@ -428,7 +412,7 @@ export class SqliteStore {
     return rows.map(fromHoldingRow)
   }
 
-  /** 某内容身份的全部收录（跨库）—— 打开路径回退读模型（验收 f264bd1b 问题7） */
+
   async listHoldingsOfEdition(editionId: string): Promise<Holding[]> {
     const rows = this.db
       .prepare('SELECT * FROM holdings WHERE edition_id = ? ORDER BY added_at')
@@ -455,48 +439,23 @@ export class SqliteStore {
       .run(stat.size, Math.round(stat.mtimeMs), libraryId, editionId)
   }
 
-  /**
-   * 层级取书（读模型）。
-   * ⚠ **v3 修掉了 v2 的规模问题**：映射库不再 `SELECT * FROM books` 全量拉回再 JS 过滤，
-   * 而是按 `holdings.parent_path` 做 **SQL 侧过滤**（父目录在写入时规范化并存好）。
-   */
   async listItemsAtLevel(query: LibraryLevelQuery): Promise<LibraryItem[]> {
-    /**
-     * ⚠ **缺省不含"来源缺失"的收录**：用户对映射库的模型是
-     * "**书不在真实路径上，从这个视角就看不到它**"（DATA_MODEL §6.1 / D5）——
-     * 而收录与笔记/阅读状态**都留着**，文件回来时 `ScanService` 清掉 `missing`，书自动重现。
-     * `includeMissing: true` 是给将来的"可见/标记/清理"界面留的开关（F3，见 §6.4）。
-     */
-    const includeMissing = query.includeMissing === true
-    const missClause = includeMissing ? '' : ' AND h.missing = 0'
-    let rows: Record<string, unknown>[]
-    if (query.folder != null) {
-      // 映射库：直接位于该文件夹的收录
-      rows = this.db
-        .prepare(
-          `SELECT ${ITEM_COLS} ${ITEM_FROM}
-           WHERE h.library_id = ? AND h.parent_path = ?${missClause}
-           ORDER BY e.title COLLATE NOCASE`
-        )
-        .all(query.libraryId, normalizeDir(query.folder) ?? '')
-    } else if (query.containerId) {
-      rows = this.db
-        .prepare(
-          `SELECT ${ITEM_COLS} ${ITEM_FROM}
-           WHERE h.library_id = ? AND h.container_id = ?${missClause}
-           ORDER BY h.sort, e.title COLLATE NOCASE`
-        )
-        .all(query.libraryId, query.containerId)
-    } else {
-      rows = this.db
-        .prepare(
-          `SELECT ${ITEM_COLS} ${ITEM_FROM}
-           WHERE h.library_id = ? AND h.container_id IS NULL${missClause}
-           ORDER BY e.created_at`
-        )
-        .all(query.libraryId)
+    const clauses = ['h.library_id = ?'], args: unknown[] = [query.libraryId]
+    if (query.containerId) {
+      clauses.push('EXISTS (SELECT 1 FROM book_memberships m WHERE m.container_id = ? AND m.edition_id = e.id)')
+      args.push(query.containerId)
     }
-    return rows.map((r) => this.fromItemRow(r))
+    if (query.scope === 'unfiled') clauses.push('NOT EXISTS (SELECT 1 FROM book_memberships m WHERE m.edition_id = e.id)')
+    if (query.scope === 'missing') clauses.push('h.missing = 1')
+    if (query.sourceId) {
+      const source = this.db.prepare('SELECT root_path FROM book_sources WHERE id = ?').get(query.sourceId)
+      if (!source) return []
+      const folder = pathKey(query.folder ?? source.root_path).replace(/\/$/, '')
+      clauses.push("EXISTS (SELECT 1 FROM book_files f WHERE f.edition_id = e.id AND f.path_key LIKE ? ESCAPE '\\' AND instr(substr(f.path_key, ?), '/') = 0)")
+      args.push(folder.replace(/[\\%_]/g, c => '\\' + c) + '/%', folder.length + 2)
+    }
+    return this.db.prepare('SELECT ' + ITEM_COLS + ' ' + ITEM_FROM + ' WHERE ' + clauses.join(' AND ') +
+      ' ORDER BY e.title COLLATE NOCASE').all(...args).map((r: Record<string, unknown>) => this.fromItemRow(r))
   }
 
   /**
@@ -511,7 +470,7 @@ export class SqliteStore {
     const rows: Record<string, unknown>[] = this.db
       .prepare(
         `SELECT ${ITEM_COLS} ${ITEM_FROM}
-         WHERE h.library_id = ? AND h.missing = 0
+         WHERE h.library_id = ?
            AND (LOWER(e.title) LIKE ? ESCAPE '\\'
              OR LOWER(e.file_path) LIKE ? ESCAPE '\\'
              OR LOWER(COALESCE(h.path, '')) LIKE ? ESCAPE '\\')
@@ -521,15 +480,11 @@ export class SqliteStore {
     return rows.map((r) => this.fromItemRow(r))
   }
 
-  /** 移动收录到书箱（单亲归属；containerId=null = 移回库根层） */
-  async moveHolding(
-    editionId: string,
-    libraryId: string,
-    containerId: string | null
-  ): Promise<void> {
-    this.db
-      .prepare('UPDATE holdings SET container_id = ? WHERE library_id = ? AND edition_id = ?')
-      .run(containerId, libraryId, editionId)
+  async addContainerBook(editionId: string, libraryId: string, containerId: string | null): Promise<void> {
+    if (!containerId) return
+    const box = this.db.prepare('SELECT 1 FROM containers WHERE id = ? AND library_id = ?').get(containerId, libraryId)
+    if (!box) throw new Error('書箱不存在')
+    this.db.prepare('INSERT OR IGNORE INTO book_memberships VALUES (?, ?, ?, 0)').run(containerId, libraryId, editionId)
   }
 
   /** 全部被收录的 edition（去重）——"全部书"顶层视角的读模型 */
@@ -561,30 +516,8 @@ export class SqliteStore {
     return row ? fromLibraryRow(row) : null
   }
 
-  async createLibrary(input: {
-    name?: string
-    mode: 'mapped' | 'curated'
-    rootPath?: string
-  }): Promise<LibraryEntry> {
-    if (input.mode === 'mapped' && !input.rootPath) {
-      throw new Error('映射庫必須指定跟蹤的文件夾')
-    }
-    const count = (this.db.prepare('SELECT COUNT(*) AS c FROM libraries').get() as { c: number }).c
-    const id = `lib-${randomUUID().slice(0, 8)}`
-    const entry: LibraryEntry = {
-      id,
-      name: input.name?.trim() || `書庫 ${count + 1}`,
-      mode: input.mode,
-      rootPath: input.mode === 'mapped' ? input.rootPath : undefined,
-      sort: count
-    }
-    this.db
-      .prepare(
-        'INSERT INTO libraries (id, name, mode, root_path, sort, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-      )
-      .run(id, entry.name, entry.mode, entry.rootPath ?? null, entry.sort, Date.now())
-    await this.setSetting(SETTING_CURRENT_LIBRARY, id)
-    return entry
+  async createLibrary(_input: { name?: string; mode: 'mapped' | 'curated'; rootPath?: string }): Promise<LibraryEntry> {
+    throw new Error('個人書庫只有一個；請添加來源或書箱')
   }
 
   async switchLibrary(id: string): Promise<void> {
@@ -602,26 +535,14 @@ export class SqliteStore {
     return entry
   }
 
-  /**
-   * 移除书库（**移除引用**）：连带其 containers 与 holdings（外键级联）；
-   * **edition / notes / reading_state 不删**（跨库资产）。最后一个库不可移除。
-   */
-  async removeLibrary(id: string): Promise<void> {
-    const count = (this.db.prepare('SELECT COUNT(*) AS c FROM libraries').get() as { c: number }).c
-    if (count <= 1) throw new Error('最後一個書庫不能移除')
-    this.db.prepare('DELETE FROM libraries WHERE id = ?').run(id)
-    const cur = await this.getSetting<string | null>(SETTING_CURRENT_LIBRARY, null)
-    if (cur === id) {
-      const next = this.db.prepare('SELECT id FROM libraries ORDER BY sort LIMIT 1').get() as
-        | { id: string }
-        | undefined
-      if (next) await this.setSetting(SETTING_CURRENT_LIBRARY, next.id)
-    }
+  async removeLibrary(_id: string): Promise<void> {
+    throw new Error('個人書庫不能刪除；可移除來源或取消書籍收錄')
   }
 
   // ————— 书箱（树在库内）—————
 
-  async listContainers(libraryId: string, parentId: string | null): Promise<BookContainer[]> {
+  async listContainers(libraryId: string, parentId?: string | null): Promise<BookContainer[]> {
+    if (parentId === undefined) return this.db.prepare('SELECT * FROM containers WHERE library_id = ? ORDER BY sort, name').all(libraryId).map(fromContainerRow)
     const rows = this.db
       .prepare(
         'SELECT * FROM containers WHERE library_id = ? AND parent_id IS ? ORDER BY sort, name'
@@ -680,6 +601,89 @@ export class SqliteStore {
   }
 
   // ————— 阅读状态 / 阅读时间 ——————
+
+  async listSources(): Promise<BookSource[]> {
+    return this.db.prepare('SELECT id, name, root_path AS rootPath, status FROM book_sources ORDER BY name').all()
+  }
+
+  async saveSource(input: { id?: string; name: string; rootPath: string }): Promise<BookSource> {
+    const name = input.name.trim(), rootPath = input.rootPath.trim()
+    if (!name || !rootPath) throw new Error('來源名稱與文件夾不能為空')
+    const id = input.id ?? randomUUID()
+    this.db.prepare("INSERT INTO book_sources (id,name,root_path,path_key) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, root_path=excluded.root_path, path_key=excluded.path_key, status='unknown'")
+      .run(id, name, rootPath, pathKey(rootPath))
+    return { id, name, rootPath }
+  }
+
+  async removeSource(id: string): Promise<void> {
+    this.db.prepare('DELETE FROM book_sources WHERE id = ?').run(id)
+    this.refreshAvailability()
+  }
+
+  async setSourceUnavailable(id: string, unavailable: boolean): Promise<void> {
+    this.db.prepare('UPDATE book_sources SET status = ? WHERE id = ?').run(unavailable ? 'unavailable' : 'available', id)
+    this.refreshAvailability()
+  }
+
+  async listBookFiles(editionId?: string): Promise<BookFile[]> {
+    const rows = editionId
+      ? this.db.prepare('SELECT * FROM book_files WHERE edition_id = ? ORDER BY missing, rowid DESC').all(editionId)
+      : this.db.prepare('SELECT * FROM book_files').all()
+    const files: BookFile[] = rows.map((r: Record<string, unknown>) => ({ editionId: r.edition_id, path: r.path,
+      sourceId: r.source_id, missing: r.missing === 1, fileSize: r.file_size ?? undefined,
+      fileMtime: r.file_mtime ?? undefined }))
+    if (!editionId) return files
+    return Promise.all(files.map(async file => {
+      try {
+        await fs.stat(file.path)
+        return file
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return { ...file, unavailable: true }
+        const sources = (await this.listSources()).filter(s => pathWithin(file.path, s.rootPath))
+          .sort((a, b) => b.rootPath.length - a.rootPath.length)
+        const source = sources.find(s => s.id === file.sourceId) ?? sources[0]
+        if (source) {
+          try { await fs.stat(source.rootPath) }
+          catch { await this.setSourceUnavailable(source.id, true); return { ...file, unavailable: true } }
+        }
+        await this.setBookFileMissing(file.path, true)
+        return { ...file, missing: true }
+      }
+    }))
+  }
+
+  async confirmFileMissing(path: string): Promise<void> {
+    const files = (await this.listBookFiles()).filter(f => pathKey(f.path) === pathKey(path))
+    for (const file of files) await this.listBookFiles(file.editionId)
+  }
+
+  private refreshAvailability(): void {
+    this.db.prepare("UPDATE holdings SET missing = NOT EXISTS (SELECT 1 FROM book_files f LEFT JOIN book_sources s ON s.id = f.source_id WHERE f.edition_id = holdings.edition_id AND f.missing = 0 AND COALESCE(s.status, 'unknown') <> 'unavailable')").run()
+  }
+
+  async saveBookFile(file: BookFile): Promise<void> {
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE book_files SET missing = 1 WHERE path_key = ? AND edition_id <> ?').run(pathKey(file.path), file.editionId)
+      this.db.prepare('INSERT INTO book_files VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(edition_id,path_key) DO UPDATE SET path=excluded.path, source_id=COALESCE(excluded.source_id,book_files.source_id), missing=excluded.missing, file_size=excluded.file_size, file_mtime=excluded.file_mtime')
+        .run(file.editionId, pathKey(file.path), file.path, file.sourceId ?? null, file.missing ? 1 : 0, file.fileSize ?? null, file.fileMtime ?? null)
+      this.refreshAvailability()
+    })()
+  }
+
+  async setBookFileMissing(path: string, missing: boolean): Promise<void> {
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE book_files SET missing = ? WHERE path_key = ?').run(missing ? 1 : 0, pathKey(path))
+      this.refreshAvailability()
+    })()
+  }
+
+  async removeContainerBook(containerId: string, editionId: string): Promise<void> {
+    this.db.prepare('DELETE FROM book_memberships WHERE container_id = ? AND edition_id = ?').run(containerId, editionId)
+  }
+
+  async isBookExcluded(editionId: string): Promise<boolean> {
+    return !!this.db.prepare('SELECT 1 FROM book_exclusions WHERE edition_id = ?').get(editionId)
+  }
 
   async getReadingState(editionId: string): Promise<ReadingState | null> {
     const row = this.db.prepare('SELECT * FROM reading_state WHERE edition_id = ?').get(editionId)
@@ -1088,7 +1092,7 @@ export class SqliteStore {
       }
     }
     return {
-      edition: this.fromEditionRow(row),
+      edition: { ...this.fromEditionRow(row), fileUnavailable: row.h_missing === 1, sourceUnavailable: row.h_missing === 1 && row.source_unavailable === 1 },
       holding: {
         libraryId: row.h_library_id as string,
         editionId: row.id as string,
@@ -1112,7 +1116,9 @@ const EDITION_COLS = `e.id AS id, e.work_id AS work_id, e.fp_algo AS fp_algo, e.
   e.created_at AS created_at`
 
 /** 层级/检索读模型的公共 SELECT 主体（holdings ⨝ editions ⨝ reading_state）—— listItemsAtLevel 与 searchHoldings 共用 */
-const ITEM_COLS = `${EDITION_COLS}, h.library_id AS h_library_id, h.container_id AS h_container_id,
+const ITEM_COLS = `${EDITION_COLS},
+  EXISTS (SELECT 1 FROM book_files bf JOIN book_sources bs ON bs.id = bf.source_id WHERE bf.edition_id = e.id AND bs.status = 'unavailable') AS source_unavailable,
+  h.library_id AS h_library_id, h.container_id AS h_container_id,
   h.origin AS h_origin, h.path AS h_path, h.parent_path AS h_parent_path,
   h.missing AS h_missing, h.sort AS h_sort, h.added_at AS h_added_at,
   rs.last_read_at AS rs_last_read_at, rs.last_location AS rs_last_location,
@@ -1212,11 +1218,7 @@ function ensureNotesV4(db: any): void {
   db.prepare("UPDATE notes SET kind = 'highlight' WHERE kind = 'note'").run()
 }
 
-/**
- * 收录的源文件 stat 快照列（扫描对账"未变化跳过"用，`ScanService` 写入）：`file_size`/`file_mtime`。
- * SCHEMA_SQL 只管新库——旧库列级升级走这里（与 ensureNotesV4 同一套幂等模式）。
- * 两列都可空：自建库收录 / 历史行没有快照 = 对账时总是重读（与旧行为一致）。
- */
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function ensureHoldingsScanStat(db: any): void {
   const cols = (

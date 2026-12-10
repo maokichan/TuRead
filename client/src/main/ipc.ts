@@ -39,6 +39,23 @@ export function registerIpc(
 ): void {
   /** 全局 store（v0.4.0：只有一个；书库是库内实体） */
   const store = (): SqliteStore => libraries.store
+  ipcMain.handle(IPC.storeSetSourceUnavailable, (_e, p: { id: string; unavailable: boolean }) => store().setSourceUnavailable(p.id, p.unavailable))
+
+  ipcMain.handle(IPC.storeListSources, () => store().listSources())
+
+  ipcMain.handle(IPC.storeSaveSource, (_e, p: { id?: string; name: string; rootPath: string }) => store().saveSource(p))
+
+  ipcMain.handle(IPC.storeRemoveSource, (_e, id: string) => store().removeSource(id))
+
+  ipcMain.handle(IPC.storeListBookFiles, (_e, id?: string) => store().listBookFiles(id))
+
+  ipcMain.handle(IPC.storeSaveBookFile, (_e, file: import("@core/domain/types").BookFile) => store().saveBookFile(file))
+
+  ipcMain.handle(IPC.storeSetBookFileMissing, (_e, p: { path: string; missing: boolean }) => store().setBookFileMissing(p.path, p.missing))
+
+  ipcMain.handle(IPC.storeRemoveContainerBook, (_e, p: { containerId: string; editionId: string }) => store().removeContainerBook(p.containerId, p.editionId))
+
+  ipcMain.handle(IPC.storeIsBookExcluded, (_e, id: string) => store().isBookExcluded(id))
 
   net.on('message', (env) => send(IPC.netMessage, env))
   net.on('connection-changed', (state) => send(IPC.netConnectionChanged, state))
@@ -93,9 +110,9 @@ export function registerIpc(
   )
   ipcMain.handle(IPC.storeListAllHeldEditions, () => store().listAllHeldEditions())
   ipcMain.handle(
-    IPC.storeMoveHolding,
+    IPC.storeAddContainerBook,
     (_e, p: { editionId: string; libraryId: string; containerId: string | null }) =>
-      store().moveHolding(p.editionId, p.libraryId, p.containerId)
+      store().addContainerBook(p.editionId, p.libraryId, p.containerId)
   )
 
   // ————— 设置（全局，D9）—————
@@ -293,8 +310,13 @@ export function registerIpc(
   })
 
   ipcMain.handle(IPC.fsReadFile, async (_e, path: string) => {
-    const buf = await fs.readFile(path)
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
+    try {
+      const buf = await fs.readFile(path)
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') await store().confirmFileMissing(path)
+      throw err
+    }
   })
 
   // 房间副本落盘（IBookPicker.saveBookCopy）：写入托管的 downloads 目录，返回可打开的绝对路径。

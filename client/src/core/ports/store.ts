@@ -35,21 +35,16 @@ export interface LibraryListResult {
  */
 export type NotePatch = Partial<Pick<Note, 'anchor' | 'color' | 'markStyle' | 'body' | 'ink'>>
 
-/**
- * 层级浏览的取入口径（**必须带库** —— 收录关系是库内的）。
- * `containerId` 与 `folder` 互斥：自建库用前者，映射库用后者。
- */
+
 export interface LibraryLevelQuery {
+  scope?: 'all' | 'unfiled' | 'missing'
+  sourceId?: string
   libraryId: string
-  /** 自建库：书箱 id；`null` = 库根层（未入箱）。 */
+
   containerId?: string | null
-  /** 映射库：绝对路径 = 直接位于该文件夹的收录（按 `parent_path` 做 **SQL 侧过滤**）。 */
+
   folder?: string
-  /**
-   * 是否包含"来源缺失"的收录。**缺省 false = 不显示**（映射库的可见性语义：书不在真实路径上
-   * 就看不见它；收录与笔记/阅读状态仍留着，文件回来后自动重现）。
-   * `true` 是给将来的"可见/标记/清理"界面留的开关（DATA_MODEL §6.4 F3，未定）。
-   */
+
   includeMissing?: boolean
 }
 
@@ -94,6 +89,15 @@ export interface NoteListItem {
 }
 
 export interface ILibraryStore {
+  setSourceUnavailable(id: string, unavailable: boolean): Promise<void>
+  listSources(): Promise<import('@core/domain/types').BookSource[]>
+  saveSource(input: { id?: string; name: string; rootPath: string }): Promise<import('@core/domain/types').BookSource>
+  removeSource(id: string): Promise<void>
+  listBookFiles(editionId?: string): Promise<import('@core/domain/types').BookFile[]>
+  saveBookFile(file: import('@core/domain/types').BookFile): Promise<void>
+  setBookFileMissing(path: string, missing: boolean): Promise<void>
+  removeContainerBook(containerId: string, editionId: string): Promise<void>
+  isBookExcluded(editionId: string): Promise<boolean>
   // ————— 内容身份（edition；**全局唯一键 = 指纹**，跨库共享的根）—————
 
   /**
@@ -119,7 +123,7 @@ export interface ILibraryStore {
    * 笔记与阅读时长是用户资产，"移除"只是让它在这个书库里不可见。
    */
   removeHolding(libraryId: string, editionId: string): Promise<void>
-  /** 层级取书（读模型）。映射库走 `parent_path` 的 SQL 侧过滤（不再全量拉回 JS 过滤） */
+
   listItemsAtLevel(query: LibraryLevelQuery): Promise<LibraryItem[]>
   /**
    * **全库检索**（读模型）：跨書箱/文件夹层级，按 **标题 / 来源路径** 子串匹配
@@ -127,8 +131,8 @@ export interface ILibraryStore {
    * 检索是书库的"另一只眼睛"——不看当前层，看整库；SQL 侧完成，不走 N+1。
    */
   searchHoldings(libraryId: string, text: string): Promise<LibraryItem[]>
-  /** 移动收录到书箱（资源管理器语义 = 移动，单亲归属；`containerId=null` = 移回库根层） */
-  moveHolding(editionId: string, libraryId: string, containerId: string | null): Promise<void>
+
+  addContainerBook(editionId: string, libraryId: string, containerId: string | null): Promise<void>
   /** 取某 edition 在某库的收录；`null` = 该库没有收录它 */
   getHolding(libraryId: string, editionId: string): Promise<Holding | null>
   /**
@@ -136,13 +140,9 @@ export interface ILibraryStore {
    * （"旧收录里有哪些路径已经不在磁盘上了"）。`listItemsAtLevel` 只给一层，不够用。
    */
   listHoldings(libraryId: string): Promise<Holding[]>
-  /**
-   * 某内容身份的**全部收录**（跨库）——打开路径回退的读模型：edition.filePath 是全局单值
-   * （最后一次导入/扫描的落点），任一库把文件移走它就悬空；打开方据此换到
-   * 仍有效的收录路径（验收 f264bd1b 问题7：一个库缺失不使另一库的有效副本打不开）。
-   */
+
   listHoldingsOfEdition(editionId: string): Promise<Holding[]>
-  /** 标记「来源缺失」（映射库扫描对账的产物；**只影响可见性**） */
+
   setHoldingMissing(libraryId: string, editionId: string, missing: boolean): Promise<void>
   /**
    * 写收录的源文件 stat 快照（size+mtime；`ScanService` 在成功读入/确认未变化后调用）——
@@ -160,7 +160,7 @@ export interface ILibraryStore {
   // ————— 书库（组织模式；**不是物理分区**）—————
   /** 库列表 + 当前库 id */
   listLibraries(): Promise<LibraryListResult>
-  /** 新建库并**切换**过去（建库必须二选一模式；`mapped` 必须给 `rootPath`） */
+  /** 兼容旧调用；单书库模式拒绝新建。 */
   createLibrary(input: {
     name?: string
     mode: 'mapped' | 'curated'
@@ -168,18 +168,15 @@ export interface ILibraryStore {
   }): Promise<LibraryEntry>
   /** 切换当前库；main 随后广播 `store:library-changed` */
   switchLibrary(id: string): Promise<void>
-  /** 更名（显示名；不切库、不广播） */
+
   renameLibrary(id: string, name: string): Promise<LibraryEntry>
-  /**
-   * 移除书库（**移除引用**）：连带其 `containers` 与 `holdings`；
-   * ⚠ **edition / notes / reading_state 不删**（内容与笔记是跨库资产）。最后一个库不可移除。
-   */
+
   removeLibrary(id: string): Promise<void>
   getLibrary(id: string): Promise<LibraryEntry | null>
 
   // ————— 书箱（树在库内）—————
-  /** 某库某层的子书箱（`parentId=null` = 库根层）；映射库的"文件夹"不落库、不在此列 */
-  listContainers(libraryId: string, parentId: string | null): Promise<BookContainer[]>
+
+  listContainers(libraryId: string, parentId?: string | null): Promise<BookContainer[]>
   createContainer(params: {
     libraryId: string
     parentId: string | null

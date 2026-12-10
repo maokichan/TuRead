@@ -4,6 +4,15 @@
  * 主进程通过 webContents.send 推送事件。本文件只定义通道名与桥接口，不含任何实现。
  */
 export const IPC = {
+  storeSetSourceUnavailable: 'store:set-source-unavailable',
+  storeIsBookExcluded: 'store:is-book-excluded',
+  storeRemoveContainerBook: 'store:remove-container-book',
+  storeSetBookFileMissing: 'store:set-book-file-missing',
+  storeSaveBookFile: 'store:save-book-file',
+  storeListBookFiles: 'store:list-book-files',
+  storeRemoveSource: 'store:remove-source',
+  storeSaveSource: 'store:save-source',
+  storeListSources: 'store:list-sources',
   netConnect: 'net:connect',
   netDisconnect: 'net:disconnect',
   // 房间 WS 连接是按房间建立的（服务器握手就要 room+nick，v0.4.3）—— 与"会话"分成两个动作
@@ -33,7 +42,7 @@ export const IPC = {
   storeListItemsAtLevel: 'store:list-items-at-level',
   storeSearchHoldings: 'store:search-holdings',
   storeListAllHeldEditions: 'store:list-all-held-editions',
-  storeMoveHolding: 'store:move-holding',
+  storeAddContainerBook: 'store:add-container-book',
   storeGetSetting: 'store:get-setting',
   storeSetSetting: 'store:set-setting',
   storePatchSetting: 'store:patch-setting',

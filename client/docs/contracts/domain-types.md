@@ -20,7 +20,7 @@
 4. 笔记的锚点是在某个 edition 里量出来的 → **禁止**把笔记归属挂到 work 上（否则跨版解析必然失准）。
 
 - **EditionRecord** —— 本地持久化的 edition 行，**不是** server 的 wire `Edition` 载荷（后者见 [`server/docs/api.md`](../../../server/docs/api.md)）。`coverPath` 是 **edition 级**（封面由内容决定，跨库一致；字节落盘不进 JSON）；`coverFailed` 是「确认无内嵌封面」的负缓存（只试一次；重试 = 删除本字段；瞬态失败——解析窗崩溃/超时——不落本字段，下次补封面自然重试）。`work` 可空 = 尚未标准化（完整标准化后置，见唯一待办清单「标准化」）。
-- **Holding** —— 「哪个书库里有这本书」。同一 edition 可被**多库**收录（多行）→ 跨库共享天然成立；库内**单亲归属**（一个书箱）。`missing`（来源缺失，映射库对账产物）**只影响可见性**，不影响笔记与阅读状态。`parentPath` 是层级浏览的 SQL 过滤列（写入时维护）。
+- **Holding** —— 唯一个人书库的收录关系；书箱通过独立成员关系多重引用。missing 是所有已知文件位置不可用的投影，不隐藏书、不删除阅读资产。
 - **WorkIdentity** —— 只留接口、不做完整标准化（D11/F9）：阅读时间按 work 汇总依赖它（同一本书的不同电子版合并计时）。
 - **BookRecord**（⚠ 退役别名 = EditionRecord）—— 保留只为压住渲染层爆炸半径（`IRenderService.open` 仍收它）；**新代码不得用它表达「属于哪个库」**（那是 Holding）。收尾时删除。
 - **ReadingState / ReadingSession / ReadDayMinutes / TopReadEdition** —— 阅读时间模型：**逐 edition 记录、按 work 汇总是查询口径，不是存储口径**。`totalReadMs` 是便于展示的累计投影，权威明细在 ReadingSession（写入纪律见[ports.md](ports.md)ILibraryStore 节）。
@@ -28,8 +28,8 @@
 
 ## 书库与书箱
 
-- **LibraryEntry** —— 书库是**组织模式，不是物理分区**：全部数据在一个全局 .db（旧「一库一 .db」与 `dbPath` 已作废；库注册表本身也进库，引导文件只剩极小 JSON——数据建模 §1）。`mode`：`mapped`（映射库，跟踪唯一真实文件夹，书只能扫进来）｜`curated`（自建库，空库起步自建书箱树）。
-- **BookContainer** —— 書箱（树在库内，带 `libraryId`；映射库的「文件夹」是按 rootPath 派生的，不落行）。
+- **LibraryEntry** —— 唯一个人书库；内部固定标识。旧 mode 列仅作存储兼容，不再作为产品选择。
+- **BookContainer** —— 单亲层级的书箱；成员是多重引用，同一本书可同时出现在多个箱中。来源目录独立，文件失效不改变分类。
 - **LibrarySettings / NoteSettings / ReaderSettings** —— **设置一律全局**（D9：没有库级设置），分别落全局 `settings` 表的 `librarySettings` / `noteSettings` / `readerSettings` 键。
 - **ReaderSettings / ReaderTypography 分工**（风格基线 §5.9）—— 宿主几何（纸宽/纸内边距）走 CSS 变量；正文排版（字号/行距/段距）走 `applyTypography` 注入正文 iframe。字段**缺省 = 不改**（「默認」档运行时存 null，读取侧 `?? 默认值` 兜底）；字号等排版项存数值，纸宽存语义选择以适应字号与窗口；低频目标行长另存 readerLayout，由设置页维护并即时通知阅读器。阅读参数面板写 readerSettings，不与设置页配置互相覆盖。
 - PDF 的 `pdfWidth` 只保存整页（0）／适中（0.5）／适宽（1）三档；旧连续位置与 `pdfZoom` 就近映射到档位，窗口变化重算实际几何，不把派生比例作为新的用户参数。

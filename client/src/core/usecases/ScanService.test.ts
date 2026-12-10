@@ -2,722 +2,222 @@
 {
   "id": "client.unit.scan-service",
   "kind": "regression",
-  "target": [
-    "client/src/core/usecases/ScanService.ts"
-  ],
-  "proves": "注入存储与文件访问时的扫描完整性、对账和调度规则",
-  "excludes": "不挂载 React，不验证实际布局、绘制、交互链路或完整应用",
-  "lifecycle": "permanent",
-  "trigger": "commit",
-  "runner": "client-unit",
-  "review": "对应要求、被测接口、执行环境或替身契约变化时",
-  "exit": "对应要求取消、对象退役或被可靠检查替代时"
+  "target": ["client/src/core/usecases/ScanService.ts", "client/src/core/usecases/BookService.ts", "client/src/main/store/sqliteStore.ts", "client/src/main/store/singleLibraryMigration.ts", "client/src/core/domain/library.ts"],
+  "proves": "真实 SQLite 语句与临时文件上的组织迁移、回滚、成员引用、指纹恢复、多位置及扫描完整性和调度",
+  "excludes": "SQLite 使用 Node 内置驱动的事务适配，不验证 Electron ABI、启动备份、IPC、React 或视觉；元数据使用文件名适配器",
+  "lifecycle": "permanent", "trigger": "commit", "runner": "client-unit",
+  "review": "组织模型、文件恢复、扫描及迁移规则变化时",
+  "exit": "对应行为退役或可靠检查替代时"
 }
 */
-/**
- * ScanService 单测 —— R5「映射书库与磁盘状态同步」的对账判据。
- * 依据：contracts/services-container.md IScanService 节（完整性/最终状态/未变化跳过）。
- *
- * 分工口径（migrate.test.ts 先例）：**单测验判据**（对账语义、覆盖范围收敛、节流合并），
- * 真实文件系统夹具只用来喂 `listEbooks`/`readFile` 注入件；SQLite 侧（stat 快照列、
- * missing 持久化）由 Electron 侧 `library` 探针跑真链路验证（better-sqlite3 是 Electron ABI）。
- */
-import { describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ScanService, type ScanSummary } from './ScanService'
-import type { IBookService, ImportResult } from './BookService'
+import type { Database } from 'better-sqlite3'
+import { SqliteStore, SCHEMA_SQL } from '../../main/store/sqliteStore'
+import { migrateSingleLibrary } from '../../main/store/singleLibraryMigration'
 import { collectEbooks } from '../../main/fs/collectEbooks'
-import type { EbookListing } from '@core/ports/picker'
-import type { EditionRecord, Holding, LibraryEntry } from '@core/domain/types'
-import type { ILibraryStore } from '@core/ports/store'
+import { FingerprintService } from '../adapters/identity/fingerprint'
+import { BookService } from './BookService'
+import { ScanService } from './ScanService'
+import type { EbookListing } from '../ports/picker'
+import type { ILibraryStore } from '../ports/store'
 
-// ————— 内存版 ILibraryStore（只实现扫描对账碰到的面；upsert/addHolding 仿真真实 SQL 语义）—————
+const cleanups: Array<() => void> = []
+afterEach(() => { for (const cleanup of cleanups.splice(0).reverse()) cleanup() })
 
-interface FakeState {
-  libraries: Map<string, LibraryEntry>
-  holdings: Map<string, Holding> // key = `${libraryId}|${editionId}`
-  editions: Map<string, EditionRecord>
-  missingCalls: Array<{ libraryId: string; editionId: string; missing: boolean }>
-  statCalls: Array<{ libraryId: string; editionId: string; size: number; mtimeMs: number }>
+function database(): Database {
+  const sqlite = new DatabaseSync(':memory:')
+  cleanups.push(() => sqlite.close())
+  sqlite.exec(SCHEMA_SQL)
+  return Object.assign(sqlite, { transaction: (fn: () => void) => () => {
+    sqlite.exec('BEGIN')
+    try { fn(); sqlite.exec('COMMIT') } catch (e) { sqlite.exec('ROLLBACK'); throw e }
+  } }) as unknown as Database
 }
 
-function fakeStore(state: FakeState): ILibraryStore {
-  const hkey = (libraryId: string, editionId: string): string => `${libraryId}|${editionId}`
-  const store = {
-    async getLibrary(id: string): Promise<LibraryEntry | null> {
-      return state.libraries.get(id) ?? null
-    },
-    async listHoldings(libraryId: string): Promise<Holding[]> {
-      return [...state.holdings.values()].filter((h) => h.libraryId === libraryId)
-    },
-    async addHolding(h: Holding): Promise<void> {
-      // 仿真真实 upsert：path/parent/missing 全随新值；container/sort/addedAt 保留旧值
-      const prev = state.holdings.get(hkey(h.libraryId, h.editionId))
-      state.holdings.set(hkey(h.libraryId, h.editionId), {
-        ...h,
-        containerId: h.containerId ?? prev?.containerId ?? null,
-        sort: prev?.sort ?? h.sort,
-        addedAt: prev?.addedAt ?? h.addedAt,
-        fileSize: h.fileSize ?? prev?.fileSize,
-        fileMtime: h.fileMtime ?? prev?.fileMtime
-      })
-    },
-    async setHoldingMissing(libraryId: string, editionId: string, missing: boolean): Promise<void> {
-      state.missingCalls.push({ libraryId, editionId, missing })
-      const h = state.holdings.get(hkey(libraryId, editionId))
-      if (h) h.missing = missing
-    },
-    async setHoldingScanStat(
-      libraryId: string,
-      editionId: string,
-      stat: { size: number; mtimeMs: number }
-    ): Promise<void> {
-      state.statCalls.push({ libraryId, editionId, ...stat })
-      const h = state.holdings.get(hkey(libraryId, editionId))
-      if (h) {
-        h.fileSize = stat.size
-        h.fileMtime = Math.round(stat.mtimeMs)
-      }
-    },
-    async upsertEdition(record: EditionRecord): Promise<EditionRecord> {
-      const prev = state.editions.get(record.id)
-      const next = { ...record }
-      if (prev) next.createdAt = prev.createdAt
-      state.editions.set(record.id, next)
-      return next
-    },
-    async findEditionByFingerprint(fp: { hash: string }): Promise<EditionRecord | null> {
-      for (const e of state.editions.values()) if (e.fingerprint.hash === fp.hash) return e
-      return null
-    }
-  } as unknown as ILibraryStore
-  return store
-}
-
-/** 内存版 IBookService.importBook 与"一套 state 配齐"的装配入口（见 assemble） */
-
-function listing(partial: Partial<EbookListing> & { files?: EbookListing['files'] }): EbookListing {
-  return {
-    files: partial.files ?? [],
-    coveredDirs: partial.coveredDirs ?? [],
-    subdirsSeen: partial.subdirsSeen ?? [],
-    rootError: partial.rootError ?? false,
-    unreadableDirs: partial.unreadableDirs ?? 0,
-    truncatedByCount: partial.truncatedByCount ?? false,
-    truncatedByDepth: partial.truncatedByDepth ?? false
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'turead-organization-'))
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  const db = database()
+  migrateSingleLibrary(db)
+  const store = new SqliteStore({ dbPath: join(root, 'store.db'), coversDir: root })
+  Reflect.set(store, 'db', db)
+  const books = new BookService(new FingerprintService(), store as ILibraryStore)
+  const read = async (path: string): Promise<ArrayBuffer> => {
+    const data = readFileSync(path)
+    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
   }
-}
-
-function makeState(root: string | undefined): FakeState {
-  return {
-    libraries: new Map([
-      [
-        'L1',
-        {
-          id: 'L1',
-          name: '測試映射庫',
-          mode: 'mapped',
-          rootPath: root,
-          sort: 0,
-          createdAt: 1
-        } as LibraryEntry
-      ]
-    ]),
-    holdings: new Map(),
-    editions: new Map(),
-    missingCalls: [],
-    statCalls: []
+  const listing = async (dir: string): Promise<EbookListing> => collectEbooks(dir, true)
+  const scan = new ScanService(listing, read, books, store as ILibraryStore, 60_000)
+  const add = async (name: string, text = name) => {
+    const path = join(root, name); writeFileSync(path, text)
+    return books.importBook(await read(path), name, 'EPUB', path, 'default')
   }
+  const source = () => store.saveSource({ name: '來源', rootPath: root })
+  return { root, db, store, books, read, scan, add, source, listing }
 }
 
-// 注意：fakeBooks 内部引用 fakeStore 的方式 —— 直接把同一个 store 实例闭包进去更直白。
-// 上面为了可读性拆了几个辅助层，这里提供一个"一套 state 配齐"的装配函数统一入口。
-function assemble(state: FakeState, opts: { failPaths?: string[] } = {}): {
-  scan: ScanService
-  readPaths: string[]
-} {
-  const books = {
-    async importBook(
-      _file: ArrayBuffer,
-      _name: string,
-      _format: unknown,
-      filePath: string,
-      libraryId: string,
-      origin?: 'scan' | 'import'
-    ): Promise<ImportResult> {
-      readPaths.push(filePath)
-      if (opts.failPaths?.includes(filePath)) throw new Error('boom')
-      const hash = `hash-${filePath.toLowerCase()}`
-      const existing = [...state.editions.values()].find((e) => e.fingerprint.hash === hash)
-      const edition: EditionRecord = {
-        id: existing?.id ?? `e-${filePath}`,
-        work: null,
-        fingerprint: { algorithm: 'md5-sample3-v1', hash, size: 1 },
-        metadata: { title: filePath },
-        format: 'EPUB',
-        filePath,
-        createdAt: existing?.createdAt ?? 1
-      } as EditionRecord
-      state.editions.set(edition.id, edition)
-      const prevHolding = [...state.holdings.values()].find(
-        (h) => h.libraryId === libraryId && h.editionId === edition.id
-      )
-      const holding: Holding = {
-        libraryId,
-        editionId: edition.id,
-        containerId: prevHolding?.containerId ?? null,
-        origin: origin ?? 'import',
-        path: filePath,
-        parentPath: filePath.replace(/[\\/]+$/, '').replace(/\/+/g, '\\').split('\\').slice(0, -1).join('\\'),
-        missing: false,
-        sort: prevHolding?.sort ?? 0,
-        addedAt: prevHolding?.addedAt ?? 1
-      }
-      state.holdings.set(`${libraryId}|${edition.id}`, {
-        ...holding,
-        fileSize: holding.fileSize ?? prevHolding?.fileSize,
-        fileMtime: holding.fileMtime ?? prevHolding?.fileMtime
-      })
-      return { edition, holding, reused: existing != null }
-    }
-  } as unknown as IBookService
-  const readPaths: string[] = []
-  const readFile = async (path: string): Promise<ArrayBuffer> => {
-    readPaths.push(path)
-    return readFileSync(path).buffer as ArrayBuffer
-  }
-  const scan = new ScanService(
-    async (dir) => realListEbooks(dir),
-    readFile,
-    books,
-    fakeStore(state),
-    60_000 // 节流窗拉大：单测里 reconcile 的节流行为用小窗的专门用例另测
-  )
-  return { scan, readPaths }
+function seedLegacy(db: Database): void {
+  db.exec(`INSERT INTO libraries VALUES ('default','舊分類','curated',NULL,0,1),('mapped','資料來源','mapped','D:/Books',1,2);
+    INSERT INTO editions(id,fp_algo,fp_hash,fp_size,format,title,metadata,file_path,created_at) VALUES ('e','md5-sample3-v1','hash',1,'EPUB','書','{}','D:/Books/a.epub',1);
+    INSERT INTO containers(id,library_id,parent_id,name) VALUES ('box','default',NULL,'主題');
+    INSERT INTO holdings(library_id,edition_id,container_id,origin,path,missing,added_at)
+      VALUES ('default','e','box','import','C:/one.epub',1,1),('mapped','e',NULL,'scan','D:/Books/a.epub',0,2);
+    INSERT INTO reading_state VALUES ('e',1,NULL,12345);
+    INSERT INTO notes(id,edition_id,kind,chapter_index,anchor_key,created_at,updated_at) VALUES ('note','e','bookmark',0,'anchor',1,1);`)
 }
 
-/** 真实目录扫描注入件（临时目录夹具 → EbookListing；与主进程 collectEbooks 同语义的简化版） */
-async function realListEbooks(dir: string, recursive = true): Promise<EbookListing> {
-  const files: EbookListing['files'] = []
-  const coveredDirs: string[] = []
-  const subdirsSeen: string[] = []
-  const walk = async (d: string, depth: number): Promise<boolean> => {
-    const { readdirSync, statSync, existsSync } = await import('node:fs')
-    if (!existsSync(d)) return false
-    let entries: Array<import('node:fs').Dirent>
-    try {
-      entries = readdirSync(d, { withFileTypes: true })
-    } catch {
-      return false
-    }
-    coveredDirs.push(d)
-    const subs: string[] = []
-    for (const it of entries) {
-      const full = join(d, it.name)
-      if (it.isFile() && /\.(epub|pdf)$/i.test(it.name)) {
-        const st = statSync(full)
-        files.push({ path: full, size: st.size, mtimeMs: st.mtimeMs })
-      } else if (recursive && it.isDirectory() && !it.name.startsWith('.')) {
-        subs.push(full)
-        subdirsSeen.push(full)
-      }
-    }
-    for (const s of subs) await walk(s, depth + 1)
-    return true
-  }
-  const rootOk = await walk(dir, 0)
-  return listing({ files, coveredDirs, subdirsSeen, rootError: !rootOk })
-}
-
-function holdingOf(state: FakeState, editionId: string): Holding | undefined {
-  for (const h of state.holdings.values()) if (h.editionId === editionId) return h
-  return undefined
-}
-
-// ————— 用例 —————
-
-describe('ScanService 对账（R5 一致性）', () => {
-  it('同指纹移动：收录指向新路径，不再被旧路径快照误标缺失（交接时的实锤错误）', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'turead-scan-move-'))
-    try {
-      const oldDir = join(root, '舊位置')
-      const newDir = join(root, '新位置')
-      mkdirSync(oldDir)
-      mkdirSync(newDir)
-      const content = 'fake epub bytes'
-      writeFileSync(join(newDir, 'book.epub'), content) // 文件已移动到新位置
-
-      const state = makeState(root)
-      // 预置：收录还在旧路径（parent_path 已随旧位置落库）
-      state.holdings.set('L1|e1', {
-        libraryId: 'L1',
-        editionId: 'e1',
-        containerId: null,
-        origin: 'scan',
-        path: join(oldDir, 'book.epub'),
-        parentPath: oldDir,
-        missing: false,
-        sort: 0,
-        addedAt: 1
-      })
-      state.editions.set('e1', {
-        id: 'e1',
-        work: null,
-        fingerprint: { algorithm: 'md5-sample3-v1', hash: `hash-${join(newDir, 'book.epub').toLowerCase()}` },
-        metadata: {},
-        format: 'EPUB',
-        filePath: join(oldDir, 'book.epub'),
-        createdAt: 1
-      } as EditionRecord)
-
-      const { scan } = assemble(state)
-      const s = await scan.scanLibrary('L1')
-
-      expect(s.missing).toBe(0) // ← 旧实现这里会把刚更新的收录再标 missing
-      expect(s.reused).toBe(1)
-      expect(s.restored).toBe(0)
-      const h = holdingOf(state, 'e1')
-      expect(h?.path).toBe(join(newDir, 'book.epub')) // 有效路径已更新
-      expect(h?.missing).toBe(false)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+describe('单书库组织迁移与持久化', () => {
+  it('合并收录、保留两条文件位置及旧分类；阅读资产不重挂，重复迁移幂等', () => {
+    const db = database(); seedLegacy(db); migrateSingleLibrary(db)
+    expect(db.prepare('SELECT id FROM libraries').all()).toEqual([{ id: 'default' }])
+    expect(db.prepare('SELECT * FROM holdings').all()).toHaveLength(1)
+    expect(db.prepare('SELECT * FROM book_files').all()).toHaveLength(2)
+    expect(db.prepare('SELECT * FROM book_memberships').all()).toHaveLength(2)
+    expect(db.prepare('SELECT * FROM book_sources').all()).toHaveLength(1)
+    expect(db.prepare('SELECT edition_id, total_read_ms FROM reading_state').get()).toEqual({ edition_id: 'e', total_read_ms: 12345 })
+    expect(db.prepare('SELECT edition_id,anchor_key FROM notes').get()).toEqual({ edition_id: 'e', anchor_key: 'anchor' })
+    migrateSingleLibrary(db)
+    expect(db.prepare('SELECT * FROM book_memberships').all()).toHaveLength(2)
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   })
-
-  it('文件删除 → 标缺失，收录/笔记数据不动（只标不删）', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'turead-scan-del-'))
-    try {
-      const state = makeState(root)
-      state.holdings.set('L1|e1', {
-        libraryId: 'L1',
-        editionId: 'e1',
-        containerId: null,
-        origin: 'scan',
-        path: join(root, 'gone.epub'),
-        parentPath: root,
-        missing: false,
-        sort: 0,
-        addedAt: 1
-      })
-      const { scan } = assemble(state)
-      const s = await scan.scanLibrary('L1')
-      expect(s.missing).toBe(1)
-      expect(state.holdings.has('L1|e1')).toBe(true) // 收录还在
-      expect(holdingOf(state, 'e1')?.missing).toBe(true)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+  it('迁移遇到目标标识冲突时整体回滚，旧库和收录保持原状', () => {
+    const db = database(); seedLegacy(db)
+    db.exec("INSERT INTO containers(id,library_id,name) VALUES ('legacy-library-mapped','default','collision')")
+    expect(() => migrateSingleLibrary(db)).toThrow()
+    expect(db.prepare('SELECT * FROM libraries').all()).toHaveLength(2)
+    expect(db.prepare('SELECT * FROM holdings').all()).toHaveLength(2)
+    expect(db.prepare("SELECT * FROM meta WHERE key='single_library_v1'").get()).toBeUndefined()
   })
-
-  it('文件回来 + stat 快照一致 → 只清缺失，不重读整文件', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'turead-scan-back-'))
-    try {
-      const content = 'fake epub bytes'
-      const path = join(root, 'book.epub')
-      writeFileSync(path, content)
-      const { statSync } = await import('node:fs')
-      const st = statSync(path)
-      const state = makeState(root)
-      state.holdings.set('L1|e1', {
-        libraryId: 'L1',
-        editionId: 'e1',
-        containerId: null,
-        origin: 'scan',
-        path,
-        parentPath: root,
-        missing: true,
-        fileSize: st.size,
-        fileMtime: Math.round(st.mtimeMs),
-        sort: 0,
-        addedAt: 1
-      })
-      const { scan, readPaths } = assemble(state)
-      const s = await scan.scanLibrary('L1')
-      expect(s.restored).toBe(1)
-      expect(s.unchanged).toBe(1)
-      expect(readPaths).toHaveLength(0) // 未重读文件
-      expect(holdingOf(state, 'e1')?.missing).toBe(false)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+  it('旧库重复收录同一位置时保留来源关联和任一可用证据', () => {
+    const db=database(); seedLegacy(db)
+    db.exec("UPDATE holdings SET path='D:/Books/a.epub' WHERE library_id='default'")
+    migrateSingleLibrary(db)
+    expect(db.prepare('SELECT source_id,missing FROM book_files').all()).toEqual([{source_id:'mapped',missing:0}])
   })
-
-  it('根离线 → BizError，缺失状态原样保留', async () => {
-    const state = makeState('X:\\不存在的根\\離線盤')
-    state.holdings.set('L1|e1', {
-      libraryId: 'L1',
-      editionId: 'e1',
-      containerId: null,
-      origin: 'scan',
-      path: 'X:\\不存在的根\\離線盤\\book.epub',
-      parentPath: 'X:\\不存在的根\\離線盤',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    const scan = new ScanService(
-      async () => listing({ rootError: true, coveredDirs: [] }),
-      async () => new ArrayBuffer(0),
-      {} as IBookService,
-      fakeStore(state)
-    )
-    await expect(scan.scanLibrary('L1')).rejects.toThrow(/不可讀/)
-    expect(state.missingCalls).toHaveLength(0) // 一次缺失状态都没动
+  it('同一本书进入多个书箱，移除一个引用或书箱都不影响全部书及另一个引用', async () => {
+    const f = fixture(), { edition } = await f.add('book.epub')
+    const a = await f.store.createContainer({ libraryId:'default', parentId:null, name:'A' })
+    const b = await f.store.createContainer({ libraryId:'default', parentId:null, name:'B' })
+    await f.store.addContainerBook(edition.id,'default',a.id); await f.store.addContainerBook(edition.id,'default',b.id)
+    await f.store.removeContainerBook(a.id,edition.id); await f.store.removeContainer(a.id)
+    expect(await f.store.listItemsAtLevel({ libraryId:'default', containerId:b.id })).toHaveLength(1)
+    expect(await f.store.listItemsAtLevel({ libraryId:'default' })).toHaveLength(1)
+    expect(await f.store.listItemsAtLevel({ libraryId:'default', scope:'unfiled' })).toHaveLength(0)
   })
-
-  it('局部遍历失败/截断 → 未覆盖范围的缺失状态保留，覆盖范围内正常判定', async () => {
-    const state = makeState('C:\\lib')
-    const dirUnreadable = 'C:\\lib\\權限子目錄'
-    state.holdings.set('L1|e-unreadable', {
-      libraryId: 'L1',
-      editionId: 'e-unreadable',
-      containerId: null,
-      origin: 'scan',
-      path: join(dirUnreadable, 'a.epub'),
-      parentPath: dirUnreadable,
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    state.holdings.set('L1|e-root', {
-      libraryId: 'L1',
-      editionId: 'e-root',
-      containerId: null,
-      origin: 'scan',
-      path: join('C:\\lib', 'gone.epub'),
-      parentPath: 'C:\\lib',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    const scan = new ScanService(
-      async () =>
-        listing({
-          files: [],
-          coveredDirs: ['C:\\lib'], // 只有根被成功覆盖；子目录读不动 → 不在覆盖范围
-          subdirsSeen: ['C:\\lib\\權限子目錄'], // 父目录列出了它（目录存在，只是读不动）→ 不构成"确认不存在"
-          unreadableDirs: 1
-        }),
-      async () => new ArrayBuffer(0),
-      {} as IBookService,
-      fakeStore(state)
-    )
-    const s = await scan.scanLibrary('L1')
-    expect(s.coverage).toEqual({ unreadableDirs: 1, truncatedByCount: false, truncatedByDepth: false })
-    // 覆盖范围内的确认缺失 → 标
-    expect(holdingOf(state, 'e-root')?.missing).toBe(true)
-    // 未覆盖范围（读不动的子目录）→ 原状态保留
-    expect(holdingOf(state, 'e-unreadable')?.missing).toBe(false)
-    expect(state.missingCalls).toHaveLength(1)
+  it('缺失书仍可检索，缺失视图只包含所有位置均失效的书', async () => {
+    const f=fixture(), { edition }=await f.add('lost.epub')
+    await f.store.setBookFileMissing(edition.filePath,true)
+    expect(await f.store.searchHoldings('default','lost')).toHaveLength(1)
+    expect((await f.store.listItemsAtLevel({libraryId:'default',scope:'missing'}))[0].edition.fileUnavailable).toBe(true)
+    await f.store.saveBookFile({ editionId:edition.id,path:join(f.root,'other.epub'),missing:false })
+    expect(await f.store.listItemsAtLevel({libraryId:'default',scope:'missing'})).toHaveLength(0)
   })
-
-  it('数量截断：本目录不算覆盖 → 截断点后仍存在的书不误标缺失（验收问题5）', async () => {
-    const state = makeState('C:\\lib')
-    state.holdings.set('L1|e-late', {
-      libraryId: 'L1',
-      editionId: 'e-late',
-      containerId: null,
-      origin: 'scan',
-      path: 'C:\\lib\\第2001本.epub',
-      parentPath: 'C:\\lib',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    const scan = new ScanService(
-      async () =>
-        listing({
-          files: [],
-          coveredDirs: [], // 根目录文件循环中途截断 → 本目录不算覆盖
-          truncatedByCount: true
-        }),
-      async () => new ArrayBuffer(0),
-      {} as IBookService,
-      fakeStore(state)
-    )
-    const s2 = await scan.scanLibrary('L1')
-    expect(s2.coverage?.truncatedByCount).toBe(true)
-    expect(holdingOf(state, 'e-late')?.missing).toBe(false) // 未覆盖：保留原状态
-    expect(state.missingCalls).toHaveLength(0)
+  it('取消来源保留文件、收录及分类；取消收录不会被来源扫描复活，显式导入可重新加入', async () => {
+    const f=fixture(), {edition}=await f.add('book.epub'), source=await f.source()
+    await f.scan.scanSource(source.id)
+    await f.store.removeSource(source.id)
+    expect(await f.store.listHoldings('default')).toHaveLength(1)
+    expect(await f.store.listBookFiles()).toHaveLength(1)
+    await f.books.remove(edition.id,'default')
+    const newSource=await f.source(); await f.scan.scanSource(newSource.id)
+    expect(await f.store.listHoldings('default')).toHaveLength(0)
+    await f.books.importBook(await f.read(edition.filePath),'book.epub','EPUB',edition.filePath,'default')
+    expect(await f.store.listHoldings('default')).toHaveLength(1)
   })
-
-  it('整子目录移走：父目录完整列出且不含它 → 确认缺失（验收问题6）', async () => {
-    const state = makeState('C:\\lib')
-    // 收录还在已移走的 chapter 子目录下
-    state.holdings.set('L1|e-moved', {
-      libraryId: 'L1',
-      editionId: 'e-moved',
-      containerId: null,
-      origin: 'scan',
-      path: 'C:\\lib\\chapter\\book.epub',
-      parentPath: 'C:\\lib\\chapter',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    const scan = new ScanService(
-      async () =>
-        listing({
-          files: [],
-          coveredDirs: ['C:\\lib'], // 根完整列出，chapter 已不在其中
-          subdirsSeen: ['C:\\lib\\other'] // 根下只剩 other
-        }),
-      async () => new ArrayBuffer(0),
-      {} as IBookService,
-      fakeStore(state)
-    )
-    const s2 = await scan.scanLibrary('L1')
-    expect(s2.missing).toBe(1)
-    expect(holdingOf(state, 'e-moved')?.missing).toBe(true)
-  })
-
-  it('新增文件 → 建收录并写 stat 快照', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'turead-scan-add-'))
-    try {
-      writeFileSync(join(root, 'new.epub'), 'fake epub bytes')
-      const state = makeState(root)
-      const { scan } = assemble(state)
-      const s = await scan.scanLibrary('L1')
-      expect(s.added).toBe(1)
-      expect(state.statCalls).toHaveLength(1)
-      expect(state.statCalls[0].libraryId).toBe('L1')
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
-  it('深层祖先目录移出与移回（真实临时目录 + collectEbooks）：多层子树移出标缺失，移回恢复', async () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'turead-scan-ancestor-'))
-    try {
-      const root = join(sandbox, '映射根')
-      const outside = join(sandbox, '外部暫存')
-      const catDir = join(root, '分類')
-      const subDir = join(catDir, '子類')
-      const bookPath = join(subDir, '書.epub')
-      mkdirSync(subDir, { recursive: true })
-      mkdirSync(outside, { recursive: true })
-      writeFileSync(bookPath, 'fake epub bytes')
-
-      const state = makeState(root)
-      // 另一书库 L2 对同一 edition 持有有效路径（验证跨库互不误伤）
-      state.libraries.set('L2', {
-        id: 'L2',
-        name: '另一映射庫',
-        mode: 'mapped',
-        rootPath: join(sandbox, '另一根'),
-        sort: 1,
-        createdAt: 1
-      } as LibraryEntry)
-
-      const { readPaths } = assemble(state)
-      const books = {
-        async importBook(
-          _file: ArrayBuffer,
-          _name: string,
-          _format: unknown,
-          filePath: string,
-          libraryId: string,
-          origin?: 'scan' | 'import'
-        ): Promise<ImportResult> {
-          readPaths.push(filePath)
-          const hash = 'hash-same-book'
-          const existing = [...state.editions.values()].find((e) => e.fingerprint.hash === hash)
-          const edition: EditionRecord = {
-            id: existing?.id ?? 'e-deep',
-            work: null,
-            fingerprint: { algorithm: 'md5-sample3-v1', hash, size: 15 },
-            metadata: { title: '深層書' },
-            format: 'EPUB',
-            filePath,
-            createdAt: existing?.createdAt ?? 1
-          } as EditionRecord
-          state.editions.set(edition.id, edition)
-          const holding: Holding = {
-            libraryId,
-            editionId: edition.id,
-            containerId: null,
-            origin: origin ?? 'import',
-            path: filePath,
-            parentPath: filePath.replace(/[\\/]+$/, '').replace(/\/+/g, '\\').split('\\').slice(0, -1).join('\\'),
-            missing: false,
-            sort: 0,
-            addedAt: 1
-          }
-          state.holdings.set(`${libraryId}|${edition.id}`, holding)
-          return { edition, holding, reused: existing != null }
-        }
-      } as unknown as IBookService
-      const scan = new ScanService(
-        (dir, recursive) => collectEbooks(dir, recursive),
-        async (p) => readFileSync(p).buffer as ArrayBuffer,
-        books,
-        fakeStore(state),
-        60_000
-      )
-
-      // 首次扫描入库
-      const s1 = await scan.scanLibrary('L1')
-      expect(s1.added).toBe(1)
-      expect(holdingOf(state, 'e-deep')?.missing).toBe(false)
-
-      // 另一库 L2 也收录该 edition
-      state.holdings.set('L2|e-deep', {
-        libraryId: 'L2',
-        editionId: 'e-deep',
-        containerId: null,
-        origin: 'scan',
-        path: join(sandbox, '另一根', '書.epub'),
-        parentPath: join(sandbox, '另一根'),
-        missing: false,
-        sort: 0,
-        addedAt: 1
-      })
-
-      // 把整个「分類」移出映射根
-      const movedCat = join(outside, '分類')
-      renameSync(catDir, movedCat)
-      const s2 = await scan.scanLibrary('L1')
-      expect(s2.missing).toBe(1)
-      expect(state.holdings.get('L1|e-deep')?.missing).toBe(true)
-      expect(state.holdings.get('L2|e-deep')?.missing).toBe(false) // 跨库有效路径保留
-
-      // 把「分類」移回映射根 → 恢复且 stat 未变免重读
-      readPaths.length = 0
-      renameSync(movedCat, catDir)
-      const s3 = await scan.scanLibrary('L1')
-      expect(s3.restored).toBe(1)
-      expect(s3.unchanged).toBe(1)
-      expect(readPaths).toHaveLength(0)
-      expect(state.holdings.get('L1|e-deep')?.missing).toBe(false)
-
-      // 库内改名移动：把「書.epub」移动到「新分類/改名.epub」并删空旧「分類」
-      const newDir = join(root, '新分類')
-      mkdirSync(newDir)
-      const renamedPath = join(newDir, '改名.epub')
-      renameSync(bookPath, renamedPath)
-      rmSync(catDir, { recursive: true, force: true })
-      const s4 = await scan.scanLibrary('L1')
-      expect(s4.missing).toBe(0)
-      expect(s4.reused).toBe(1)
-      expect(state.holdings.get('L1|e-deep')?.path).toBe(renamedPath)
-      expect(state.holdings.get('L1|e-deep')?.missing).toBe(false)
-    } finally {
-      rmSync(sandbox, { recursive: true, force: true })
-    }
-  })
-
-  it('深层祖先存在于 subdirsSeen 但不可读/被深度或数量截断 → 不得标缺失', async () => {
-    const state = makeState('C:\\lib')
-    state.holdings.set('L1|e-unreadable-anc', {
-      libraryId: 'L1',
-      editionId: 'e-unreadable-anc',
-      containerId: null,
-      origin: 'scan',
-      path: 'C:\\lib\\壞祖先\\子類\\book.epub',
-      parentPath: 'C:\\lib\\壞祖先\\子類',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    state.holdings.set('L1|e-deep-trunc', {
-      libraryId: 'L1',
-      editionId: 'e-deep-trunc',
-      containerId: null,
-      origin: 'scan',
-      path: 'C:\\lib\\正常祖先\\超深\\末層\\book.epub',
-      parentPath: 'C:\\lib\\正常祖先\\超深\\末層',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    state.holdings.set('L1|e-absent-anc', {
-      libraryId: 'L1',
-      editionId: 'e-absent-anc',
-      containerId: null,
-      origin: 'scan',
-      path: 'C:\\lib\\已移走分類\\子類\\孫類\\book.epub',
-      parentPath: 'C:\\lib\\已移走分類\\子類\\孫類',
-      missing: false,
-      sort: 0,
-      addedAt: 1
-    })
-    const scan = new ScanService(
-      async () =>
-        listing({
-          files: [],
-          coveredDirs: ['C:\\lib', 'C:\\lib\\正常祖先'],
-          subdirsSeen: ['C:\\lib\\壞祖先', 'C:\\lib\\正常祖先', 'C:\\lib\\正常祖先\\超深'],
-          unreadableDirs: 1,
-          truncatedByDepth: true
-        }),
-      async () => new ArrayBuffer(0),
-      {} as IBookService,
-      fakeStore(state)
-    )
-    const s = await scan.scanLibrary('L1')
-    expect(s.missing).toBe(1)
-    expect(holdingOf(state, 'e-unreadable-anc')?.missing).toBe(false)
-    expect(holdingOf(state, 'e-deep-trunc')?.missing).toBe(false)
-    expect(holdingOf(state, 'e-absent-anc')?.missing).toBe(true)
+  it('目录视图只列当前层，目录名称中的 LIKE 通配字符不扩大范围', async () => {
+    const f=fixture(), folder=join(f.root,'100%_目录'); mkdirSync(folder); mkdirSync(join(folder,'child'))
+    writeFileSync(join(folder,'one.epub'),'one'); writeFileSync(join(folder,'child','two.epub'),'two')
+    const source=await f.source(); await f.scan.scanSource(source.id)
+    expect(await f.store.listItemsAtLevel({libraryId:'default',sourceId:source.id,folder})).toHaveLength(1)
   })
 })
 
-describe('ScanService reconcile（节流与单飞合并）', () => {
-  function makeTimedScan(): { scan: ScanService; runs: number[] } {
-    const runs: number[] = []
-    const state = makeState('C:\\lib')
-    const books = {
-      async importBook(): Promise<ImportResult> {
-        runs.push(Date.now())
-        throw new Error('not expected in this test')
-      }
-    } as unknown as IBookService
-    const scan = new ScanService(
-      async () => {
-        runs.push(1)
-        return listing({})
-      },
-      async () => new ArrayBuffer(0),
-      books,
-      fakeStore(state),
-      10_000
-    )
-    return { scan, runs }
-  }
-
-  it('同库并发 reconcile 合并为一次在飞扫描', async () => {
-    const runs: number[] = []
-    let release!: () => void
-    const gate = new Promise<void>((r) => (release = r))
-    const slowScan = new ScanService(
-      async () => {
-        runs.push(1)
-        await gate
-        return listing({ files: [] })
-      },
-      async () => new ArrayBuffer(0),
-      {} as IBookService,
-      fakeStore(makeState('C:\\lib')),
-      10_000
-    )
-    const p1 = slowScan.reconcile('L1')
-    const p2 = slowScan.reconcile('L1')
-    release()
-    const [s1, s2] = await Promise.all([p1, p2])
-    expect(s2).toBe(s1) // 同一个底层扫描 = 同一个结果对象（合并生效）
-    expect(runs).toHaveLength(1) // 只跑了一次
+describe('文件恢复与来源对账', () => {
+  it('内容未变但路径改变，扫描认回原身份，保留阅读状态和书箱引用', async () => {
+    const f=fixture(), {edition}=await f.add('old.epub','same content'), source=await f.source()
+    const box=await f.store.createContainer({libraryId:'default',parentId:null,name:'研究'})
+    await f.store.addContainerBook(edition.id,'default',box.id)
+    f.db.prepare('INSERT INTO reading_state(edition_id,total_read_ms) VALUES (?,42)').run(edition.id)
+    renameSync(edition.filePath,join(f.root,'new.epub'))
+    const result=await f.scan.scanSource(source.id)
+    expect(result.reused).toBe(1)
+    expect((await f.books.get(edition.id))?.filePath).toBe(join(f.root,'new.epub'))
+    expect((await f.store.getReadingState(edition.id))?.totalReadMs).toBe(42)
+    expect(await f.store.listItemsAtLevel({libraryId:'default',containerId:box.id})).toHaveLength(1)
   })
-
-  it('节流窗内跳过（返回 null）；scanLibrary 总是执行', async () => {
-    const { scan, runs } = makeTimedScan()
-    const first = await scan.reconcile('L1')
-    expect(first).not.toBeNull()
-    const throttled = await scan.reconcile('L1')
-    expect(throttled).toBeNull() // 节流窗内
-    const before = runs.length
-    await scan.scanLibrary('L1') // 手动口径：不受节流
-    expect(runs.length).toBe(before + 1)
+  it('定向重新定位拒绝不同指纹，拒绝前不写入任何文件位置', async () => {
+    const f=fixture(), {edition}=await f.add('original.epub','old')
+    const wrong=await f.add('wrong.epub','different'), before=await f.store.listBookFiles()
+    await expect(f.books.restoreFile(await f.read(wrong.edition.filePath),wrong.edition.filePath,edition.id)).rejects.toThrow(/身份不同/)
+    expect(await f.store.listBookFiles()).toEqual(before)
+  })
+  it('恢复扫描只找回仍收录的书，不加入其他新书或复活已移除书', async () => {
+    const f=fixture(), {edition}=await f.add('old.epub','old'), removed=await f.add('removed.epub','removed')
+    await f.books.remove(removed.edition.id,'default')
+    renameSync(edition.filePath,join(f.root,'moved.epub')); writeFileSync(join(f.root,'new.epub'),'new')
+    const s=await f.scan.recoverDirectory(f.root)
+    expect(s.restored).toBe(1); expect(s.added).toBe(0)
+    expect(await f.store.listHoldings('default')).toHaveLength(1)
+    expect((await f.books.get(edition.id))?.fileUnavailable).toBe(false)
+  })
+  it('来源离线不确认每个文件缺失；恢复可读后重新对账', async () => {
+    const f=fixture(), {edition}=await f.add('book.epub'), source=await f.source()
+    await f.scan.scanSource(source.id)
+    const offline=new ScanService(async()=>({files:[],coveredDirs:[],subdirsSeen:[],rootError:true,unreadableDirs:0,truncatedByCount:false,truncatedByDepth:false}),f.read,f.books,f.store as ILibraryStore)
+    await expect(offline.scanSource(source.id)).rejects.toThrow(/不可讀/)
+    expect((await f.store.listBookFiles())[0].missing).toBe(false)
+    expect((await f.store.listSources())[0].status).toBe('unavailable')
+    await f.scan.scanSource(source.id)
+    expect((await f.store.getHolding('default',edition.id))?.missing).toBe(false)
+  })
+  it('局部未覆盖范围保持原状态；父目录确认未列出子目录才标缺失', async () => {
+    const f=fixture(), source=await f.source(); mkdirSync(join(f.root,'sub'))
+    const {edition}=await f.add('sub/book.epub')
+    const partial:EbookListing={files:[],coveredDirs:[f.root],subdirsSeen:[join(f.root,'sub')],rootError:false,unreadableDirs:1,truncatedByCount:false,truncatedByDepth:false}
+    const scan=new ScanService(async()=>partial,f.read,f.books,f.store as ILibraryStore)
+    await scan.scanSource(source.id)
+    expect((await f.store.getHolding('default',edition.id))?.missing).toBe(false)
+    partial.subdirsSeen=[]; partial.unreadableDirs=0
+    await scan.scanSource(source.id)
+    expect((await f.store.getHolding('default',edition.id))?.missing).toBe(true)
+  })
+  it('数量或深度截断的当前目录不被当作完整清单', async () => {
+    const f=fixture(), {edition}=await f.add('book.epub'), source=await f.source()
+    for (const flag of ['truncatedByCount','truncatedByDepth'] as const) {
+      const listing:EbookListing={files:[],coveredDirs:[],subdirsSeen:[],rootError:false,unreadableDirs:0,truncatedByCount:false,truncatedByDepth:false,[flag]:true}
+      const scan=new ScanService(async()=>listing,f.read,f.books,f.store as ILibraryStore)
+      expect((await scan.scanSource(source.id)).coverage?.[flag]).toBe(true)
+      expect((await f.store.getHolding('default',edition.id))?.missing).toBe(false)
+    }
+  })
+  it('存在其他副本时打开回退；打开前确认消失的路径被标记缺失', async () => {
+    const f=fixture(), a=await f.add('a.epub','same'), b=await f.add('b.epub','same')
+    rmSync(b.edition.filePath)
+    expect((await f.books.get(a.edition.id))?.filePath).toBe(a.edition.filePath)
+    rmSync(a.edition.filePath)
+    expect((await f.books.get(a.edition.id))?.fileUnavailable).toBe(true)
+  })
+  it('文件恢复即使 stat 快照相同仍核对内容，不能把不同版本恢复成原书', async () => {
+    const f=fixture(), {edition}=await f.add('book.epub','old'), source=await f.source()
+    await f.scan.scanSource(source.id); await f.store.setBookFileMissing(edition.filePath,true)
+    const snapshot=(await f.store.listBookFiles())[0]
+    writeFileSync(edition.filePath,'new')
+    utimesSync(edition.filePath,snapshot.fileMtime!/1000,snapshot.fileMtime!/1000)
+    await f.scan.scanSource(source.id)
+    expect((await f.store.getHolding('default',edition.id))?.missing).toBe(true)
+  })
+  it('未变化来源文件跳过重读；同模式单飞，自动对账节流不影响手动扫描', async () => {
+    const f=fixture(); await f.add('book.epub'); const source=await f.source()
+    await f.scan.scanSource(source.id)
+    expect((await f.scan.scanSource(source.id)).unchanged).toBe(1)
+    expect(await f.scan.reconcile(source.id)).toBeNull()
+    const enumerate=vi.fn(async()=>f.listing(f.root))
+    const scan=new ScanService(enumerate,f.read,f.books,f.store as ILibraryStore)
+    await Promise.all([scan.scanSource(source.id),scan.scanSource(source.id)])
+    expect(enumerate).toHaveBeenCalledTimes(1)
   })
 })

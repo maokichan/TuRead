@@ -1,39 +1,21 @@
-/**
- * 功能组件：书架（LibraryFeature）
- * 职责（编排的用例/端口）：
- *   books.*   —— 删除/选中/最近阅读（列表按层级取）
- *   store.*   —— 层级浏览：書箱 CRUD（自建库）/ 层级取书（listItemsAtLevel）/ 收录与书库管理
- *   picker.*  —— 选文件 / 选目录 / 扫描目录（可含子目录）/ 读文件 / 列子目录（映射库）
- *   imports.* —— 批量导入（用例：串行/进度/可取消/失败上报；**仅自建库**）
- *   scan.*    —— 映射库与真实路径的**扫描对账**（映射库不能导入，只能扫描）
- *   covers.*  —— 封面缩略图异步提取（进度/取消）
- * 对外状态：selectedBookId（经 host.selectBook 上报 Shell；聚焦舞台显示的就是它）。
- *
- * 层级浏览（资源管理器式，两种模式不同屏、建库时二选一；术语与代码值见 `data-model.md` §6.2）：
- *  - **映射库**（`mode='mapped'`）：跟踪唯一真实文件夹（rootPath），书架照搬其文件树
- *    （默认含子文件夹）——"書箱"即真实文件夹，条目 = 子文件夹 + 直接位于当前层的**收录**；
- *    ⚠ **不能导入**：书只能在真实路径上加，靠「掃描」对账（DATA_MODEL §6.1）。
- *  - **自建库**（`mode='curated'`）：空库起步，右键书架空白处新建書箱，
- *    書箱 = 文件夹可点进；书靠导入。
- *  当前层级显示在状态栏右端（面包屑，相对各自模式的根；自建库的路径名 = 書箱名）。
- */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type {
   BookContainer,
   EditionRecord,
   LibraryEntry,
+  BookSource,
   LibrarySettings,
   LibraryView,
   ReadingState
 } from '@core/domain/types'
 import type { LibraryLevelQuery } from '@core/ports/store'
-import { IPC } from '@shared/ipc'
+import { PERSONAL_LIBRARY_ID, pathWithin } from '@core/domain/library'
+import { libraryCommands, libraryRecovery } from '../libraryCommands'
 import { bizMessage } from '@core/domain/errors'
 import type { FeatureProps } from '../types'
-import { clearCoverCache, forgetCover } from '../coverCache'
+import { forgetCover } from '../coverCache'
 import { chromeSearchBus } from '../chromeSearchBus'
-import { bizDialogBus } from '../bizDialogBus'
 import { useLibraryNavHistory, type TrailEntry } from './navHistory'
 import { useLibraryQueues } from './queues'
 import { useContainerActions } from './containerActions'
@@ -45,7 +27,8 @@ import { ContextMenu, type ContextMenuItem } from '../../components/ContextMenu'
 import { FocusStage } from '../../components/FocusStage'
 import { stageSupported } from '../../components/focusStageEngine'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { LibraryManagerDialog } from '../../components/LibraryManagerDialog'
+import { SourceManagerDialog, scanDescription } from '../../components/SourceManagerDialog'
+import { BookRecoveryDialog } from '../../components/BookRecoveryDialog'
 import { LibraryToolbar } from '../../components/LibraryToolbar'
 import { useVirtualRange } from '../../components/useVirtualRange'
 
@@ -54,7 +37,7 @@ const STAGE_SUPPORTED = stageSupported()
 
 const DEFAULT_SETTINGS: LibrarySettings = { view: 'list', importRecursive: false }
 
-/** 当前层级的条目：書箱（自建）/ 文件夹（映射库）/ 书；書箱与文件夹外观同书籍（ContainerItem） */
+
 type LevelItem =
   | { kind: 'container'; container: BookContainer }
   | { kind: 'folder'; name: string; path: string }
@@ -70,6 +53,17 @@ export function LibraryFeature({
 }: FeatureProps): React.JSX.Element {
   /** 书库检索词（底面全局搜索框经 chromeSearchBus 写入；防抖过滤链路不变） */
   const [libraryQuery, setLibraryQuery] = useState('')
+  const [scopeId, setScopeId] = useState('all')
+  const [sources, setSources] = useState<BookSource[]>([])
+  const [allContainers, setAllContainers] = useState<BookContainer[]>([])
+  const [dataKey, setDataKey] = useState(0)
+  const [recoveryBook, setRecoveryBook] = useState<EditionRecord | null>(null)
+  const [scanNotice, setScanNotice] = useState('')
+  useEffect(() => libraryRecovery.subscribe(id => {
+    void container.books.get(id).then(book => {
+      if (book) { host.navigate('library'); setRecoveryBook(book) }
+    }).catch(err => host.pushLog(bizMessage(err)))
+  }), [container, host])
   const [books, setBooks] = useState<EditionRecord[]>([])
   /** 本层每本书的阅读状态（与 `books` 并列，来自 `listItemsAtLevel` 的读模型 —— 避免 N+1） */
   const [readingStates, setReadingStates] = useState<Record<string, ReadingState | null>>({})
@@ -80,11 +74,11 @@ export function LibraryFeature({
   const [detailId, setDetailId] = useState<string | null>(null)
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null)
   const [coverProgress, setCoverProgress] = useState<{ done: number; total: number } | null>(null)
-  /** 映射库扫描进行中（按钮禁用 + 文案） */
+
   const [scanning, setScanning] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<EditionRecord | null>(null)
   const [skipDeleteNotice, setSkipDeleteNotice] = useState(false)
-  /** 書庫管理弹窗 */
+
   const [managerOpen, setManagerOpen] = useState(false)
 
   // —— 层级浏览状态（导航 id 放 ref：加载器按 ref 取值，靠 navKey 触发重载，避免闭包过期）——
@@ -104,10 +98,6 @@ export function LibraryFeature({
   const [activeContainerId, setActiveContainerId] = useState<string | null>(null)
   const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null)
   const loadSeq = useRef(0)
-  /** 当前库模式与 id 的镜像（自动对账按激活态触发，读 ref 避免闭包过期） */
-  const libIdRef = useRef('')
-  const modeRef = useRef<LibraryEntry['mode']>('curated')
-  /** trail 镜像（子目录失效回退按路径映射面包屑层；setTrail 调用方统一走 setTrailBoth） */
   const trailRef = useRef<TrailEntry[]>([])
   const setTrailBoth = useCallback<Dispatch<SetStateAction<TrailEntry[]>>>(
     (v) => {
@@ -141,27 +131,27 @@ export function LibraryFeature({
     return () => chromeSearchBus.register(null)
   }, [activeFeature, libraryQuery])
 
-  /**
-   * 加载当前层级（模式/根路径随当前库解析；快速导航时用序号丢弃过期结果）。
-   * 映射库（`mapped`）：书 = 直接位于当前文件夹的**收录**（子目录的书属于子层级）+ 子目录条目；
-   * 自建库（`curated`）：书 = 当前書箱成员（根 = 不属于任何書箱）+ 子書箱条目。
-   */
+
   const loadLevel = useCallback(async (): Promise<void> => {
     const seq = ++loadSeq.current
-    const info = await container.store.listLibraries()
-    const cur = info.libraries.find((l) => l.id === info.currentId)
+    const listSources = await container.store.listSources()
+    const source = listSources.find(s => s.id === scopeId)
+    if (!source && !['all', 'unfiled', 'missing'].includes(scopeId)) {
+      setScopeId('all'); goToLevel(-1); return
+    }
+    const mode: LibraryEntry['mode'] = source ? 'mapped' : 'curated'
+    const root = source?.rootPath
     if (seq !== loadSeq.current) return
-    const mode: LibraryEntry['mode'] = cur?.mode ?? 'curated'
-    const root = cur?.rootPath
+    setSources(listSources)
     setLibMode(mode)
-    setLibraryId(info.currentId)
-    libIdRef.current = info.currentId
-    modeRef.current = mode
-    if (cur) setLibName(cur.name)
+    setLibraryId(PERSONAL_LIBRARY_ID)
+    setLibName(source?.name ?? (scopeId === 'unfiled' ? '未分類' : scopeId === 'missing' ? '無可用文件' : '全部書'))
+    setAllContainers(await container.store.listContainers(PERSONAL_LIBRARY_ID, undefined))
     const nav = navRef.current
     // 映射库：当前浏览的子目录可能已被外部移动/删除（对账/焦点对账之间文件系统是自由的）——
     // 失效则回退到**最近的仍有效祖先**（面包屑一次导航入历史栈，可前进回来）；
     // 祖先也失效则下一轮继续向上（收敛到库根），避免保留无法操作的旧面包屑。
+    if (mode === 'mapped' && nav.folder && root && !pathWithin(nav.folder, root)) { goToLevel(-1); return }
     if (mode === 'mapped' && nav.folder && nav.folder !== root) {
       if (!(await container.picker.pathExists(nav.folder))) {
         if (seq !== loadSeq.current) return
@@ -177,15 +167,13 @@ export function LibraryFeature({
         return
       }
     }
-    const query: LibraryLevelQuery =
-      mode === 'mapped'
-        ? { libraryId: info.currentId, folder: nav.folder ?? root ?? '' }
-        : { libraryId: info.currentId, containerId: nav.containerId }
+    const query: LibraryLevelQuery = source
+      ? { libraryId: PERSONAL_LIBRARY_ID, sourceId: source.id, folder: nav.folder ?? root }
+      : { libraryId: PERSONAL_LIBRARY_ID, containerId: nav.containerId, scope: scopeId as 'all' | 'unfiled' | 'missing' }
     const [list, subs] = await Promise.all([
       container.store.listItemsAtLevel(query),
-      mode === 'curated'
-        ? container.store.listContainers(info.currentId, nav.containerId)
-        : container.picker.listSubdirectories(nav.folder ?? root ?? '')
+      source ? container.picker.listSubdirectories(nav.folder ?? root ?? '')
+        : scopeId === 'all' ? container.store.listContainers(PERSONAL_LIBRARY_ID, nav.containerId) : Promise.resolve([])
     ])
     if (seq !== loadSeq.current) return
     setContainers(mode === 'curated' ? (subs as BookContainer[]) : [])
@@ -195,42 +183,22 @@ export function LibraryFeature({
     const pairs = await coverUrlPairs(container.store, list)
     if (seq !== loadSeq.current) return
     setCovers(Object.fromEntries(pairs))
-  }, [container, goToLevel])
+    setDataKey(k => k + 1)
+  }, [container, goToLevel, scopeId])
 
-  /**
-   * 自动对账（委托 R5 的"有节制"触发）：进入映射库 / 返回书库域 / 窗口回焦点。
-   * 节流与并发合并在 ScanService.reconcile 内（null = 节流窗内跳过，不必刷新）；
-   * 有实际变化才重载层级与记日志——干净的对账不打扰界面。
-   */
+
   const reconcileAuto = useCallback(async (): Promise<void> => {
-    if (modeRef.current !== 'mapped' || !libIdRef.current) return
-    try {
-      const s = await container.scan.reconcile(libIdRef.current)
-      if (!s) return
-      const changed = s.added > 0 || s.restored > 0 || s.missing > 0 || s.failed > 0
-      if (changed) await loadLevel()
-      const parts: string[] = []
-      if (s.added > 0) parts.push(`新增 ${s.added}`)
-      if (s.restored > 0) parts.push(`恢復 ${s.restored}`)
-      if (s.missing > 0) parts.push(`來源缺失 ${s.missing}`)
-      if (s.failed > 0) parts.push(`讀取失敗 ${s.failed}（詳情見手動掃描）`)
-      if (s.coverage) {
-        const cov: string[] = []
-        if (s.coverage.unreadableDirs > 0) cov.push(`${s.coverage.unreadableDirs} 個子目錄讀不動`)
-        if (s.coverage.truncatedByCount) cov.push('數量截斷')
-        if (s.coverage.truncatedByDepth) cov.push('深度截斷')
-        parts.push(`未完整覆蓋（${cov.join('，')}），這些範圍的缺失狀態未改動`)
-      }
-      if (parts.length > 0) host.pushLog(`對賬：${parts.join('，')}`)
-    } catch (err) {
-      // 根离线等业务错误：日志给人话（自动触发不弹窗，弹窗留给手动扫描）
-      host.pushLog(`對賬未完成：${bizMessage(err)}`)
+    for (const source of await container.store.listSources()) {
+      try {
+        const result = await container.scan.reconcile(source.id)
+        if (result && (result.added || result.reused || result.missing || result.restored)) await loadLevel()
+      } catch (err) { host.pushLog('來源對賬未完成：' + bizMessage(err)); await loadLevel() }
     }
   }, [container, host, loadLevel])
 
   // 触发 ①：回到书库功能域（含首次进入）→ 若当前是映射库则有节制对账
   useEffect(() => {
-    if (activeFeature === 'library') void reconcileAuto()
+    if (activeFeature === 'library') { void loadLevel(); void reconcileAuto() }
   }, [activeFeature, reconcileAuto])
 
   // 触发 ②：窗口重新获得焦点（仅书库功能域在场时；节流在 ScanService）
@@ -253,38 +221,6 @@ export function LibraryFeature({
   useEffect(() => {
     void loadLevel()
   }, [loadLevel, navKey])
-
-  // 切换书库：main 广播 library-changed = "当前库已变"的唯一信号——
-  // 重置导航到根层、重读库级设置，加载器按新库解析模式与根路径。
-  // 选中与阅读器状态由 AppShell 清理（旧库的 bookId 在新库无意义）
-  useEffect(() => {
-    const off = window.turead.subscribe(IPC.storeLibraryChanged, (payload) => {
-      const entry = payload as LibraryEntry
-      clearCoverCache()
-      setDetailId(null)
-      setBooks([])
-      setCovers({})
-      setContainers([])
-      setFolders([])
-      navRef.current = { containerId: null, folder: null }
-      setTrailBoth([])
-      resetHistory()
-      setRenamingContainerId(null)
-      setActiveContainerId(null)
-      setCtxMenu(null)
-      void container.store
-        .getSetting<LibrarySettings>('librarySettings', DEFAULT_SETTINGS)
-        .then((s) => setView(s.view === 'grid' ? 'grid' : 'list'))
-      void container.store
-        .getSetting<{ skip?: boolean }>('deleteNotice', {})
-        .then((s) => setSkipDeleteNotice(s.skip === true))
-      void loadLevel()
-      // 进入映射库 → 有节制对账（建库后扫描是显式的，不在这里重复；节流在 ScanService）
-      void reconcileAuto()
-      host.pushLog(`已切换到書庫：${entry.name}`)
-    })
-    return off
-  }, [container, host, loadLevel, resetHistory, reconcileAuto])
 
   // 三条后台事件接线（封面提取 / 批量导入 / 存量补封面；见 queues.ts）
   useLibraryQueues({
@@ -314,23 +250,12 @@ export function LibraryFeature({
     [container]
   )
 
-  /**
-   * 导入（文件）—— ⚠ **映射库不允许导入**（DATA_MODEL D5/F4：映射库的书只能在真实路径上加，
-   * 入口是「掃描」）。这里把关，并在日志里说明为什么。
-   */
+
   const importFiles = useCallback(async (): Promise<void> => {
-    if (libMode === 'mapped') {
-      host.pushLog('映射庫的書只能靠掃描真實文件夾進來（若要加書，請先在真實路徑上放置）')
-      return
-    }
     container.imports.enqueue(await container.picker.pickFiles(), libraryId)
   }, [container, host, libMode, libraryId])
 
   const importFolder = useCallback(async (): Promise<void> => {
-    if (libMode === 'mapped') {
-      host.pushLog('映射庫的書只能靠掃描真實文件夾進來（若要加書，請先在真實路徑上放置）')
-      return
-    }
     const dir = await container.picker.pickDirectory()
     if (!dir) return
     // "是否含子目录"在设置界面配置 —— 这里每次导入时现读，避免跨 Feature 的变更通知问题
@@ -350,54 +275,20 @@ export function LibraryFeature({
     )
   }, [container, host, libMode, libraryId])
 
-  /** 映射库的「掃描」：与真实文件夹对账（DATA_MODEL §6.1 —— 映射库不能导入，只能扫描） */
   const runScan = useCallback(async (): Promise<void> => {
-    if (!libraryId || libMode !== 'mapped') return
+    if (scanning) return
+    const root = await container.picker.pickDirectory()
+    if (!root) return
     setScanning(true)
     try {
-      const s = await container.scan.scanLibrary(libraryId)
+      const summary = await container.scan.recoverDirectory(root)
+      setScanNotice(scanDescription(summary) + '；未收錄無關新書')
       await loadLevel()
-      const parts = [
-        `掃描 ${s.found} 本`,
-        `新增 ${s.added}`,
-        `已在庫 ${s.reused}`,
-        ...(s.unchanged > 0 ? [`未變化 ${s.unchanged}`] : [])
-      ]
-      if (s.missing > 0) parts.push(`來源缺失 ${s.missing}`)
-      if (s.restored > 0) parts.push(`已恢復 ${s.restored}`)
-      if (s.coverage) {
-        const cov: string[] = []
-        if (s.coverage.unreadableDirs > 0) cov.push(`${s.coverage.unreadableDirs} 個子目錄讀不動`)
-        if (s.coverage.truncatedByCount) cov.push('數量達上限截斷')
-        if (s.coverage.truncatedByDepth) cov.push('深度達上限截斷')
-        parts.push(`⚠ 未完整覆蓋（${cov.join('，')}）——這些範圍的缺失狀態未改動`)
-      }
-      if (s.failed > 0) {
-        parts.push(`讀取失敗 ${s.failed}`)
-        // 业务错误弹窗（错误二分通道首批实例）：对账有读不动的文件 = 必达用户的结果，
-        // 最多 8 条人话（文件末段 + 原因；完整路径与全量逐条进诊断日志，防刷屏只打 5 条）
-        const lines = s.failures
-          .slice(0, 8)
-          .map((f) => `${f.path.split(/[\\/]+/).pop() ?? f.path} —— ${f.reason}`)
-        if (s.failures.length > 8) lines.push(`…另有 ${s.failures.length - 8} 条（完整清单见日志）`)
-        bizDialogBus.push({ title: '掃描對賬有檔案讀取失敗', lines })
-        for (const f of s.failures.slice(0, 5)) {
-          host.pushLog(`掃描失敗：${f.path} —— ${f.reason}`)
-        }
-      }
-      host.pushLog(parts.join('，'))
-    } catch (err) {
-      // 错误二分分流：业务错误给人话，程序错误给兜底话术（细节走日志，不弹用户）
-      host.pushLog(`掃描失敗：${bizMessage(err)}`)
-    } finally {
-      setScanning(false)
-    }
-  }, [container, host, libMode, libraryId, loadLevel])
+    } catch (err) { setScanNotice(bizMessage(err)) }
+    finally { setScanning(false) }
+  }, [container, scanning, loadLevel])
 
-  /**
-   * 从书库移除 = **取消收录**：只删收录关系，**真实文件不动、笔记与阅读状态也不动**
-   * （DATA_MODEL §6.1 / contracts/domain-types.md 不变量）。
-   */
+
   const removeBook = useCallback(
     async (id: string): Promise<void> => {
       const book = books.find((b) => b.id === id)
@@ -448,13 +339,13 @@ export function LibraryFeature({
   )
 
   /** 双击 / Enter → 打开阅读（同时收起聚焦舞台，避免回到书库时还挂着上一本） */
-  const openBook = useCallback(
-    (id: string) => {
+  const openBook = useCallback((id: string): void => {
+    void container.books.get(id).then(book => {
       setDetailId(null)
-      host.openReader(id)
-    },
-    [host]
-  )
+      if (book?.fileUnavailable) { setRecoveryBook(book); void loadLevel() }
+      else if (book) host.openReader(id)
+    }).catch(err => host.pushLog(bizMessage(err)))
+  }, [container, host, loadLevel])
 
   // 書箱操作与「移動到」子菜单（资源管理器语义；见 containerActions.ts）
   const {
@@ -472,6 +363,7 @@ export function LibraryFeature({
     libraryId,
     libMode,
     containers,
+    allContainers,
     books,
     trail,
     libName,
@@ -484,7 +376,23 @@ export function LibraryFeature({
     enterContainer
   })
 
-  /** 内容区右键：書箱 = 新建子書箱/更名/移動到/移除；书 = 打开/詳情/移動到/移除；空白（自建）= 新建書箱 */
+  // 书库全库检索（底面全局搜索·书库作用域；见 librarySearch.ts）
+  const { debouncedLibraryQuery, q, searching, searchResults, searchCovers, searchReadingStates } =
+    useLibrarySearch({ container, host, libraryQuery, libraryId, refreshKey: dataKey })
+
+  useEffect(() => {
+    if (activeFeature !== 'library' || managerOpen || recoveryBook || !libraryId) { libraryCommands.register([]); return }
+    libraryCommands.register([
+      { id: 'library.import-files', label: '導入文件', run: () => { void importFiles() } },
+      { id: 'library.import-folder', label: '導入文件夾', run: () => { void importFolder() } },
+      { id: 'library.sources', label: '管理文件來源', run: () => setManagerOpen(true) },
+      { id: 'library.create-box', label: '新建書箱', run: () => { void createContainerHere(navRef.current.containerId) } },
+      ...(!scanning ? [{ id: 'library.recover', label: '掃描找回書籍文件', run: () => { void runScan() } }] : [])
+    ])
+    return () => libraryCommands.register([])
+  }, [activeFeature, managerOpen, recoveryBook, libraryId, importFiles, importFolder, createContainerHere, scanning, runScan])
+
+
   const onContentContextMenu = useCallback(
     (e: React.MouseEvent): void => {
       const target = e.target as HTMLElement
@@ -510,7 +418,7 @@ export function LibraryFeature({
       const bookEl = target.closest<HTMLElement>('[data-book-id]')
       if (bookEl) {
         e.preventDefault()
-        const b = books.find((x) => x.id === bookEl.dataset.bookId)
+        const b = [...books, ...(searchResults ?? [])].find((x) => x.id === bookEl.dataset.bookId)
         if (!b) return
         const moveChildren = bookMoveChildren(b)
         setCtxMenu({
@@ -519,7 +427,11 @@ export function LibraryFeature({
           items: [
             { label: '打開', onClick: () => openBook(b.id) },
             { label: '詳情', onClick: () => openDetail(b.id) },
-            ...(moveChildren.length > 0 ? [{ label: '移動到', children: moveChildren }] : []),
+            ...(moveChildren.length > 0 ? [{ label: '加入書箱', children: moveChildren }] : []),
+            ...(!searching && navRef.current.containerId ? [{ label: '從此書箱移除', onClick: () => {
+              void container.store.removeContainerBook(navRef.current.containerId!, b.id).then(loadLevel).catch(err => host.pushLog(bizMessage(err)))
+            } }] : []),
+            { label: '找回文件…', onClick: () => setRecoveryBook(b) },
             { label: '從書庫移除', onClick: () => requestDelete(b) }
           ]
         })
@@ -538,6 +450,7 @@ export function LibraryFeature({
     [
       containers,
       books,
+      searchResults,
       libMode,
       trail,
       createContainerHere,
@@ -549,10 +462,6 @@ export function LibraryFeature({
       moveContainerHere
     ]
   )
-
-  // 书库全库检索（底面全局搜索·书库作用域；见 librarySearch.ts）
-  const { debouncedLibraryQuery, q, searching, searchResults, searchCovers, searchReadingStates } =
-    useLibrarySearch({ container, host, libraryQuery, libraryId })
 
   const visibleBooks = searching ? (searchResults ?? []) : books
 
@@ -600,14 +509,18 @@ export function LibraryFeature({
     coverUrl: covers[b.id] ?? searchCovers[b.id] ?? null,
     onDetail: () => openDetail(b.id),
     onOpen: () => openBook(b.id),
-    onDelete: () => requestDelete(b),
+    onDelete: () => {
+      const box = navRef.current.containerId
+      if (!searching && box) void container.store.removeContainerBook(box, b.id).then(loadLevel).catch(err => host.pushLog(bizMessage(err)))
+      else requestDelete(b)
+    },
     /* 聚焦舞台在场：该卡变"空缺提示槽"（原位留空 + 浅提示，点击 = 直接打开阅读） */
     vacant: detailId === b.id,
     // 页面内拖拽源（书 → 書箱 移动）：数据走 dataTransfer，路径真实 id
     draggable: true,
     onDragStartBook: (e: React.DragEvent) => {
       e.dataTransfer.setData('text/turead-book-id', b.id)
-      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.effectAllowed = 'copy'
     }
   })
 
@@ -675,7 +588,7 @@ export function LibraryFeature({
     {
       label: libName || '書庫',
       onGo: () => goToLevel(-1),
-      onDropBook: libMode === 'curated' ? (id: string) => void moveBook(id, null) : undefined,
+      onDropBook: undefined,
       onDropContainer:
         libMode === 'curated' ? (id: string) => void moveContainerHere(id, null, libName || '書庫') : undefined
     },
@@ -762,7 +675,11 @@ export function LibraryFeature({
         )}
       </div>
 
+      {scanNotice && <p role="status" className="m-0 text-[12.5px] text-[var(--muted)]">{scanNotice}</p>}
       <LibraryToolbar
+        scopeId={scopeId}
+        sources={sources}
+        onScopeChange={id => { navRef.current = { containerId: null, folder: null }; setTrailBoth([]); resetHistory(); setScopeId(id); setNavKey(k => k + 1) }}
         view={view}
         onViewChange={changeView}
         onImportFiles={() => void importFiles()}
@@ -771,55 +688,18 @@ export function LibraryFeature({
         onCancelImport={() => container.imports.cancel()}
         coverProgress={coverProgress}
         onOpenManager={() => setManagerOpen(true)}
-        onScan={libMode === 'mapped' ? () => void runScan() : undefined}
+        onScan={() => void runScan()}
         scanning={scanning}
         crumbs={crumbs}
       />
 
-      {managerOpen && (
-        <LibraryManagerDialog
-          onClose={() => setManagerOpen(false)}
-          listLibraries={() => container.store.listLibraries()}
-          onSwitch={async (id) => {
-            try {
-              await container.store.switchLibrary(id)
-            } catch (err) {
-              host.pushLog(`切换書庫失败：${(err as Error).message}`)
-            }
-          }}
-          onCreate={async (name, mode, root) => {
-            try {
-              const l = await container.store.createLibrary({ name, mode, rootPath: root })
-              host.pushLog(`已新建書庫：${l.name}${mode === 'mapped' && root ? `（跟蹤 ${root}）` : ''}`)
-              // 映射库：建库即**扫描**跟踪文件夹（映射库不能导入，书只能在真实路径上加）
-              if (mode === 'mapped' && root) {
-                host.pushLog('開始掃描跟蹤文件夾…')
-                const s = await container.scan.scanLibrary(l.id)
-                host.pushLog(
-                  `掃描完成：發現 ${s.found} 本，新增 ${s.added} 本，已在庫 ${s.reused} 本` +
-                    (s.failed > 0 ? `，失敗 ${s.failed} 本` : '')
-                )
-              }
-            } catch (err) {
-              host.pushLog(`新建書庫失败：${(err as Error).message}`)
-            }
-          }}
-          onRename={async (id, name) => {
-            try {
-              const l = await container.store.renameLibrary(id, name)
-              host.pushLog(`書庫已更名：${l.name}`)
-            } catch (err) {
-              host.pushLog(`更名失败：${(err as Error).message}`)
-            }
-          }}
-          onPickDirectory={() => container.picker.pickDirectory()}
-        />
-      )}
+      {managerOpen && <SourceManagerDialog container={container} onClose={() => setManagerOpen(false)} onChanged={loadLevel} />}
+      {recoveryBook && <BookRecoveryDialog book={recoveryBook} container={container} onClose={() => setRecoveryBook(null)} onChanged={loadLevel} />}
 
       {pendingDelete && (
         <ConfirmDialog
           title="从书库移除？"
-          message={`《${pendingDelete.metadata.title || '未命名'}》只会从书库索引中移除，源文件不会被删除。`}
+          message={`《${pendingDelete.metadata.title || '未命名'}》會從書庫及書箱中取消收錄，源文件、筆記與閱讀進度都會保留。來源掃描不會自動重新收錄。`}
           confirmLabel="移除"
           rememberLabel="下次不再提示"
           onConfirm={(remembered) => void confirmDelete(remembered)}

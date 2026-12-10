@@ -11,7 +11,7 @@ interface BookTileProps {
   onDetail: () => void
   onOpen: () => void
   onDelete: () => void
-  /** 页面内拖拽（书 → 書箱 移动：资源管理器语义） */
+
   draggable?: boolean
   onDragStartBook?: (e: React.DragEvent) => void
 }
@@ -93,6 +93,7 @@ export function BookTile({
             : 'border-[var(--border)] group-hover:border-[var(--accent)]'
         }`}
       >
+        {book.fileUnavailable && <span className="absolute inset-x-0 bottom-0 z-[var(--z-chrome)] bg-[var(--panel)] p-1 text-[11px] text-[var(--muted)]">{book.sourceUnavailable ? '來源暫不可讀' : '無可用文件'}</span>}
         {coverUrl ? (
           <img src={coverUrl} alt="" className="h-full w-full object-cover" draggable={false} />
         ) : (

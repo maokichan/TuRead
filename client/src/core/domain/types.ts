@@ -77,18 +77,11 @@ export interface WorkIdentity {
   code: string
 }
 
-/**
- * 电子版本地记录（EditionRecord）——**内容身份**，全局唯一键 = `fingerprint`。
- *
- * ⚠ **v0.4.0（2026-09-15「书的身份」定案，DATA_MODEL §4.2/§6）**：本类型取代原 `BookRecord`
- * 的"内容"部分；原 `BookRecord` 里"属于哪个库/书箱"移到 `Holding`（收录）、"阅读状态"移到
- * `ReadingState`。**跨库共享的根就是本类型**：同一文件 → 同一指纹 → 同一 edition 行
- * （**不需要 work 也成立**；work 只用于"不同文件但同一本书"的聚合）。
- *
- * ⚠ 与 `contracts.md` §2 的 wire `Edition`（server 载荷 `{id, workId, ext, hashAlgo, …}`）
- * **不是同一个类型**：本类型是**本地持久化的 edition 行**（多出 title/metadata/封面等本地字段）。
- */
+
 export interface EditionRecord {
+  sourceUnavailable?: boolean
+  /** 文件可用性的读模型，不写入电子版身份。 */
+  fileUnavailable?: boolean
   /** uuid（内部主键，稳定）—— **`Note` 与 `ReadingState` 引用它** */
   id: string
   /** 可空 = 尚未标准化（D11：接口就位，完整标准化后置；现状旧列是死列） */
@@ -112,27 +105,21 @@ export interface EditionRecord {
   coverFailed?: boolean
 }
 
-/**
- * 收录（Holding）——"**哪个书库里有这本书**"（原 `BookRecord` 的"属于某库"部分）。
- * 同一 edition 可被**多个书库**收录（多行）→ 跨库共享天然成立；库内为**单亲归属**（一个 container）。
- */
+
 export interface Holding {
   libraryId: string
   editionId: string
-  /** 属哪个书箱；`null` = 库根层 */
+  /** 旧版单亲字段，仅用于迁移兼容；分类以多重成员关系为准。 */
   containerId: string | null
-  /** 来源：映射库扫到（`scan`）／导入（`import`） */
+  /** 来源扫描或显式导入。 */
   origin: 'scan' | 'import'
-  /** 该库视角下的路径（映射库对账用） */
+  /** 旧版兼容位置；当前完整位置清单独立保存。 */
   path?: string
   /** `path` 的规范化父目录 —— 层级浏览的 **SQL 过滤列**（写入时维护，§DATA_MODEL §2） */
   parentPath?: string
-  /** 来源缺失（映射库对账产物）：**只影响可见性，不影响笔记与阅读状态**（DATA_MODEL §6.1） */
+  /** 所有已知位置均不可用的投影；不隐藏或取消收录。 */
   missing: boolean
-  /**
-   * 上次扫描对账时源文件的 stat 快照（`ScanService` 写入）——size+mtime 未变 → 下次对账
-   * 跳过整文件重读（大库重复扫描的性能口）。可选：历史行 / 自建库收录没有它（= 总是重读）。
-   */
+
   fileSize?: number
   fileMtime?: number
   sort: number
@@ -203,19 +190,11 @@ export interface LibrarySettings {
   importRecursive: boolean
 }
 
-/**
- * 书库（Library / 書庫）——**组织模式，不是物理分区**（v0.4.0；用户 2026-09-15 定，DATA_MODEL D2）。
- *
- * ⚠ 相对 v0.3.5 的两处变化：
- * ① **去掉 `dbPath`** —— "一库一 .db"已作废：全部数据在一个**全局 .db** 里（多书库只是同一库里的
- *    多行 `libraries` + 各自的收录关系）；库注册表本身也进库，引导文件只剩 `{version, dbPath, 窗口状态}`。
- * ② **`mode` 改名** —— 原 `'source' | 'virtual'` 反直觉（"虚拟映射"的标识是 `source`、"自建"却是
- *    `virtual`），改为 **`'mapped' | 'curated'`**（映射库 / 自建库，见 DATA_MODEL §6.2）。
- */
+
 export interface LibraryEntry {
   id: string
   name: string
-  /** 映射库（跟踪真实文件夹，层级 = 文件系统）｜自建库（空库起步，用户自建書箱树） */
+  /** 旧版库类型，仅用于迁移与内部兼容。 */
   mode: 'mapped' | 'curated'
   /** `mode='mapped'`：跟踪的**唯一**真实文件夹 */
   rootPath?: string
@@ -601,4 +580,15 @@ export interface TokenResponse {
 /** 统一错误响应（所有非 2xx） */
 export interface ApiError {
   error: string
+}
+
+export interface BookSource { id: string; name: string; rootPath: string; status?: 'unknown' | 'available' | 'unavailable' }
+export interface BookFile {
+  unavailable?: boolean
+  editionId: string
+  path: string
+  sourceId?: string | null
+  missing: boolean
+  fileSize?: number
+  fileMtime?: number
 }

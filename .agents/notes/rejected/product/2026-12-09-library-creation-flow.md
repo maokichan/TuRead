@@ -1,6 +1,8 @@
 # 决策：新建书库交互整理
 
-Status: proposed
+Status: rejected — 用户裁定采用单书库、多视图与独立来源，原建库流程整体退役
+
+本提案由 [单书库与文件恢复决定](../../implemented/product/2026-12-10-single-library-and-file-recovery.md) 取代。
 
 ## Problem
 
@@ -23,7 +25,7 @@ Status: proposed
 | 中 | 先强制填名称，再选模式／文件夹；取消只清路径但保留名称和模式 | 增加填写负担，重开表单时旧草稿的保留规则不一致 | 先明确来源；映射库按文件夹给默认名，自建库给可编辑默认名；统一草稿生命周期 |
 | 中 | 列表载入无 loading/error 状态；创建成功后仍留管理界面，扫描只写日志 | 空白与失败难分辨，用户不知道何时已进入新库 | 就地表达载入及失败；成功进入新库，扫描进度和重试留在新库上下文 |
 
-事实来源：[管理弹窗](../../../../client/src/renderer/src/components/LibraryManagerDialog.tsx)、[书库调用方](../../../../client/src/renderer/src/features/LibraryFeature/index.tsx)、[创建与自动切库](../../../../client/src/main/store/sqliteStore.ts)、[IPC 广播](../../../../client/src/main/ipc.ts)。
+事实来源：[管理弹窗](../../../../trash/retired-library-ui/LibraryManagerDialog.tsx)、[书库调用方](../../../../client/src/renderer/src/features/LibraryFeature/index.tsx)、[创建与自动切库](../../../../client/src/main/store/sqliteStore.ts)、[IPC 广播](../../../../client/src/main/ipc.ts)。
 
 ## Proposal
 
