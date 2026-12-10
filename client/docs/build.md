@@ -8,7 +8,7 @@
 ## 范围与形态
 
 - **只出 64 位 Windows**，形态 = **免安装便携版**（NSIS 暂不出，配置块保留备用）。
-- 产物落 `client/release/`（gitignored，不进仓库）；当前代码与本机便携包 = v0.2.10，已构建并核对包内版本；远端 Release 尚未更新，后续提交不自动进入既有产物。
+- 产物落 `client/release/`（gitignored，不进仓库）；当前代码与便携包 = v0.2.10，已构建并核对包内版本；[GitHub Release](https://github.com/maokichan/TuRead/releases/tag/client-v0.2.10) 已发布便携版与两个官方插件 ZIP，远端附件大小及 SHA-256 已核对。后续提交不自动进入既有产物。
 - **插件不随包**（用户 裁定：官方插件手动安装）：发行物内无 plugins；官方插件经
   GitHub Release 分发 zip，用户在设置页「安裝插件…」导入（[`plugins.md`](../plugins/plugins.md) §4）。
 

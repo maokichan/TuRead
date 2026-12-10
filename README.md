@@ -48,7 +48,7 @@
 ### 怎么拿到 / 怎么跑
 
 - **免安装便携版**（Windows x64）：`client/release/TuRead-<版本>-win-x64-portable.exe`，双击即用。
-  ⚠ 这个目录**不进仓库**；本机最新便携包为 **v0.2.10**，已完成构建打包，尚未上传远端 Release。
+  ⚠ 这个目录**不进仓库**；最新便携包为 **v0.2.10**，可从 [GitHub Release](https://github.com/maokichan/TuRead/releases/tag/client-v0.2.10) 下载；官方插件 ZIP 同页提供。
 - **从源码跑**（需要 Node 20+）：
 
 ```bash
