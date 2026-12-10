@@ -7,7 +7,7 @@
 
 **多人房间共读阅读器**：几个人进同一房间共读一本书，实时同步彼此的阅读位置与聊天。
 渲染/解析复用 [kookit](https://github.com/koodo-reader/kookit)（AGPL-3.0，git submodule）；
-同步服务器用 Go。当前 **client v0.2.9 / server v0.2.2**（本地阅读 + 房间同步端到端可用）。
+同步服务器用 Go。当前 **client v0.2.10 / server v0.2.2**（本地阅读 + 房间同步端到端可用）。
 
 ## 阅读顺序（按需加载，不要一次全读）
 
@@ -35,8 +35,8 @@
 - **渲染层开发先读 [`client/docs/style.md`](client/docs/style.md)**：新组件不得自创视觉语汇
 - UI 不直接 import kookit / better-sqlite3 / WebSocket 实现（只走 ServiceContainer）
 - 引入新依赖**先核许可证与 AGPL-3.0 兼容性**
-- **打包（`npm run dist`）只在用户明确要求时做** —— "滚了版本号"不等于"该打包"，
-  打包也可能由用户交给另一个 agent 做
+- **用户要求发版时，自动构建打包（`npm run dist`）**；仅滚版本号不等于发版。
+  用户明确把打包交给其他 agent 时，遵循该分工；推送与远端 Release 仍按用户指示执行。
 - 通用开发纪律（提交/版本分工、文档维护、删除即移入 [`trash/`](trash)）见 `generate-swe` skill
 - **提交过门控链**：文档、卫生、测试资产及快速回归按 [治理入口](ops/AGENTS.md) 执行；报错按修法处理，agent 不用 `--no-verify`
 - **路径一律仓库相对**：命令示例从仓库根运行；指代仓库根写 `<仓库根>` 占位；引用仓库外文件属越权（repoGuard 拦）

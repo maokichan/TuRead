@@ -1,7 +1,7 @@
 {
   "id": "style-gallery",
-  "sha256": "52f739c585b9f684ca2ceb516207369ee586bcccc046fae43f4961d78407af00",
+  "sha256": "bc9c3389967636637f5ac14b56d4f1decbc0efd0685cfc236f0a679e17affdaf",
   "files": 128,
   "format": "normalized-text+binary-v1",
-  "note": "本轮仅调整存储可用性投影的更新范围、来源事务及同路径版本失效判据，界面未改。定向真实 SQLite 语句测试覆盖单文件写入量、重复状态零写入、大来源分批完整性与旧版本缺失不误伤新版本；原生 Electron SQLite 隔离验证得到 300 本书单文件变化两次行写入、来源状态未变零写入。未截图、录屏或使用 CDP。"
+  "note": "Release-only review: client package and lock change only root versions from 0.2.9 to 0.2.10; scripts, dependency versions, preview configuration, components, and styles are unchanged. npm run typecheck:preview --prefix client passed. No screenshot or visual acceptance was performed; the existing preview scope and limits remain unchanged."
 }

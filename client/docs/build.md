@@ -1,21 +1,21 @@
 # 打包与发版（BUILD）
 
 > **职能文档**：打包、滚版本、发版的全部口径在此，不到打包/发版环节不加载。
-> 红线「打包只在用户明确要求时做、「滚了版本号」≠「该打包」」常驻仓库根 [`AGENTS.md`](AGENTS.md)；
+> 用户要求发版时自动构建打包；仅滚版本号不等于发版。此红线常驻仓库根 [`AGENTS.md`](AGENTS.md)；
 > 本文详述口径。打包的机器配置 = 打包配置（106 行，语境事实在本文引用）；
 > 测试与冒烟 = [`testing.md`](../../docs/testing.md)。
 
 ## 范围与形态
 
 - **只出 64 位 Windows**，形态 = **免安装便携版**（NSIS 暂不出，配置块保留备用）。
-- 产物落 `client/release/`（gitignored，不进仓库）；当前已发行便携版 = v0.2.9，后续提交不自动进入既有产物。
+- 产物落 `client/release/`（gitignored，不进仓库）；当前代码与本机便携包 = v0.2.10，已构建并核对包内版本；远端 Release 尚未更新，后续提交不自动进入既有产物。
 - **插件不随包**（用户 裁定：官方插件手动安装）：发行物内无 plugins；官方插件经
   GitHub Release 分发 zip，用户在设置页「安裝插件…」导入（[`plugins.md`](../plugins/plugins.md) §4）。
 
 ## 打包配方（实测在案）
 
-- **代理**：electron-builder 下载二进制走本地代理 `127.0.0.1:7897`（没开会连不上，报
-  "Failed to connect … 127.0.0.1" 即此因）。
+- **下载网络**：electron-builder 下载打包组件需访问 GitHub；按当前网络选择直连或代理。
+  代理连接失败时检查其状态并切换可达路径，不固定沿用旧代理端口。
 - **electronDist 指向本地** [`node_modules/electron/dist`](../node_modules/electron/dist)——GitHub 直下会静默挂起（实测规避，
   配置在案）。
 - `npmRebuild: false` + better-sqlite3 `asarUnpack`：预编译 Electron ABI 直接用（better-sqlite3@12
@@ -35,6 +35,8 @@
 4. **GitHub Release（用户定：每版本都发）**：以该 tag 发 release，asset = 本机打包的
    便携版 exe，说明 = 该版 tag 消息要点；**官方插件有版本变动时，同 release 附插件 zip**
    （用户裁定：插件分发 = GitHub Release，手动安装）；`API` 走代理（节奏 = 随 push 由用户定）。
+
+用户要求发版时，版本滚动后自动执行构建与便携版打包，核对产物版本并更新产物状态，再完成发布提交与标签；无需另问是否打包。用户明确另有分工时遵循分工。推送及远端 Release 按用户指示执行。
 
 ⚠ 未获指示的改动**并入当前版本**（「已提交但版本未滚」合法，此时不打 tag）；tag 与 push 由用户定节奏。**产物（便携版 exe）不进仓库**
 （对外列管于 GitHub Release asset）。
