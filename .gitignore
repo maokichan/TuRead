@@ -4,6 +4,10 @@ dist/
 build/
 *.log
 
+# electron-builder 的品牌图标是源资产，不是构建产物（其余 build/ 仍忽略）
+!client/build/
+!client/build/icon.ico
+
 # go
 server/bin/
 server/tmp/

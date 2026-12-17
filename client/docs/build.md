@@ -18,6 +18,7 @@
   代理连接失败时检查其状态并切换可达路径，不固定沿用旧代理端口。
 - **electronDist 指向本地** [`node_modules/electron/dist`](../node_modules/electron/dist)——GitHub 直下会静默挂起（实测规避，
   配置在案）。
+- **应用图标** = [icon.ico](../build/icon.ico)（深底浅标；源见 [标志](../../docs/brand.md)）；electron-builder 默认取用。
 - `npmRebuild: false` + better-sqlite3 `asarUnpack`：预编译 Electron ABI 直接用（better-sqlite3@12
   预编译可用、无 postinstall 需代理——[数据模型](data-model.md) 已验证）；换 Electron 大版本先
   `npm run rebuild:sqlite`；pdfjs 的 `canvas` 在 files 排除。

@@ -1,3 +1,6 @@
+![TuRead 标志（浅色）](docs/brand/turead-mark.svg#gh-light-mode-only)
+![TuRead 标志（深色）](docs/brand/turead-mark-inverse.svg#gh-dark-mode-only)
+
 # TuRead
 
 **多人房间共读阅读器**：几个人进同一个房间，共读同一本书，实时同步彼此的阅读位置与聊天。
@@ -98,6 +101,11 @@ go build -o turead-server ./cmd/server
 文档阅读顺序、红线、测试维护路由、版本与提交约定都在那里。
 测试流程、资产规范、运行入口与例外处理统一见 [测试文档](docs/testing.md)。
 三句话版本：**待办（唯一一份）** →[`todo.md`](todo.md)；**渲染层开发先读**[`client/docs/style.md`](client/docs/style.md)。
+
+## 标志
+
+标志是两排宽窄不齐的书脊：前层实、后层淡，向右上错开。它取的是在书架之间看进去的那一眼，不画读者，也不做卡片或书签轮廓。
+Windows 发行物的应用图标同此图案（深底反白）。造型取舍与素材见 [标志](docs/brand.md)。
 
 ---
 

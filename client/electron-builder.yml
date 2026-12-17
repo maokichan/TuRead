@@ -73,8 +73,8 @@ nsis:
   shortcutName: TuRead
   deleteAppDataOnUninstall: false
 
-# 说明：暂无品牌图标（用户未提供）→ 使用 electron-builder 默认图标；
-# 待有 .ico 后放到 client/build/icon.ico（electron-builder 会自动取用）。
+# 品牌应用图标 = client/build/icon.ico（造型与用色见 docs/brand.md）；
+# 这是 electron-builder 对 Windows 的默认图标位置，构建时自动嵌入可执行文件。
 #
 # ---------------------------------------------------------------------------
 # 本机网络下的已知问题与两条出路（2026-09-11 实测，见 ../NETWORK.md）

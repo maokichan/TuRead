@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" role="img" aria-label="TuRead" color="#c2c8cf">
+<title>TuRead</title>
+<rect width="64" height="64" fill="#0e0f10"/>
+<defs><mask id="turead-mark-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <rect width="64" height="64" fill="#fff"/>
+    <g fill="#000" stroke="#000" stroke-width="1"><path d="M13 56V26.5Q13 25 14.5 25H17.5Q19 25 19 26.5V56Z"/><path d="M21 56V38.5Q21 37 22.5 37H22.5Q24 37 24 38.5V56Z"/><path d="M26 56V22.5Q26 21 27.5 21H31.5Q33 21 33 22.5V56Z"/><path d="M35 56V33.5Q35 32 36.5 32H37.5Q39 32 39 33.5V56Z"/><path d="M41 56V27.5Q41 26 42.5 26H44.5Q46 26 46 27.5V56Z"/></g>
+  </mask></defs>
+  <g mask="url(#turead-mark-gap)"><g fill="currentColor" opacity="0.42"><path d="M23 48V11.5Q23 10 24.5 10H26.5Q28 10 28 11.5V48Z"/><path d="M30 48V23.5Q30 22 31.5 22H36.5Q38 22 38 23.5V48Z"/><path d="M40 48V17.5Q40 16 41.5 16H41.5Q43 16 43 17.5V48Z"/><path d="M45 48V12.5Q45 11 46.5 11H49.5Q51 11 51 12.5V48Z"/></g></g>
+  <g fill="currentColor"><path d="M13 56V26.5Q13 25 14.5 25H17.5Q19 25 19 26.5V56Z"/><path d="M21 56V38.5Q21 37 22.5 37H22.5Q24 37 24 38.5V56Z"/><path d="M26 56V22.5Q26 21 27.5 21H31.5Q33 21 33 22.5V56Z"/><path d="M35 56V33.5Q35 32 36.5 32H37.5Q39 32 39 33.5V56Z"/><path d="M41 56V27.5Q41 26 42.5 26H44.5Q46 26 46 27.5V56Z"/></g>
+</svg>
